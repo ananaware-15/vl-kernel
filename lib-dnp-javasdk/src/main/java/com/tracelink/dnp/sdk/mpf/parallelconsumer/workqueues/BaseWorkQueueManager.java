@@ -281,7 +281,6 @@ public abstract class BaseWorkQueueManager {
     private void pollLockedPartitions() {
         lockedPartitionsDisposable =
                 Observable.interval(redisLockPollingIntervalMs, TimeUnit.MILLISECONDS, Schedulers.io())
-                        .takeWhile(interval -> !lockedPartitionToAssignmentTimeMap.isEmpty())
                         .doOnEach(interval ->
                                 logger.debug(() -> "Polling to acquire locks for partitions. Currently there are "
                                         + lockedPartitionToAssignmentTimeMap.size() + " partitions still locked "))
@@ -397,8 +396,8 @@ public abstract class BaseWorkQueueManager {
      * Poll partitions that do not contain work.
      */
     private void pollPartitionsNotProcessing() {
-        partitionsNotProcessingDisposable = Observable.interval(workQueuePollingDelayMs, TimeUnit.MILLISECONDS)
-                .takeWhile(interval -> !partitionsNotProcessing.isEmpty())
+        partitionsNotProcessingDisposable = Observable.interval(workQueuePollingDelayMs,
+                        TimeUnit.MILLISECONDS, Schedulers.io())
                 .doOnEach(interval -> logger.debug(() -> "Polling paused partitions for work. Currently there are "
                         + partitionsNotProcessing.size() + " partitions not processing"))
                 .flatMap(tick -> Observable.fromIterable(partitionsNotProcessing))

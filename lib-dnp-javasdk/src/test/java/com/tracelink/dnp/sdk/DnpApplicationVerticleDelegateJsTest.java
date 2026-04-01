@@ -7,6 +7,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
@@ -29,6 +30,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -77,6 +79,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -178,7 +181,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
         assertThat(jsVerticleDelegate.eventProcessors.size(), is(2));
-        assertThat(jsVerticleDelegate.messageProcessors.size(), is(6));
+        assertThat(jsVerticleDelegate.messageProcessors.size(), is(7));
         assertThat(jsVerticleDelegate.errorMessageProcessors.size(), is(2));
 
         jsVerticleDelegate.onStartup()
@@ -247,7 +250,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertEquals(2, jsVerticleDelegate.eventProcessors.size());
 
         // the /src/test/resources/js/module-qe directory is a module with 5 message handlers
-        assertEquals(6, jsVerticleDelegate.messageProcessors.size());
+        assertEquals(7, jsVerticleDelegate.messageProcessors.size());
 
         // the /src/test/resources/js/module-qe directory is a module with 1 error message handler, plus default
         assertEquals(2, jsVerticleDelegate.errorMessageProcessors.size());
@@ -470,6 +473,58 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> {
                     Message savedMessage = captor.getValue();
                     Map<String, String> cvs = savedMessage.getContextVariables();
+                    return cvs != null && cvs.isEmpty();
+                });
+        verify(mpfs3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+        verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
+                anyMap(), anyString(), anyBoolean());
+    }
+
+    @Test
+    public void invokeProcessOnRegisteredDeciderResponseMessageHandlerV2Success() {
+        MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateDeciderV2InputResponseMessage("testName");
+        MPFIntermediateMessageV2 parentMessage = registerMessageHandlersAndCreateDeciderV2InputMessage("testName");
+        PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(message.getMessage()));
+        PowerMockito.when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class)))
+                .thenReturn(Single.just(parentMessage.getMessage()));
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
+        PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), eq(MessageKeyUtils.determineS3MessageKey(parentMessage.getMessage()))))
+                .thenReturn(Single.just(""));
+        TLMessageProcessor processor = jsVerticleDelegate.messageProcessors.stream()
+                .filter(p -> p instanceof DnpDeciderProcessorJsV2 && p.getMessageService()
+                        .equals("applicationId:response-handler:messagePipelineId:messageServiceType"))
+                .collect(Collectors.toList()).get(0);
+
+        processor.processMessage(message, mpfs3Helper)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitCount(1)
+                .assertValue(CollectionUtils::isNotEmpty)
+                .assertValue(list -> ((Message) list.get(1)).getPayload().contains("\"name\":\"test-name\""))
+                .assertValue(list -> ((Message) list.get(1)).getPayload().contains("\"id\":\"test-ID\""))
+                .assertValue(list -> Objects.isNull(((Message) list.get(1)).getPartitionGroupConfiguration()
+                        .getPartitionGroupName()))
+                .assertValue(list -> Objects.isNull(((Message) list.get(1)).getPartitionGroupConfiguration()
+                        .getPartitionKey()))
+                .assertValue(list -> StringUtils.equals(((Message) list.get(1)).getPartitionGroupConfiguration()
+                                .getResponsePartitionGroupName(),
+                        message.getMessage().getPartitionGroupConfiguration().getPartitionGroupName()))
+                .assertValue(list -> StringUtils.equals(((Message) list.get(1)).getPartitionGroupConfiguration()
+                                .getResponsePartitionKey(),
+                        message.getMessage().getPartitionGroupConfiguration().getPartitionKey()))
+                .assertValue(list -> !(((Message) list.get(1)).getPartitionGroupConfiguration()
+                        .getFailOnInvalidPartitionGroup()))
+                .assertValue(list -> PARTITION_GROUP_NAME.equals(((Message) list.get(0))
+                        .getPartitionGroupConfiguration().getPartitionGroupName()))
+                .assertValue(list -> PARTITION_KEY.equals(((Message) list.get(0))
+                        .getPartitionGroupConfiguration().getPartitionKey()))
+                .assertValue(list -> ((Message) list.get(0))
+                        .getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
+                .assertValue(list -> {
+                    Message savedMessage = captor.getValue();
+                    Map<String, String> cvs = savedMessage.getContextVariables();
                     return cvs != null && !cvs.isEmpty() && cvs.get("var1").equals("val1");
                 });
         verify(mpfs3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(),
@@ -581,6 +636,23 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
         MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger));
+        message.setContextReqs(createMPFContextReqsCarrier());
+        message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\",\"data\":{\"currentRetryCount\":3,\"messageProcessingId\":\"123456789\",\"initiatingMessageType\":\"app-name:decider:v1\",\"contextVariables\":[],\"errorArgs\":[]}}");
+        message.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration().withParkBackOffInSeconds(12345L).withMaxRetryCount(4));
+        Map<String, String> contextVariables = new HashMap<>();
+        contextVariables.put("var1", "val1");
+        message.getMessage().setContextVariables(contextVariables);
+        return message;
+    }
+
+    private MPFIntermediateMessageV2 registerMessageHandlersAndCreateDeciderV2InputResponseMessage(String messagePayloadName) {
+        registerMessageHandlersForTest();
+
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockDeciderResponseMessage(contextLogger));
         message.setContextReqs(createMPFContextReqsCarrier());
         message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\",\"data\":{\"currentRetryCount\":3,\"messageProcessingId\":\"123456789\",\"initiatingMessageType\":\"app-name:decider:v1\",\"contextVariables\":[],\"errorArgs\":[]}}");
         message.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration().withParkBackOffInSeconds(12345L).withMaxRetryCount(4));

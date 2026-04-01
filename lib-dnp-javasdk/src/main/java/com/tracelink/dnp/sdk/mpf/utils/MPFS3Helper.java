@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
@@ -21,17 +22,18 @@ import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
-
-import org.apache.commons.lang3.StringUtils;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
+import software.amazon.awssdk.services.s3.model.Tag;
+import software.amazon.awssdk.services.s3.model.Tagging;
 
 import java.net.URI;
 import java.net.URL;
@@ -1211,5 +1213,45 @@ public class MPFS3Helper {
                 message.getContext().getHeaders().getDataspace(),
                 appName,
                 message.getContext().getPublishingOwnerId());
+    }
+
+    /**
+     * Get the tags associated with an object.
+     *
+     * @param s3Key         Full S3 Key
+     * @param s3TypeEnum    S3 Type
+     * @return Single of List of Tags
+     */
+    public Single<List<Tag>> getObjectTags(String s3Key, S3TypeEnum s3TypeEnum) {
+        return mpfs3Client.getObjectTags(s3Key, s3TypeEnum)
+                .map(GetObjectTaggingResponse::tagSet);
+    }
+
+    /**
+     * Add the MPF_MESSAGE_SENT tag to a file. Will overwrite existing tags if present.
+     *
+     * @param s3Key         File s3 key
+     * @param s3TypeEnum    S3 Type
+     * @param messageS3Key  S3 Key of message file
+     * @return  Completable
+     */
+    public Completable addMessageSentTag(String s3Key, S3TypeEnum s3TypeEnum, String messageS3Key) {
+        return addMessageSentTag(s3Key, s3TypeEnum, messageS3Key, new ArrayList<>());
+    }
+
+    /**
+     * Add the MPF_MESSAGE_SENT tag to a file. Will append the tag to existing tags.
+     *
+     * @param s3Key         File s3 key
+     * @param s3TypeEnum    S3 Type
+     * @param messageS3Key  S3 Key of message file
+     * @param existingTags  Existing set of tags
+     * @return  Completable
+     */
+    public Completable addMessageSentTag(String s3Key, S3TypeEnum s3TypeEnum, String messageS3Key,
+                                         List<Tag> existingTags) {
+        existingTags.add(Tag.builder().key(MPFS3TagFile.MPF_MESSAGE_SENT_TAG).value(messageS3Key).build());
+        Tagging tagging = Tagging.builder().tagSet(existingTags).build();
+        return mpfs3Client.putObjectTags(s3Key, s3TypeEnum, tagging).ignoreElement();
     }
 }

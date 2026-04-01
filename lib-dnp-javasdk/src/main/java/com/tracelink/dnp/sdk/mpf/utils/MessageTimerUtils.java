@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -121,8 +122,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 null, header.getContext().getEventId(), null, null, null))));
     }
 
-
-
     /**
      * Creates a timer message for a request or fact from a message handler.
      *
@@ -154,7 +153,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         }))
                 .map(messageTimer -> mpfIntermediateMessage.getMessage().getMessageType()
                         .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE) ? messageTimer.withPartitionGroupConfiguration(
-                                new PartitionGroupConfiguration().withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP))
+                                new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)
+                                        .withPartitionKey(messageTimer.getPartitionGroupConfiguration()
+                                                .getPartitionKey()))
                         : messageTimer);
     }
 
@@ -200,9 +202,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
 
         String processNetworkId = header.getProcessNetworkId();
 
-        // Use header overrides
-        if (timerMessage.getMessageOptions() != null && timerMessage.getMessageOptions().getHeadersOverride() != null) {
-            processNetworkId = timerMessage.getMessageOptions().getHeadersOverride().getProcessNetworkId();
+        Optional<MPFS3TagFile> tagFile;
+        if (Objects.nonNull(timerMessage.getMessageOptions())) {
+            if (Objects.nonNull(timerMessage.getMessageOptions().getHeadersOverride())) {
+                processNetworkId = timerMessage.getMessageOptions().getHeadersOverride().getProcessNetworkId();
+            }
+            tagFile = Optional.ofNullable(timerMessage.getMessageOptions().getMpfS3TagFile());
+        } else {
+            tagFile = Optional.empty();
         }
         String finalProcessNetworkId = processNetworkId;
         return MultiRegionMessageUtils.getAvailableTLRegions(contextLogger)
@@ -224,7 +231,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         destinationRegion.orElse(null),
                                         messageKey, parentProcessingId, message.getMessageError(), targetApp,
                                         messageProcessingStartedTime)
-                                )));
+                                )))
+                .doOnSuccess(outgoingMessage -> tagFile.ifPresent(outgoingMessage::setMpfS3TagFile));
     }
 
     /**
@@ -248,16 +256,16 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .flatMap(message -> Json.decodeValue(message.getPayload(), GenericTLObject.class).toSingle())
                 .flatMap(payloadJson -> Single.fromCallable(() -> {
                     Message message = intermediateMessage.getMessage();
+                    String timerName = createTimerNameForRetry(message.getMessageProcessingId(), isFact, targetApp);
+                    MessageOptions messageOptions = new MessageOptions()
+                            .withRetrialConfiguration(message.getRetrialConfiguration())
+                            .withPartitionGroupConfiguration(message.getPartitionGroupConfiguration());
                     return new TLTimerMessageV2()
-                            .withMessageOptions(new MessageOptions()
-                                    .withRetrialConfiguration(message.getRetrialConfiguration())
-                                    .withPartitionGroupConfiguration(message.getPartitionGroupConfiguration()))
+                            .withMessageOptions(messageOptions)
                             .withMessageService(message.getMessageService())
                             .withPayload(payloadJson)
                             .withMessageType(message.getMessageType())
-                            .withTimerName(createTimerNameForRetry(message.getMessageProcessingId(),
-                                    isFact,
-                                    targetApp))
+                            .withTimerName(timerName)
                             .withMsUntilExecute(waitIntervalSeconds * 1000)
                             .withRecurInterval(0)
                             .withRecurIntervalType(null);
@@ -267,7 +275,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey(),
                         intermediateMessage.getMessage().getParentProcessingId(), targetApp, null))
                 .map(messageTimer -> messageTimer.withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                        .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)));
+                        .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)
+                        .withPartitionKey(messageTimer.getPartitionGroupConfiguration().getPartitionKey())));
     }
 
     /**
@@ -380,8 +389,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 header,
                                 disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
                                 new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
-                                        .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
-
+                                        .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID))
+                        .map(message -> setTimerNameAsPartitionKey(message, timerMessage.getTimerName()));
     }
 
     /**
@@ -410,11 +419,28 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
                                         timerMessage.getRecurIntervalType() != null,
                                         timerMessage.getTimerName(), defaultLogger, duplicateName
-                                ).andThen(Single.defer(() ->
-                                        MessageTimerUtils.createTimerMessage(mpfIntermediateMessage, translateClient,
-                                                timerMessage, disableTranslate, defaultLogger, parentProcessingId)))
+                                ).andThen(Single.defer(() -> MessageTimerUtils.createTimerMessage(
+                                        mpfIntermediateMessage, translateClient, timerMessage,
+                                        disableTranslate, defaultLogger, parentProcessingId)))
                         ).doOnComplete(() -> MessageTimerUtils.cleanSet(duplicateName))
                         .toList());
+    }
+
+    /**
+     * Ensure partition group configuration has partition key set to the timer name.
+     *
+     * @param message        Outgoing message
+     * @param timerName      timer name to use as the partition key
+     * @return message options with a partition key set to the timer name
+     */
+    private static Message setTimerNameAsPartitionKey(
+            Message message, String timerName) {
+        PartitionGroupConfiguration partitionGroupConfiguration = Optional
+                .ofNullable(message.getPartitionGroupConfiguration())
+                .orElseGet(PartitionGroupConfiguration::new);
+        partitionGroupConfiguration.setPartitionKey(timerName);
+        message.setPartitionGroupConfiguration(partitionGroupConfiguration);
+        return message;
     }
 
     /**

@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ConflictException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
@@ -2098,7 +2099,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     @Test
     public void testSuccess_CtpaFatalErrorCallErrorMessageType() {
         when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()))
-                .thenReturn(Single.error(new RuntimeException("CTPA FAILED")));
+                .thenReturn(Single.error(new BadRequestException("CTPA FAILED")));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, false, false, true, false, true));
         SingleMessageImpl<TLJsonObject> message = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));

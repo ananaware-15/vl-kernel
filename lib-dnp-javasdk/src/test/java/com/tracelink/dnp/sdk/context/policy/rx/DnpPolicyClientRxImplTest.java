@@ -103,9 +103,9 @@ public class DnpPolicyClientRxImplTest extends ContextTestHelper {
 
         SolutionClient solutionClient = Mockito.mock(SolutionClient.class);
         Mockito.when(solutionClient.id()).thenReturn("sol_id");
-        TLAuthzTokenClient tokenClient = new TLAuthzTokenClient(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, logger);
         DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withLogger(logger)
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .withModuleContext((ModuleContext.builder().withConfigMap(Map.of())).build())
                 .withHeader(new HeadersInternalRequestHeaderV2()
                         .withContext(new HeaderContextV2().withAppName("test-app"))
@@ -115,6 +115,7 @@ public class DnpPolicyClientRxImplTest extends ContextTestHelper {
                         )))
                 .withPolicyVerifier(policyVerifier);
         var token = generateToken();
+        TLAuthzTokenClient tokenClient = new TLAuthzTokenClient(contextBuilder);
         return tokenClient.initialize(token)
                 .map(ign -> new DnpPolicyClientRxImpl(contextBuilder, tokenClient, solutionClient));
     }

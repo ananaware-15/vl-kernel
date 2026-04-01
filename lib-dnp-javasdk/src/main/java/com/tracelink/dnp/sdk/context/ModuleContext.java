@@ -5,6 +5,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.common.ModuleInfo;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv12.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.models.moduledef.ApplicationStartupPriority;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -39,7 +40,6 @@ public class ModuleContext implements ModuleInfo {
     private final ModuleHealthCheckConfig moduleHealthcheck;
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
-    private final KernelConfigurationSettingsTypeDefinition kernelConfiguration;
     private final ApplicationStartupPriority applicationStartupPriority;
 
     @JsonIgnore
@@ -85,7 +85,6 @@ public class ModuleContext implements ModuleInfo {
                 .getOrElseGet(ex -> new ModuleHealthCheckConfig());
 
         this.moduleClassLoader = moduleContextBuilder.getModuleClassLoader();
-        this.kernelConfiguration = moduleContextBuilder.getKernelConfiguration();
         this.applicationStartupPriority = moduleContextBuilder.getApplicationStartupPriority();
     }
 
@@ -150,7 +149,6 @@ public class ModuleContext implements ModuleInfo {
                 .withConfigs(context.configs)
                 .withConfigMap(context.configMap)
                 .withModuleClassLoader(context.moduleClassLoader)
-                .withKernelConfiguration(context.kernelConfiguration)
                 .withApplicationStartupPriority(context.applicationStartupPriority.name());
     }
 
@@ -241,7 +239,7 @@ public class ModuleContext implements ModuleInfo {
     }
 
     public KernelConfigurationSettingsTypeDefinition getKernelConfiguration() {
-        return kernelConfiguration;
+        return KernelConfigMonitor.getCurrentConfig();
     }
 
     public ApplicationStartupPriority getApplicationStartupPriority() {
@@ -483,12 +481,6 @@ public class ModuleContext implements ModuleInfo {
             return this;
         }
 
-        public ModuleContextBuilder withKernelConfiguration(
-                KernelConfigurationSettingsTypeDefinition kernelConfiguration) {
-            this.kernelConfiguration = kernelConfiguration;
-            return this;
-        }
-
         public ModuleContextBuilder withApplicationStartupPriority(String applicationStartupPriority) {
             this.applicationStartupPriority = ApplicationStartupPriority.fromValue(applicationStartupPriority);
             return this;
@@ -548,10 +540,6 @@ public class ModuleContext implements ModuleInfo {
 
         public ClassLoader getModuleClassLoader() {
             return moduleClassLoader;
-        }
-
-        public KernelConfigurationSettingsTypeDefinition getKernelConfiguration() {
-            return kernelConfiguration;
         }
 
         public ApplicationStartupPriority getApplicationStartupPriority() {

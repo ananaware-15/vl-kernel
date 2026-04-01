@@ -645,8 +645,6 @@ public class MPFS3Helper {
                 : localKey;
         logger.debug(() -> "Replacing pre-signed URL for field: ["
                 + fieldNames.get(0) + "] with URI: " + finalKey);
-        //payload.put(fieldNames.get(0), finalKey);
-
         return isMultiRegion ? Single.fromCallable(Timer::start).flatMapCompletable(sample ->
                 mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
                         .doOnEvent((resp, ex) -> sample.stop(multiRegionStaticCopyTimer))
@@ -674,7 +672,6 @@ public class MPFS3Helper {
                     logger.debug("Increasing total message size from {} by {} for message {}",
                             message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
                     message.increaseTotalMessageSize(contentLength);
-
                     payload.put(fieldNames.get(0), finalKey);
                 }).ignoreElement();
     }

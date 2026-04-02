@@ -92,11 +92,19 @@ public class PayloadWrapperImplJs {
      * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
      */
     private void estimateAndSetMessageSizes() {
-        int decodedPayloadLength = StringUtils.length(Json.encode(jsPayload));
+        int decodedPayloadLength = getEncodedLengthOrFallback(jsPayload, message.getPayload());
         this.totalMessageSize =
                 (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
         this.totalMessagePayloadSize =
                 (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
+    }
+
+    private static int getEncodedLengthOrFallback(Object value, String fallbackValue) {
+        try {
+            return StringUtils.length(Json.encode(value));
+        } catch (Exception ignore) {
+            return StringUtils.length(fallbackValue);
+        }
     }
 
     /**

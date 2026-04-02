@@ -314,6 +314,26 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void payloadWrapperFallsBackWhenPayloadCannotBeSerializedTest() {
+        Message message = MPFBaseUtil.createMockV2Message(logger);
+        GenericTLObject payload = new GenericTLObject().with("safeKey", "safeValue");
+        message.setPayload(Json.encode(payload));
+        message.setStack(Collections.emptyList());
+        long mockPresignedUrlFileSize = 12345L;
+        long totalMessageSize = Json.encode(message).length() + mockPresignedUrlFileSize;
+        totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
+        message.setTotalMessageSize(totalMessageSize);
+
+        payload.with("badKey", new NonSerializableValue());
+
+        PayloadWrapperImpl<GenericTLObject> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
+
+        long expectedTotalMessagePayloadSize = message.getPayload().length() + mockPresignedUrlFileSize;
+        assertEquals(totalMessageSize, payloadWrapper.getTotalMessageSize());
+        assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
+    }
+
+    @Test
     public void payloadWrapperJsTest() {
         PolyglotInterop interop = PolyglotInterop.builder()
                 .withLanguage(Language.JavaScript)
@@ -377,5 +397,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
             // no op
         }
     }
-}
 
+    private static class NonSerializableValue {
+    }
+}

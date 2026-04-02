@@ -833,9 +833,9 @@ public class MPFErrorHandlingUtil {
                             messageV2.getUpdatedHeader().setStack(originalCallStack);
                         }
                         messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
-                        SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2,
-                                messageV2.getDecodedPayload());
                         messageV2.getContextLogger().info("messageV2.getDecodedPayload(): {}",
+                                messageV2.getDecodedPayload());
+                        SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2,
                                 messageV2.getDecodedPayload());
                         TLDefaultMpfErrorHandler errorHandler = new TLDefaultMpfErrorHandler();
                         long waitIntervalSecs = calculateWaitIntervalSecs(

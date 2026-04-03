@@ -65,7 +65,8 @@ public class PayloadWrapperImplJs {
      * @param interop       Polyglot interoperability
      * @param contextLogger Context logger
      */
-    public PayloadWrapperImplJs(Message message, TLObject payload, PolyglotInterop interop, ContextLogger contextLogger) {
+    public PayloadWrapperImplJs(Message message, TLObject payload, PolyglotInterop interop,
+                                ContextLogger contextLogger) {
         this.message = message;
         this.jsPayload = (GenericTLObject) payload;
         this.interop = interop;

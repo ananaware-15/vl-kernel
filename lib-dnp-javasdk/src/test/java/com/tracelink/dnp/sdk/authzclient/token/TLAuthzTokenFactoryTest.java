@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Single;
 import org.junit.Assert;
 import org.junit.Before;
@@ -46,7 +47,7 @@ public class TLAuthzTokenFactoryTest extends ContextTestHelper {
         } catch (Exception e) {
             Assert.fail(e.getMessage());
         }
-        logger = mock(ContextLogger.class);
+        logger = UnitTestUtils.createUnitTestLogger(TLAuthzTokenFactory.class);
         builder = mock(DnpContextBuilder.class);
         when(builder.getLogger()).thenReturn(logger);
         ModuleContext moduleContext = ModuleContext.builder().build();

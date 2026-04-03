@@ -651,7 +651,8 @@ public abstract class TLDBClientBase {
         Try<String> schemaIdTry = SchemaUtils.extractSchemaId(query);
         if (schemaIdTry.isSuccess()) {
             String schemaId = WorldviewDatabaseUtils.toEffectiveSchemaId(schemaIdTry.get());
-            var schemaIdsAndSubTypes = List.of(Pair.of(schemaId, TLCustomizationCache.TL_ALL_SUB_TYPES));
+            String subType = SchemaUtils.extractSubType(query).orElse(TLCustomizationCache.TL_ALL_SUB_TYPES);
+            var schemaIdsAndSubTypes = List.of(Pair.of(schemaId, subType));
             return getCustomization(getSolutionId(),
                     schemaIdsAndSubTypes,
                     getContextLogger())

@@ -46,6 +46,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFPostProcessingException;
 import com.tracelink.dnp.sdk.exceptions.MPFSubmitTimerException;
 import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
@@ -118,6 +119,8 @@ public class MPFErrorHandlingUtil {
     private static final String DLQ_FACT = "DLQ-FACT";
     private static final String UNKNOWN_MSG_SERVICE = "unknown";
     private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
+    public static final String ENCOUNTERED_ERROR_DURING_ERROR_HANDLING = "Error encountered when handling previous "
+            + "error: ";
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     public static final String TRANSACTION_DETAILS = "transactionDetails";
@@ -240,6 +243,16 @@ public class MPFErrorHandlingUtil {
      */
     public static boolean isMPFSubmitTimerException(Throwable exception) {
         return exception instanceof MPFSubmitTimerException;
+    }
+
+    /**
+     * Returns true if the throwable is an MPFPostProcessingException
+     *
+     * @param exception Exception to check if it is a post-processing exception.
+     * @return True if the exception is an MPFPostProcessingException. False, otherwise.
+     */
+    public static boolean isMpfPostProcessingException(Throwable exception) {
+        return exception instanceof MPFPostProcessingException;
     }
 
     /**
@@ -842,7 +855,8 @@ public class MPFErrorHandlingUtil {
                                                 createTimerMessageForOutboundRequestReplay(messageV2,
                                                         waitIntervalSecs, disableTranslate, currentAppName))
                                         : createTimerMessageForOutboundRequestReplay(
-                                        messageV2, waitIntervalSecs, disableTranslate, currentAppName)));
+                                        messageV2, waitIntervalSecs, disableTranslate, currentAppName)))
+                                .onErrorResumeNext(newError -> getErrorHandlingException(err, newError, moduleContext));
                     }
                 });
     }
@@ -938,8 +952,25 @@ public class MPFErrorHandlingUtil {
                                                 + "initial error with s3MessageKey: "
                                                 + parentMessageEntry.getS3MessageKey(), s3Err);
                             }
-                            return Single.error(err);
+                            return getErrorHandlingException(err, s3Err, moduleContext);
                         }));
+    }
+
+    /**
+     * Handle exceptions thrown during error handling. If the error is retry-able, throw a MPFErrorProcessingException
+     * wrapping the new error. If the error is not retry-able, throw the original error.
+     *
+     * @param originalError Originally encountered error which initiated the error handling process.
+     * @param newError      Error encountered during error handling.
+     * @param moduleContext Module context.
+     * @return  Single.error
+     */
+    public static Single<Message> getErrorHandlingException(Throwable originalError, Throwable newError,
+                                                      ModuleContext moduleContext) {
+        return Single.error(shouldFailImmediately(newError, moduleContext)
+                ? originalError
+                : new MPFPostProcessingException(ENCOUNTERED_ERROR_DURING_ERROR_HANDLING + originalError.getMessage(),
+                newError));
     }
 
     /**

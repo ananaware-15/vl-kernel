@@ -320,6 +320,18 @@ public class TLDBTestUtils {
                 + "}";
     }
 
+    public static String jsonWithNullState() {
+        return "{\n"
+                + "\t\"id\": \"123\",\n"
+                + "\t\"dataVersion\": 1,\n"
+                + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
+                + "\t\"objectType\": \"owner:type:v1\",\n"
+                + "\t\"schemaId\": \"owner:type:v1\",\n"
+                + "\t\"currentBaseState\": null,\n"
+                + "\t\"currentSubState\": null"
+                + "}";
+    }
+
     public static String jsonWithState2(String baseState, String subState) {
         return "{\n"
                 + "\t\"id\": \"456\",\n"

@@ -5,8 +5,8 @@ import com.google.common.cache.RemovalListener;
 import com.google.common.cache.RemovalNotification;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.schedulers.Schedulers;
-import io.vavr.control.Try;
 import software.amazon.awssdk.regions.Region;
 
 import java.io.Closeable;

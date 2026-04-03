@@ -125,15 +125,15 @@ public class PayloadWrapperImplJs {
      * @return encoded length or fallback length
      */
     private int getEncodedLengthOrFallback(Object value, String fallbackValue) {
-        try {
-            return StringUtils.length(Json.encode(value).orElseThrow(IllegalStateException::new));
-        } catch (Exception ex) {
-            if (Objects.nonNull(contextLogger)) {
-                contextLogger.warn("Failed to encode decoded payload while estimating message sizes. "
-                        + "Falling back to original payload length.", ex);
-            }
-            return StringUtils.length(fallbackValue);
-        }
+        return Json.encode(value)
+                .map(StringUtils::length)
+                .getOrElseGet(ex -> {
+                    if (Objects.nonNull(contextLogger)) {
+                        contextLogger.warn("Failed to encode decoded payload while estimating message sizes. "
+                                + "Falling back to original payload length.", ex);
+                    }
+                    return StringUtils.length(fallbackValue);
+                });
     }
 
     /**

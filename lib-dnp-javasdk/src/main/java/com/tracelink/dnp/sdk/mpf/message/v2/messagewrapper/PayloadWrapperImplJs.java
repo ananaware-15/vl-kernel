@@ -19,7 +19,7 @@ import com.tracelink.dnp.polyglot.docs.annotations.JsEnumValue;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import io.vertx.core.json.Json;
+import com.tracelink.dnp.utils.parser.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
@@ -110,17 +110,27 @@ public class PayloadWrapperImplJs {
         int decodedPayloadLength = getEncodedLengthOrFallback(jsPayload, message.getPayload());
         this.totalMessageSize =
                 (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
+        int messageLength = getEncodedLengthOrFallback(message, "");
         this.totalMessagePayloadSize =
-                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
+                (message.getTotalMessageSize() - messageLength)
+                        + decodedPayloadLength;
     }
 
+    /**
+     * Returns the encoded JSON string length for the given value.
+     * If encoding fails, falls back to the length of the provided fallback value.
+     *
+     * @param value value to encode
+     * @param fallbackValue fallback string used when encoding fails
+     * @return encoded length or fallback length
+     */
     private int getEncodedLengthOrFallback(Object value, String fallbackValue) {
         try {
-            return StringUtils.length(Json.encode(value));
-        } catch (Exception ignore) {
+            return StringUtils.length(Json.encode(value).orElseThrow(IllegalStateException::new));
+        } catch (Exception ex) {
             if (Objects.nonNull(contextLogger)) {
                 contextLogger.warn("Failed to encode decoded payload while estimating message sizes. "
-                        + "Falling back to original payload length.");
+                        + "Falling back to original payload length.", ex);
             }
             return StringUtils.length(fallbackValue);
         }

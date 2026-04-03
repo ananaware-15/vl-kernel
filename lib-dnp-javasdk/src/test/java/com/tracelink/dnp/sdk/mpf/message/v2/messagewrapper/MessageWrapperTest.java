@@ -332,7 +332,8 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         long expectedTotalMessagePayloadSize = message.getPayload().length() + mockPresignedUrlFileSize;
         assertEquals(totalMessageSize, payloadWrapper.getTotalMessageSize());
         assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
-        org.mockito.Mockito.verify(mockLogger).warn(org.mockito.Mockito.anyString());
+        org.mockito.Mockito.verify(mockLogger).warn(
+                org.mockito.Mockito.anyString(), org.mockito.Mockito.any(Throwable.class));
     }
 
     @Test
@@ -358,7 +359,8 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         long expectedTotalMessagePayloadSize = message.getPayload().length() + mockPresignedUrlFileSize;
         assertEquals(totalMessageSize, payloadWrapper.getTotalMessageSize());
         assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
-        org.mockito.Mockito.verify(mockLogger).warn(org.mockito.Mockito.anyString());
+        org.mockito.Mockito.verify(mockLogger).warn(
+                org.mockito.Mockito.anyString(), org.mockito.Mockito.any(Throwable.class));
     }
 
     @Test

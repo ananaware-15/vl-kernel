@@ -93,8 +93,9 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         int decodedPayloadLength = getEncodedLengthOrFallback(decodedPayload, message.getPayload());
         this.totalMessageSize =
                 (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
+        int messageLength = getEncodedLengthOrFallback(message, "");
         this.totalMessagePayloadSize =
-                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message).orElse("")))
+                (message.getTotalMessageSize() - messageLength)
                         + decodedPayloadLength;
     }
 
@@ -109,10 +110,10 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     private int getEncodedLengthOrFallback(Object value, String fallbackValue) {
         try {
             return StringUtils.length(Json.encode(value).orElseThrow(IllegalStateException::new));
-        } catch (Exception ignore) {
+        } catch (Exception ex) {
             if (Objects.nonNull(contextLogger)) {
                 contextLogger.warn("Failed to encode decoded payload while estimating message sizes. "
-                        + "Falling back to original payload length.");
+                        + "Falling back to original payload length.", ex);
             }
             return StringUtils.length(fallbackValue);
         }

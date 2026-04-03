@@ -19,7 +19,7 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import io.vertx.core.json.Json;
+import com.tracelink.dnp.utils.parser.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -204,7 +204,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         Message message = MPFBaseUtil.createMockV2Message(logger)
                 .withMessageProcessingId(messageProcessingId);
         HelloRequest payload = new HelloRequest();
-        message.setPayload(Json.encode(payload));
+        message.setPayload(Json.encode(payload).orElse(""));
         PartitionGroupConfiguration pgConfig = new PartitionGroupConfiguration()
                 .withPartitionGroupName(PARTITION_GROUP_NAME)
                 .withPartitionKey("pgKey")
@@ -214,7 +214,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         message.setPartitionGroupConfiguration(pgConfig);
         message.setStack(Collections.emptyList());
         long mockPresignedUrlFileSize = 1029033;
-        long totalMessageSize = Json.encode(message).length() + mockPresignedUrlFileSize;
+        long totalMessageSize = Json.encode(message).orElse("").length() + mockPresignedUrlFileSize;
         // Adjust for length of totalMessageSize field
         totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
         message.setTotalMessageSize(totalMessageSize);
@@ -287,7 +287,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
     public void payloadWrapperRequestWithCallerTest() {
         Message message = MPFBaseUtil.createMockV2Message(logger);
         HelloRequest payload = new HelloRequest();
-        message.setPayload(Json.encode(payload));
+        message.setPayload(Json.encode(payload).orElse(""));
         message.setStack(List.of(new MessageStackEntry()));
         PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
         assertTrue(payloadWrapper.hasCaller());
@@ -297,7 +297,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
     public void payloadWrapperResponseWithCallerTest() {
         Message message = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         HelloRequest payload = new HelloRequest();
-        message.setPayload(Json.encode(payload));
+        message.setPayload(Json.encode(payload).orElse(""));
         message.setStack(List.of(new MessageStackEntry(), new MessageStackEntry()));
         PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
         assertTrue(payloadWrapper.hasCaller());
@@ -307,7 +307,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
     public void payloadWrapperResponseNoCallerTest() {
         Message message = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         HelloRequest payload = new HelloRequest();
-        message.setPayload(Json.encode(payload));
+        message.setPayload(Json.encode(payload).orElse(""));
         message.setStack(List.of(new MessageStackEntry()));
         PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
         assertFalse(payloadWrapper.hasCaller());
@@ -317,20 +317,48 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
     public void payloadWrapperFallsBackWhenPayloadCannotBeSerializedTest() {
         Message message = MPFBaseUtil.createMockV2Message(logger);
         GenericTLObject payload = new GenericTLObject().with("safeKey", "safeValue");
-        message.setPayload(Json.encode(payload));
+        message.setPayload(Json.encode(payload).orElse(""));
         message.setStack(Collections.emptyList());
         long mockPresignedUrlFileSize = 12345L;
-        long totalMessageSize = Json.encode(message).length() + mockPresignedUrlFileSize;
+        long totalMessageSize = Json.encode(message).orElse("").length() + mockPresignedUrlFileSize;
         totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
         message.setTotalMessageSize(totalMessageSize);
 
         payload.with("badKey", new NonSerializableValue());
 
-        PayloadWrapperImpl<GenericTLObject> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
+        ContextLogger mockLogger = org.mockito.Mockito.mock(ContextLogger.class);
+        PayloadWrapperImpl<GenericTLObject> payloadWrapper = new PayloadWrapperImpl<>(message, payload, mockLogger);
 
         long expectedTotalMessagePayloadSize = message.getPayload().length() + mockPresignedUrlFileSize;
         assertEquals(totalMessageSize, payloadWrapper.getTotalMessageSize());
         assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
+        org.mockito.Mockito.verify(mockLogger).warn(org.mockito.Mockito.anyString());
+    }
+
+    @Test
+    public void payloadWrapperJsFallsBackWhenPayloadCannotBeSerializedTest() {
+        PolyglotInterop interop = PolyglotInterop.builder()
+                .withLanguage(Language.JavaScript)
+                .withLogger(UnitTestUtils.createUnitTestLogger(getClass()))
+                .build();
+        Message message = MPFBaseUtil.createMockV2Message(logger);
+        GenericTLObject payload = new GenericTLObject().with("safeKey", "safeValue");
+        message.setPayload(Json.encode(payload).orElse(""));
+        message.setStack(Collections.emptyList());
+        long mockPresignedUrlFileSize = 45678L;
+        long totalMessageSize = Json.encode(message).orElse("").length() + mockPresignedUrlFileSize;
+        totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
+        message.setTotalMessageSize(totalMessageSize);
+
+        payload.with("badKey", new NonSerializableValue());
+
+        ContextLogger mockLogger = org.mockito.Mockito.mock(ContextLogger.class);
+        PayloadWrapperImplJs payloadWrapper = new PayloadWrapperImplJs(message, payload, interop, mockLogger);
+
+        long expectedTotalMessagePayloadSize = message.getPayload().length() + mockPresignedUrlFileSize;
+        assertEquals(totalMessageSize, payloadWrapper.getTotalMessageSize());
+        assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
+        org.mockito.Mockito.verify(mockLogger).warn(org.mockito.Mockito.anyString());
     }
 
     @Test
@@ -341,7 +369,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
                 .build();
         Message message = MPFBaseUtil.createMockV2Message(logger);
         GenericTLObject payload = new GenericTLObject();
-        message.setPayload(Json.encode(payload));
+        message.setPayload(Json.encode(payload).orElse(""));
         PartitionGroupConfiguration pgConfig = new PartitionGroupConfiguration()
                 .withPartitionGroupName(PARTITION_GROUP_NAME)
                 .withPartitionKey("pgKey")
@@ -351,7 +379,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         message.setPartitionGroupConfiguration(pgConfig);
         message.setStack(List.of());
         long mockPresignedUrlFileSize = 4020344;
-        long totalMessageSize = Json.encode(message).length() + mockPresignedUrlFileSize;
+        long totalMessageSize = Json.encode(message).orElse("").length() + mockPresignedUrlFileSize;
         // Adjust for length of totalMessageSize field
         totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
         message.setTotalMessageSize(totalMessageSize);

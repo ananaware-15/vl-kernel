@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
@@ -40,6 +41,7 @@ public class PayloadWrapperImplJs {
     private final MessageErrorJs messageError;
     private final GenericTLObject jsPayload;
     private final PolyglotInterop interop;
+    private ContextLogger contextLogger;
     private long totalMessageSize;
     private long totalMessagePayloadSize;
     PartitionGroupConfigurationJs partitionGroupConfiguration;
@@ -52,9 +54,22 @@ public class PayloadWrapperImplJs {
      * @param interop Polyglot interoperability
      */
     public PayloadWrapperImplJs(Message message, TLObject payload, PolyglotInterop interop) {
+        this(message, payload, interop, null);
+    }
+
+    /**
+     * Constructor
+     *
+     * @param message       Message
+     * @param payload       Decoded payload for the message
+     * @param interop       Polyglot interoperability
+     * @param contextLogger Context logger
+     */
+    public PayloadWrapperImplJs(Message message, TLObject payload, PolyglotInterop interop, ContextLogger contextLogger) {
         this.message = message;
         this.jsPayload = (GenericTLObject) payload;
         this.interop = interop;
+        this.contextLogger = contextLogger;
         this.responseType = PayloadWrapper.ResponseType.SUCCESS;
         this.messageError = Objects.nonNull(message.getMessageError())
                 ? new MessageErrorJs(message.getMessageError())
@@ -99,10 +114,14 @@ public class PayloadWrapperImplJs {
                 (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
     }
 
-    private static int getEncodedLengthOrFallback(Object value, String fallbackValue) {
+    private int getEncodedLengthOrFallback(Object value, String fallbackValue) {
         try {
             return StringUtils.length(Json.encode(value));
         } catch (Exception ignore) {
+            if (Objects.nonNull(contextLogger)) {
+                contextLogger.warn("Failed to encode decoded payload while estimating message sizes. "
+                        + "Falling back to original payload length.");
+            }
             return StringUtils.length(fallbackValue);
         }
     }

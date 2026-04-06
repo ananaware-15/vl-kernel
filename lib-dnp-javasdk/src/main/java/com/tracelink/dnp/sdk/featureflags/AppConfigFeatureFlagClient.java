@@ -92,9 +92,10 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
     }
 
     private Try<AppConfigResponse> requestFlag(String flag, ContextLogger logger) {
+        String flagLower = flag.toLowerCase();
         return Try.of(() -> {
             URI requestURI = new URI(REQUEST_SCHEME, null, REQUEST_HOST, REQUEST_PORT, REQUEST_PATH,
-                    "flag=" + flag.toLowerCase(), null);
+                    "flag=" + flagLower, null);
             HttpGet request = new HttpGet(requestURI);
             return httpClient.execute(request, resp -> {
                 AppConfigResponse response = null;
@@ -103,8 +104,7 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                         .mapTry(EntityUtils::toString)
                         .orElse(StringUtils.EMPTY);
 
-                logger.debug(() -> String.format("AppConfigFeatureFlagClient REQ %s : (%d) %s",
-                        requestURI, status, entityStr));
+                logger.debug(() -> String.format("AppConfigClient REQ %s : (%d) %s", requestURI, status, entityStr));
                 if (status == 200) {
                     response = Json.decodeValueRelaxed(entityStr, AppConfigResponse.class)
                             .filter(cfgResp -> Objects.nonNull(cfgResp.isEnabled()))
@@ -112,13 +112,13 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                                 if (ex instanceof NoSuchElementException) {
                                     ex = new DecodeException("Missing required 'enabled' field", ex);
                                 }
-                                logger.warn("AppConfigFeatureFlagClient failed to decode response ["
-                                        + entityStr + "]", ex);
+                                logger.warn("AppConfigClient request for flag '%s' failed to decode response [%s]"
+                                        .formatted(flagLower, entityStr), ex);
                                 return null;
                             });
-                } else if (status > 400) {
-                    logger.warn("AppConfigFeatureFlagClient failed to request flag from AppConfig Agent [{} '{}']",
-                            status, entityStr);
+                } else if (status >= 400) {
+                    logger.warn("AppConfigClient failed to request flag '{}' from AppConfig Agent: ({}) '{}'",
+                            flagLower, status, entityStr);
                 }
                 return response;
             });

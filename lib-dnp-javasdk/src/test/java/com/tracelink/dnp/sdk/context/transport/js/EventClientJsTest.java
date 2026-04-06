@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.UnknownPolyglotException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
@@ -146,7 +147,7 @@ public class EventClientJsTest extends JsTestBase {
                 })
                 .test()
                 .awaitCount(1)
-                .assertError(ex -> ex instanceof BadRequestException);
+                .assertError(ex -> ex instanceof UnknownPolyglotException);
         assertThat(complete.get(), is(true));
     }
 

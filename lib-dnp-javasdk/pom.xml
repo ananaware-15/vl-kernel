@@ -64,7 +64,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.35.0</version>
+            <version>1.37.0</version>
         </dependency>
 
         <dependency>

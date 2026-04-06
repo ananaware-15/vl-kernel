@@ -80,6 +80,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
@@ -984,6 +985,27 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
+    }
+
+    @Test
+    public void testInvalidPresignedUrlBypassFailure_multiRegionResponseTargetRegion() {
+        Message message = MPFBaseUtil.createMockMultiRegionResponseMessage(createMockDeciderResponseMessage(contextLogger));
+        when(regionUtils.getTlRegion(CURRENT_AWS_REGION)).thenAnswer(invocation -> message.getDestinationTLRegion());
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(), GenericTLObject.class).get();
+        String fieldName = "field1";
+        String originalUrl = "s3://bucket/originalFile.txt";
+        genericPayload.put(fieldName, originalUrl);
+        List<String> presignedUrls = List.of(fieldName);
+        String copiedUrl = "s3://bucket/copiedFile.txt";
+        doReturn(Single.just(copiedUrl)).when(mpfs3Client).copyPresignedUrl(anyString(), anyString(), anyString());
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload,
+                        message.getPayloadSchemaName(), message, contextLogger)
+                .test()
+                .awaitDone(1, TimeUnit.SECONDS)
+                .assertNoErrors();
+        assertEquals(copiedUrl, genericPayload.get(fieldName));
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 

@@ -997,15 +997,15 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         String originalUrl = "s3://bucket/originalFile.txt";
         genericPayload.put(fieldName, originalUrl);
         List<String> presignedUrls = List.of(fieldName);
-        String copiedUrl = "s3://bucket/copiedFile.txt";
-        doReturn(Single.just(copiedUrl)).when(mpfs3Client).copyPresignedUrl(anyString(), anyString(), anyString());
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
+                .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")));
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload,
                         message.getPayloadSchemaName(), message, contextLogger)
                 .test()
                 .awaitDone(1, TimeUnit.SECONDS)
                 .assertNoErrors();
-        assertEquals(copiedUrl, genericPayload.get(fieldName));
+        assertEquals(originalUrl, genericPayload.get(fieldName));
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 

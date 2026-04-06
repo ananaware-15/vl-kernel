@@ -1957,6 +1957,40 @@ public class TLDBClientRxPositiveTest {
                 .assertError(BadRequestException.class);
     }
 
+    @Test
+    public void saveOneWithNullCurrentStateSkipsWorkflowTest() {
+        WriteContext mockContext = mockWriteContext();
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState(null, null));
+
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithNullState(), mockContext).blockingGet();
+
+        verify(dnpContext.javaScript(), never()).execute(anyString(), anyString(), any(), any());
+        verify(dnpContext.transport().events(), never()).sendCondition(any());
+        verify(dnpContext.transport().events(), never()).sendTransition(any());
+
+        assertNotNull(writeResult);
+    }
+
+    @Test
+    public void saveOneWithNBlankCurrentStateSkipsWorkflowTest() {
+        WriteContext mockContext = mockWriteContext();
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState(" ", " "));
+
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState(" ", " "), mockContext).blockingGet();
+
+        verify(dnpContext.javaScript(), never()).execute(anyString(), anyString(), any(), any());
+        verify(dnpContext.transport().events(), never()).sendCondition(any());
+        verify(dnpContext.transport().events(), never()).sendTransition(any());
+
+        assertNotNull(writeResult);
+    }
+
     private void createMockContextPack() {
         if (contextPack != null) {
             return;

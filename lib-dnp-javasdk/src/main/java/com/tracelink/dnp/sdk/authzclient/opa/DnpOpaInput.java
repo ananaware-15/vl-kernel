@@ -152,8 +152,7 @@ public class DnpOpaInput {
         //attempt to compute the operation permission based on the received necessary headers
         String objHeader = StringUtils.defaultIfEmpty(internalHeader.getBusinessObject(),
                 internalHeader.getBaseObjectType());
-        if (Objects.nonNull(objHeader)
-                && Objects.nonNull(internalHeader.getOperationType())) {
+        if (StringUtils.isNoneBlank(objHeader, internalHeader.getOperationType())) {
             String[] objectOperationSplit = StringUtils.split(objHeader, ":");
             if (objectOperationSplit.length > 1) {
                 this.processingOperationPermission = generateObjectOperationPermissionName(

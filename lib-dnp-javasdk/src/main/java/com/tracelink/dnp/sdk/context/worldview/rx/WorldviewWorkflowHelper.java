@@ -334,7 +334,9 @@ public class WorldviewWorkflowHelper {
                                                         WorkflowData workflowData) {
         Timer.Sample timerMeasure = Timer.start();
         Completable result = Completable.complete();
-        if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
+        String state = newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE);
+        if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)
+                && StringUtils.isNotBlank(state)) {
             result = getWorkflowDataAndCheckValidTransition(newObject, context, condition, wvClient,
                     redisClient, timerMeasure, objectIdentifier, subWorkflowIdAndVersion, workflowData);
         }

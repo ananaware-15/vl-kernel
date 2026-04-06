@@ -9,8 +9,6 @@ import io.reactivex.Completable;
 
 import java.util.List;
 
-import static com.tracelink.dnp.utils.DnpUtils.utcNow;
-
 public class BusinessMetricClientBase {
 
     private final ModuleContext moduleContext;
@@ -44,17 +42,16 @@ public class BusinessMetricClientBase {
         return messageClient;
     }
 
-    protected Completable sendMetrics(List<TLJsonObject> metrics) {
-        metrics.forEach(this::addDefaultTags);
+    protected Completable sendMetrics(List<TLJsonObject> metrics, long utcNow) {
+        metrics.forEach(metric -> addDefaultTags(metric, utcNow));
         return Completable.complete();
     }
 
-    private void addDefaultTags(TLJsonObject metric) {
+    private void addDefaultTags(TLJsonObject metric, long utcNow) {
         metric.put("applicationName", moduleContext.getApplicationName());
         metric.put("ownerId", headers.getContext().getOwnerId());
-        metric.put("contextualOwner", headers.getContextualOwner());
-        metric.put("agentId", tokenClient.getAgentId());
-        metric.put("userId", tokenClient.getUserId());
-        metric.put("timestamp", utcNow());
+        metric.put("contextualOwnerId", headers.getContextualOwner());
+        metric.put("createdByUserId", tokenClient.getUserId());
+        metric.put("timestamp", utcNow);
     }
 }

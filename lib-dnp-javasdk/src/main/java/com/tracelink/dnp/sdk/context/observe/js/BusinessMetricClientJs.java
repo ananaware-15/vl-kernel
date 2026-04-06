@@ -16,6 +16,8 @@ import org.graalvm.polyglot.Value;
 import java.util.List;
 import java.util.Objects;
 
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+
 @JsClass(displayName = "BusinessMetricClient")
 public class BusinessMetricClientJs extends BusinessMetricClientBase {
 
@@ -68,7 +70,7 @@ public class BusinessMetricClientJs extends BusinessMetricClientBase {
     public Value emitMetrics(List<TLJsonObject> metrics) {
         Objects.requireNonNull(metrics, "metrics cannot be null");
 
-        var result = sendMetrics(metrics);
+        var result = sendMetrics(metrics, utcNow());
         return interop.toAsyncEmpty(result);
     }
 }

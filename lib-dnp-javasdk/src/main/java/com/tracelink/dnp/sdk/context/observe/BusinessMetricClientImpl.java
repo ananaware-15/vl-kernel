@@ -13,6 +13,8 @@ import io.reactivex.Observable;
 import java.util.List;
 import java.util.Objects;
 
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+
 public class BusinessMetricClientImpl extends BusinessMetricClientBase implements BusinessMetricClient {
 
     /**
@@ -54,6 +56,6 @@ public class BusinessMetricClientImpl extends BusinessMetricClientBase implement
         return Observable.fromIterable(metrics)
                 .flatMapSingle(metric -> TLJsonObject.tlMapFrom(metric).toSingle())
                 .toList()
-                .flatMapCompletable(this::sendMetrics);
+                .flatMapCompletable(objs -> sendMetrics(objs, utcNow()));
     }
 }

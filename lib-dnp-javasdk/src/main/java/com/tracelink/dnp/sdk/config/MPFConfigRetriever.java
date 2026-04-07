@@ -141,15 +141,6 @@ public class MPFConfigRetriever implements TLCache {
         return runFeatureFlagCheck(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false);
     }
 
-    /**
-     * Check the FeatureToggleClient to determine whether to use the service ID in timers.
-     *
-     * @return True if service ID in timers should be used, false otherwise
-     */
-    public boolean useServiceIdInTimers() {
-        return runFeatureFlagCheck(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false);
-    }
-
     private void validateContextForFlagCheck() {
         if (Objects.isNull(tlContext)) {
             throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "

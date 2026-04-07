@@ -75,7 +75,7 @@ public class BaseWorkQueueManagerTest {
 
     public static final String TOPIC_NAME = "work-queue.topic";
     public static final String TOPIC_NAME_2 = "second-work-queue.topic";
-    private static final long PERIODIC_STATE_LOGGER_TIMER_ID = 99L;
+    public static final long PERIODIC_STATE_LOGGER_TIMER_ID = 99L;
     private int waitCycleInterval;
     private ParallelConsumer parallelConsumerConfig;
     private String consumerGroupName;

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.observe;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.observe.BusinessMetricClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -20,16 +21,18 @@ public class BusinessMetricClientImpl extends BusinessMetricClientBase implement
     /**
      * Construct BusinessMetricClientImpl.
      *
+     * @param logger        - Context logger
      * @param moduleContext - Module context
      * @param headers       - Internal request headers
      * @param tokenClient   - Authz token client
      * @param messageClient - Message client
      */
-    BusinessMetricClientImpl(ModuleContext moduleContext,
+    BusinessMetricClientImpl(ContextLogger logger,
+                             ModuleContext moduleContext,
                              HeadersInternalRequestHeaderV2 headers,
                              TLAuthzTokenClient tokenClient,
                              MessageClientRx messageClient) {
-        super(moduleContext, headers, tokenClient, messageClient);
+        super(logger, moduleContext, headers, tokenClient, messageClient);
     }
 
     /**

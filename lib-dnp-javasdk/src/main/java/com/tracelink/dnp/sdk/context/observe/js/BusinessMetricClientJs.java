@@ -30,7 +30,7 @@ public class BusinessMetricClientJs extends BusinessMetricClientBase {
      * @param interop - Polyglot interop
      */
     public BusinessMetricClientJs(BusinessMetricClientBase client, PolyglotInterop interop) {
-        super(client.getModuleContext(), client.getHeaders(), client.getTokenClient(), client.getMessageClient());
+        super(client);
         this.interop = interop;
     }
 

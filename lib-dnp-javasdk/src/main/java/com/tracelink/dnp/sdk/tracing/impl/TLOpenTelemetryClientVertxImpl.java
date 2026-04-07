@@ -20,8 +20,10 @@ import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.tracing.opentelemetry.TLOpenTelemetryVertxTracer;
-
 import java.util.HashMap;
+import java.util.function.BiConsumer;
+
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
@@ -366,7 +368,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                         TracingPolicy tracingPolicy) {
         if (tracer != null) {
             //TODO rohan to use debug logs
-            logger.info(formatLog("Sending trace for MPF message...", operationInformation));
+            logger.info(formatLog("Sending trace for MPF message:", operationInformation));
             var headers = operationInformation.getInternalRequestHeaders();
 
             logger.info(formatLog(String.format("TL-96095: Headers in sendMessage BEFORE injection"
@@ -374,6 +376,14 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                     headers != null ? headers.getTraceparent() : "null",
                     headers != null ? headers.getTracestate() : "null"), operationInformation));
 
+            BiConsumer<String, String> tracingHeaders = (key, value) -> {
+                if (headers == null) return;
+                if (HEADER_TRACE_PARENT.equals(key) && isEmpty(headers.getTraceparent())) {
+                    headers.setTraceparent(value);
+                } else if (HEADER_TRACE_STATE.equals(key) && isEmpty(headers.getTracestate())) {
+                    headers.setTracestate(value);
+                }
+            };
             return Try.of(() ->
                             tracer.sendRequest(
                                     vertx.getDelegate().getOrCreateContext(),
@@ -381,17 +391,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     tracingPolicy,
                                     operationInformation,
                                     operationInformation.getOperationIdentifier(),
-                                    // Injecting the generated Trace IDs directly into the headers POJO
-                                    (key, value) -> {
-                                        if (headers != null) {
-                                            if (HEADER_TRACE_PARENT.equals(key)) {
-                                                headers.setTraceparent(value);
-                                            } else if (HEADER_TRACE_STATE.equals(key)) {
-                                                headers.setTracestate(value);
-                                            }
-                                        }
-                                    },
-
+                                    tracingHeaders,
                                     PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
                     .onSuccess(op -> {
                         logger.info(formatLog("Successfully created PRODUCER span.", operationInformation));

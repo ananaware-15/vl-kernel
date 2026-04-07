@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
@@ -18,7 +19,7 @@ import com.tracelink.dnp.polyglot.docs.annotations.JsEnumValue;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import io.vertx.core.json.Json;
+import com.tracelink.dnp.utils.parser.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
@@ -40,6 +41,7 @@ public class PayloadWrapperImplJs {
     private final MessageErrorJs messageError;
     private final GenericTLObject jsPayload;
     private final PolyglotInterop interop;
+    private ContextLogger contextLogger;
     private long totalMessageSize;
     private long totalMessagePayloadSize;
     PartitionGroupConfigurationJs partitionGroupConfiguration;
@@ -52,9 +54,23 @@ public class PayloadWrapperImplJs {
      * @param interop Polyglot interoperability
      */
     public PayloadWrapperImplJs(Message message, TLObject payload, PolyglotInterop interop) {
+        this(message, payload, interop, null);
+    }
+
+    /**
+     * Constructor
+     *
+     * @param message       Message
+     * @param payload       Decoded payload for the message
+     * @param interop       Polyglot interoperability
+     * @param contextLogger Context logger
+     */
+    public PayloadWrapperImplJs(Message message, TLObject payload, PolyglotInterop interop,
+                                ContextLogger contextLogger) {
         this.message = message;
         this.jsPayload = (GenericTLObject) payload;
         this.interop = interop;
+        this.contextLogger = contextLogger;
         this.responseType = PayloadWrapper.ResponseType.SUCCESS;
         this.messageError = Objects.nonNull(message.getMessageError())
                 ? new MessageErrorJs(message.getMessageError())
@@ -92,11 +108,33 @@ public class PayloadWrapperImplJs {
      * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
      */
     private void estimateAndSetMessageSizes() {
-        int decodedPayloadLength = StringUtils.length(Json.encode(jsPayload));
+        int decodedPayloadLength = getEncodedLengthOrFallback(jsPayload, message.getPayload());
         this.totalMessageSize =
                 (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
+        int messageLength = getEncodedLengthOrFallback(message, "");
         this.totalMessagePayloadSize =
-                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
+                (message.getTotalMessageSize() - messageLength)
+                        + decodedPayloadLength;
+    }
+
+    /**
+     * Returns the encoded JSON string length for the given value.
+     * If encoding fails, falls back to the length of the provided fallback value.
+     *
+     * @param value value to encode
+     * @param fallbackValue fallback string used when encoding fails
+     * @return encoded length or fallback length
+     */
+    private int getEncodedLengthOrFallback(Object value, String fallbackValue) {
+        return Json.encode(value)
+                .map(StringUtils::length)
+                .getOrElseGet(ex -> {
+                    if (Objects.nonNull(contextLogger)) {
+                        contextLogger.warn("Failed to encode decoded payload while estimating message sizes. "
+                                + "Falling back to original payload length.", ex);
+                    }
+                    return StringUtils.length(fallbackValue);
+                });
     }
 
     /**

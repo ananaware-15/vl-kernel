@@ -24,7 +24,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>2.2.0</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>2.3.0</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -64,7 +64,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.35.0</version>
+            <version>1.37.0</version>
         </dependency>
 
         <dependency>
@@ -183,7 +183,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.115.0</version>
+            <version>4.117.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>

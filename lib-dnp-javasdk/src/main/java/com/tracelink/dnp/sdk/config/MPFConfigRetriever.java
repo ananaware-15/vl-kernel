@@ -42,6 +42,8 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT;
@@ -165,6 +167,16 @@ public class MPFConfigRetriever implements TLCache {
     public boolean useRedisOffsetManagement() {
         return runFeatureFlagCheck(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT,
                 Boolean.parseBoolean(System.getProperty(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT)));
+    }
+
+    /**
+     * Indicate if overlapping assigned partitions should be manually revoked before assignment.
+     *
+     * @return True if overlapping assigned partitions should be revoked before assignment, else false.
+     */
+    public boolean revokeBeforeReassigningPartitionToSameConsumer() {
+        return runFeatureFlagCheck(TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT,
+                TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT_DEFAULT);
     }
 
     /**

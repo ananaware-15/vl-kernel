@@ -1,11 +1,12 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -41,7 +42,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Supplier;
 
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManagerTest.TOPIC_NAME_2;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager.BYTES_IN_KB;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecord;
@@ -58,11 +61,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.spy;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -78,6 +81,7 @@ public class SizeBasedWorkQueueManagerTest {
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
     private DistributionSummary sqsSummary;
+    private ContextLogger logger;
 
     private static final String TOPIC_NAME = "work-queue.topic";
     private static final String SMALL_WORK_CLASS = "SMALL";
@@ -118,6 +122,7 @@ public class SizeBasedWorkQueueManagerTest {
                 .withRedisPartitionLockTimeoutMs(30000)
                 .withRedisPartitionLockPollingIntervalMs(5000)
                 .withMaxMessageProcessingTimeInMins(2);
+        logger = spy(UnitTestUtils.createUnitTestLogger(SizeBasedWorkQueueManager.class));
 
         when(metricRegistry.summary(eq(SizeBasedWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList()))
                 .thenReturn(summary);
@@ -131,8 +136,7 @@ public class SizeBasedWorkQueueManagerTest {
 
         workQueueManager = spy(new SizeBasedWorkQueueManager(partitionQueueManager,
                 Map.of(SMALL_WORK_CLASS, small, MEDIUM_WORK_CLASS, medium, LARGE_WORK_CLASS, large),
-                parallelConsumerConfig, metricRegistry, vertx,
-                UnitTestUtils.createUnitTestLogger(SizeBasedWorkQueueManager.class)));
+                parallelConsumerConfig, metricRegistry, vertx, logger));
     }
 
     @Test
@@ -172,6 +176,8 @@ public class SizeBasedWorkQueueManagerTest {
 
         partitionsAwareOf = Whitebox.getInternalState(workQueueManager, "partitionsAwareOf");
         assertTrue(partitionsAwareOf.isEmpty());
+        verify(logger).info("Attempted to take a record for partition {} from the partition queue for work "
+                + "classification {}, but no record was found.", topicPartition, small);
     }
 
     @Test
@@ -447,6 +453,60 @@ public class SizeBasedWorkQueueManagerTest {
         timerHandlerCaptor.getValue().handle(1234L);
         verify(metricRegistry, times(3)).summary(eq(SizeBasedWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList());
         verify(summary).record(4.0);
+    }
+
+    @Test
+    public void testStateSnapshotLogging() {
+        TopicPartition processingPartition1 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition processingPartition2 = new TopicPartition(TOPIC_NAME, 2);
+        TopicPartition processingPartition3 = new TopicPartition(TOPIC_NAME_2, 1);
+        TopicPartition waitingPartition1 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition waitingPartition2 = new TopicPartition(TOPIC_NAME_2, 0);
+        TopicPartition lockedPartition1 = new TopicPartition(TOPIC_NAME, 3);
+        TopicPartition lockedPartition2 = new TopicPartition(TOPIC_NAME_2, 4);
+        TopicPartition smallQueuedPartition1 = new TopicPartition(TOPIC_NAME, 4);
+        TopicPartition smallQueuedPartition2 = new TopicPartition(TOPIC_NAME_2, 2);
+        TopicPartition mediumQueuedPartition1 = new TopicPartition(TOPIC_NAME, 5);
+        TopicPartition mediumQueuedPartition2 = new TopicPartition(TOPIC_NAME_2, 3);
+
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition1);
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition2);
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition3);
+        workQueueManager.partitionsNotProcessing.add(waitingPartition1);
+        workQueueManager.partitionsNotProcessing.add(waitingPartition2);
+        workQueueManager.lockedPartitionToAssignmentTimeMap.put(lockedPartition1, 100L);
+        workQueueManager.lockedPartitionToAssignmentTimeMap.put(lockedPartition2, 200L);
+        Set<TopicPartition> partitionsAwareOf = Whitebox.getInternalState(workQueueManager, "partitionsAwareOf");
+        partitionsAwareOf.add(smallQueuedPartition1);
+        partitionsAwareOf.add(smallQueuedPartition2);
+        partitionsAwareOf.add(mediumQueuedPartition1);
+        partitionsAwareOf.add(mediumQueuedPartition2);
+        Map<WorkClassification, ConcurrentLinkedQueue<TopicPartition>> workQueueMap =
+                Whitebox.getInternalState(workQueueManager, "workQueueMap");
+        workQueueMap.get(small).add(smallQueuedPartition1);
+        workQueueMap.get(small).add(smallQueuedPartition2);
+        workQueueMap.get(medium).add(mediumQueuedPartition1);
+        workQueueMap.get(medium).add(mediumQueuedPartition2);
+
+        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
+        verify(vertx).setPeriodic(eq(60000L), timerHandlerCaptor.capture());
+        timerHandlerCaptor.getValue().handle(1234L);
+
+        ArgumentCaptor<Supplier<String>> debugCaptor = ArgumentCaptor.forClass(Supplier.class);
+        verify(logger).debug(debugCaptor.capture());
+        String logMessage = debugCaptor.getValue().get();
+        assertTrue(logMessage.contains("partitionsCurrentlyProcessingMessage=["
+                + TOPIC_NAME_2 + "=[1], " + TOPIC_NAME + "=[0, 2]]"));
+        assertTrue(logMessage.contains("partitionsNotProcessing=["
+                + TOPIC_NAME_2 + "=[0], " + TOPIC_NAME + "=[1]]"));
+        assertTrue(logMessage.contains("lockedPartitions=["
+                + TOPIC_NAME_2 + "=[4], " + TOPIC_NAME + "=[3]]"));
+        assertTrue(logMessage.contains("partitionsAwareOf=["
+                + TOPIC_NAME_2 + "=[2, 3], " + TOPIC_NAME + "=[4, 5]]"));
+        assertTrue(logMessage.contains("workQueueMap={"));
+        assertTrue(logMessage.contains("SMALL=[" + TOPIC_NAME_2 + "=[2], " + TOPIC_NAME + "=[4]]"));
+        assertTrue(logMessage.contains("MEDIUM=[" + TOPIC_NAME_2 + "=[3], " + TOPIC_NAME + "=[5]]"));
+        assertTrue(logMessage.contains("LARGE=[]"));
     }
 
     @Test

@@ -45,11 +45,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager.SIMPLE_CLASS_NAME;
-import static junit.framework.TestCase.assertEquals;
-import static junit.framework.TestCase.assertFalse;
-import static junit.framework.TestCase.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -73,6 +74,8 @@ import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
 public class BaseWorkQueueManagerTest {
 
     public static final String TOPIC_NAME = "work-queue.topic";
+    public static final String TOPIC_NAME_2 = "second-work-queue.topic";
+    private static final long PERIODIC_STATE_LOGGER_TIMER_ID = 99L;
     private int waitCycleInterval;
     private ParallelConsumer parallelConsumerConfig;
     private String consumerGroupName;
@@ -81,7 +84,7 @@ public class BaseWorkQueueManagerTest {
     private PartitionQueueManager partitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
     private BaseWorkQueueManager spiedSqsWorkQueueManager;
-    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
+    private ContextLogger logger;
     private Vertx vertx;
     private DefaultMetricRegistry metricRegistry;
     private MPFRedisClient mpfRedisClient;
@@ -106,6 +109,8 @@ public class BaseWorkQueueManagerTest {
     public void beforeEach() {
         RxJavaPlugins.reset();
         vertx = mock(Vertx.class);
+        when(vertx.setPeriodic(eq(TimeUnit.MINUTES.toMillis(1)), any())).thenReturn(PERIODIC_STATE_LOGGER_TIMER_ID);
+        logger = spy(UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class));
         metricRegistry = Mockito.mock(DefaultMetricRegistry.class);
         waitCycleInterval = 5000;
         consumerGroupName = "workQueue:pipeline";
@@ -511,6 +516,7 @@ public class BaseWorkQueueManagerTest {
 
         workQueueManager.clearQueues();
         verify(vertx).cancelTimer(eq(2L));
+        verify(vertx).cancelTimer(eq(PERIODIC_STATE_LOGGER_TIMER_ID));
         Assert.assertTrue(workQueueManager.partitionToWaitCycleTimerId.isEmpty());
         Assert.assertTrue(workQueueManager.partitionsNotProcessing.isEmpty());
         Assert.assertTrue(workQueueManager.lockedPartitionToAssignmentTimeMap.isEmpty());
@@ -822,6 +828,75 @@ public class BaseWorkQueueManagerTest {
         });
     }
 
+    @Test
+    public void testWorkQueueStateLoggingIncludesGroupedSharedState() {
+        vertx = mock(Vertx.class);
+        when(vertx.setPeriodic(eq(TimeUnit.MINUTES.toMillis(1)), any())).thenReturn(PERIODIC_STATE_LOGGER_TIMER_ID);
+        PollingPartitionsNotProcessingError testWorkQueueManager = new PollingPartitionsNotProcessingError(
+                partitionQueueManager,
+                Set.of(new WorkClassification("testWorkClass", 2)),
+                parallelConsumerConfig,
+                vertx,
+                metricRegistry,
+                logger);
+
+        TopicPartition processingPartition1 = new TopicPartition(TOPIC_NAME, 2);
+        TopicPartition processingPartition2 = new TopicPartition(TOPIC_NAME_2, 1);
+        TopicPartition processingPartition3 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition waitingPartition1 = new TopicPartition(TOPIC_NAME, 3);
+        TopicPartition waitingPartition2 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition waitingPartition3 = new TopicPartition(TOPIC_NAME_2, 0);
+        TopicPartition lockedPartition1 = new TopicPartition(TOPIC_NAME, 5);
+        TopicPartition lockedPartition2 = new TopicPartition(TOPIC_NAME_2, 4);
+        testWorkQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition1);
+        testWorkQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition2);
+        testWorkQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition3);
+        testWorkQueueManager.partitionsNotProcessing.add(waitingPartition1);
+        testWorkQueueManager.partitionsNotProcessing.add(waitingPartition2);
+        testWorkQueueManager.partitionsNotProcessing.add(waitingPartition3);
+        testWorkQueueManager.lockedPartitionToAssignmentTimeMap.put(lockedPartition1, 100L);
+        testWorkQueueManager.lockedPartitionToAssignmentTimeMap.put(lockedPartition2, 200L);
+
+        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
+        verify(vertx).setPeriodic(eq(60000L), timerHandlerCaptor.capture());
+        timerHandlerCaptor.getValue().handle(PERIODIC_STATE_LOGGER_TIMER_ID);
+
+        ArgumentCaptor<Supplier<String>> debugCaptor = ArgumentCaptor.forClass(Supplier.class);
+        verify(logger).debug(debugCaptor.capture());
+
+        assertEquals("Work queue state: "
+                        + "partitionsCurrentlyProcessingMessage=[second-work-queue.topic=[1], work-queue.topic=[0, 2]], "
+                        + "partitionsNotProcessing=[second-work-queue.topic=[0], work-queue.topic=[1, 3]], "
+                        + "lockedPartitions=[second-work-queue.topic=[4], work-queue.topic=[5]], "
+                        + "testState=[]",
+                debugCaptor.getValue().get());
+    }
+
+    @Test
+    public void testSnapshotWorkQueueMapGroupsPartitionsByTopicAndClassification() {
+        PollingPartitionsNotProcessingError testWorkQueueManager = new PollingPartitionsNotProcessingError(
+                partitionQueueManager,
+                Set.of(new WorkClassification("testWorkClass", 2)),
+                parallelConsumerConfig,
+                vertx,
+                metricRegistry,
+                logger);
+        WorkClassification smallClassification = new WorkClassification("small", 1);
+        WorkClassification mediumClassification = new WorkClassification("medium", 1);
+        Map<WorkClassification, List<TopicPartition>> workQueueMap = Map.of(
+                smallClassification, List.of(
+                        new TopicPartition(TOPIC_NAME, 2),
+                        new TopicPartition(TOPIC_NAME_2, 1),
+                        new TopicPartition(TOPIC_NAME, 0)),
+                mediumClassification, List.of(
+                        new TopicPartition(TOPIC_NAME_2, 4),
+                        new TopicPartition(TOPIC_NAME_2, 3)));
+
+        assertEquals(
+                "{medium=[second-work-queue.topic=[3, 4]], small=[second-work-queue.topic=[1], work-queue.topic=[0, 2]]}",
+                testWorkQueueManager.snapshotWorkQueueMap(workQueueMap));
+    }
+
     static class PollingPartitionsNotProcessingError extends BaseWorkQueueManager {
 
         protected PollingPartitionsNotProcessingError(PartitionQueueManager partitionQueueManager,
@@ -842,6 +917,11 @@ public class BaseWorkQueueManagerTest {
         @Override
         public Optional<MessageHolder> takeRecord(WorkClassification workClassification) {
             return Optional.empty();
+        }
+
+        @Override
+        protected String getImplementationSpecificStateSnapshot() {
+            return ", testState=[]";
         }
 
         @Override

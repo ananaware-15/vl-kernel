@@ -53,6 +53,9 @@ public class GlobalConstants {
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
     public static final String TL_59440_MPF_REDIS_OFFSET_MANAGEMENT = "TL_59440_MPFRedisOffsetManagement";
     public static final String TL_59440_DEDICATED_MPF_REDIS_CLIENT = "TL_59440_DedicatedMPFRedisClient";
+    public static final String TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT =
+            "TL_102584_RevokePartitionBeforeReassignment";
+    public static final boolean TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT_DEFAULT = true;
     public static final String TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR = "TL_79873_MPFBlockConsumptionOnSqsError";
     public static final boolean TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR_DEFAULT = true;
     public static final String TL_28356_REDIS_READ_WRITE_MESSAGE_STATE = "TL_28356_RedisReadWriteMessageState";

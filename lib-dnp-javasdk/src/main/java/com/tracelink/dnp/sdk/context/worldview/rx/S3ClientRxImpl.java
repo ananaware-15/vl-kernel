@@ -781,7 +781,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
                     return Single.error(e);
                 })
-                .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {
@@ -875,7 +874,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 keyRelative,
                 cacheKeyForOptimisticLocking)
                 .andThen(updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
-                .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {
@@ -2139,7 +2137,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 keyRelative,
                 cacheKeyForOptimisticLocking)
                 .andThen(Single.defer(() -> upsertModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options)))
-                .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {

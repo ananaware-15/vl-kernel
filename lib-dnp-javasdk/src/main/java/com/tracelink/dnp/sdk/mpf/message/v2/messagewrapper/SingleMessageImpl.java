@@ -29,7 +29,8 @@ public class SingleMessageImpl<T extends TLObject> implements SingleMessage<T> {
      * @param payload               Decoded payload for the message
      */
     public SingleMessageImpl(MPFIntermediateMessageV2 intermediateMessageV2, T payload) {
-        payloadWrapper = new PayloadWrapperImpl<>(intermediateMessageV2.getMessage(), payload);
+        payloadWrapper = new PayloadWrapperImpl<>(intermediateMessageV2.getMessage(), payload,
+                intermediateMessageV2.getContextLogger());
         messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
         parentProcessingId = intermediateMessageV2.getMessage().getParentProcessingId();
         contextVariables = intermediateMessageV2.getMessage().getContextVariables();

@@ -377,11 +377,12 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                     headers != null ? headers.getTracestate() : "null"), operationInformation));
 
             BiConsumer<String, String> tracingHeaders = (key, value) -> {
-                if (headers == null) return;
-                if (HEADER_TRACE_PARENT.equals(key) && isEmpty(headers.getTraceparent())) {
-                    headers.setTraceparent(value);
-                } else if (HEADER_TRACE_STATE.equals(key) && isEmpty(headers.getTracestate())) {
-                    headers.setTracestate(value);
+                if (headers != null) {
+                    if (HEADER_TRACE_PARENT.equals(key) && isEmpty(headers.getTraceparent())) {
+                        headers.setTraceparent(value);
+                    } else if (HEADER_TRACE_STATE.equals(key) && isEmpty(headers.getTracestate())) {
+                        headers.setTracestate(value);
+                    }
                 }
             };
             return Try.of(() ->

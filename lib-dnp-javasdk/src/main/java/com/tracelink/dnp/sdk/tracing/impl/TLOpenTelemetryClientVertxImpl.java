@@ -375,16 +375,6 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                             + "- traceparent: %s, tracestate: %s",
                     headers != null ? headers.getTraceparent() : "null",
                     headers != null ? headers.getTracestate() : "null"), operationInformation));
-
-            BiConsumer<String, String> tracingHeaders = (key, value) -> {
-                if (headers != null) {
-                    if (HEADER_TRACE_PARENT.equals(key) && isEmpty(headers.getTraceparent())) {
-                        headers.setTraceparent(value);
-                    } else if (HEADER_TRACE_STATE.equals(key) && isEmpty(headers.getTracestate())) {
-                        headers.setTracestate(value);
-                    }
-                }
-            };
             return Try.of(() ->
                             tracer.sendRequest(
                                     vertx.getDelegate().getOrCreateContext(),
@@ -392,7 +382,15 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     tracingPolicy,
                                     operationInformation,
                                     operationInformation.getOperationIdentifier(),
-                                    tracingHeaders,
+                                    (key, value) -> {
+                                        if (headers != null) {
+                                            if (HEADER_TRACE_PARENT.equals(key)) {
+                                                headers.setTraceparent(value);
+                                            } else if (HEADER_TRACE_STATE.equals(key)) {
+                                                headers.setTracestate(value);
+                                            }
+                                        }
+                                    },
                                     PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
                     .onSuccess(op -> {
                         logger.info(formatLog("Successfully created PRODUCER span.", operationInformation));

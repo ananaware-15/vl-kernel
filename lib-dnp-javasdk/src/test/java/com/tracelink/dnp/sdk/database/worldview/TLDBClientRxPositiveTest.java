@@ -122,6 +122,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.HashMap;
 import java.util.UUID;
@@ -1206,6 +1207,23 @@ public class TLDBClientRxPositiveTest {
                 .thenReturn(Single.just(new HashMap<>()));
         Query query = buildSimpleDnpUserNameEQQuery("testUser", "", 10);
         when(SchemaUtils.extractSchemaId(query)).thenReturn(Try.failure(new Throwable()));
+        ReadResult queryResult = clientRx.query(query, mockReadContext()).blockingGet();
+        assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
+    }
+
+    @Test
+    public void queryNormalPositiveTest_withSubTypeCustomizationQuery() {
+        String schemaId = "test-app:test-schema";
+        String subType = "ext_testSubtype";
+        when(tlCustomizationCache.getCustomizationFromRedisWithSubType(
+                anyString(), anyList(), any(TLRedisClient.class), any(ContextLogger.class), anyBoolean()))
+                .thenReturn(Single.just(new HashMap<>()));
+
+        Query query = buildSimpleDnpUserNameEQQuery("testUser", "", 10);
+        when(SchemaUtils.extractSchemaId(query)).thenReturn(Try.success(schemaId));
+        when(SchemaUtils.extractSubType(query)).thenReturn(Optional.of(subType));
+        when(SchemaUtils.hasSubTypeIndex(query)).thenReturn(true);
+
         ReadResult queryResult = clientRx.query(query, mockReadContext()).blockingGet();
         assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
     }

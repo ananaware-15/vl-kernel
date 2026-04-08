@@ -604,7 +604,8 @@ public class MPFS3Helper {
                             }
                         })
                         .onErrorResumeNext(err -> {
-                            if (message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE) || (isMultiRegion
+                            if (message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE)
+                                    || (!message.getDestinationTLRegion().equals(message.getOriginatingTLRegion())
                                     && RequestMessageUtils.isResponseOrErrorMessageClass(message.getMessageClass()))) {
                                 String errorMessage = String.format(PRESIGNED_URL_COPY_WARN, fieldPathKey);
                                 logger.warn(errorMessage, err);
@@ -619,6 +620,9 @@ public class MPFS3Helper {
      * Copy pre-signed URL file referenced on payload to MPF's static s3 location, and if the message is multi-region,
      * also copy to MPF's transfer s3 location. Also, update the totalMessage size based on the content length of the
      * copied file.
+     *
+     * The payload field is updated with the new S3 URI only after the copy operation succeeds. If the copy fails
+     * (including partial failure in multi-region), the original payload value is left unchanged.
      *
      * @param fieldNames    List of field hierarchy to pre-signed URL field
      * @param fieldPathKey  String field path key to pre-signed URL field
@@ -641,8 +645,6 @@ public class MPFS3Helper {
                 : localKey;
         logger.debug(() -> "Replacing pre-signed URL for field: ["
                 + fieldNames.get(0) + "] with URI: " + finalKey);
-        payload.put(fieldNames.get(0), finalKey);
-
         return isMultiRegion ? Single.fromCallable(Timer::start).flatMapCompletable(sample ->
                 mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
                         .doOnEvent((resp, ex) -> sample.stop(multiRegionStaticCopyTimer))
@@ -657,8 +659,12 @@ public class MPFS3Helper {
                                 .flatMapCompletable(transferSample -> mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC,
                                         localKey, S3TypeEnum.TRANSFER, finalKey, contextLogger)
                                         .doOnEvent((resp, ex) -> transferSample.stop(multiRegionTransferCopyTimer))
-                                        .doOnSuccess(cl -> logCopySuccess(fieldPathKey, message.getS3MessageKey(),
-                                                true, finalKey, contentLength, logger)).ignoreElement())))
+                                        .doOnSuccess(cl -> {
+                                            logCopySuccess(fieldPathKey, message.getS3MessageKey(), true, finalKey,
+                                                    contentLength, logger);
+                                            payload.put(fieldNames.get(0), finalKey);
+                                        })
+                                        .ignoreElement())))
                 : mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
                 .doOnSuccess(contentLength -> {
                     logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
@@ -666,6 +672,7 @@ public class MPFS3Helper {
                     logger.debug("Increasing total message size from {} by {} for message {}",
                             message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
                     message.increaseTotalMessageSize(contentLength);
+                    payload.put(fieldNames.get(0), finalKey);
                 }).ignoreElement();
     }
 

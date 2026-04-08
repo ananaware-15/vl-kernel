@@ -2,19 +2,17 @@ package com.tracelink.dnp.sdk.context.observe.js;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.UnknownPolyglotException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.lakehousemanager.lakehousefactv1.LakehouseManagerLakehouseFactV1;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.observe.BusinessMetricClientBase;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.reflect.Whitebox;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import org.apache.commons.lang3.RandomUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -23,7 +21,6 @@ import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.testcontainers.shaded.org.checkerframework.framework.qual.DefaultQualifier;
 
 import java.util.HashMap;
 import java.util.List;
@@ -160,7 +157,7 @@ public class BusinessMetricClientJsTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitCount(1)
-                .assertError(BadRequestException.class);
+                .assertError(UnknownPolyglotException.class);
 
         // The last metric should have been published
         ArgumentCaptor<String> messageTypeCaptor = ArgumentCaptor.forClass(String.class);

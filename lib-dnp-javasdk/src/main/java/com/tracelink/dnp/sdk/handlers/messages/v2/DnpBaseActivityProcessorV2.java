@@ -132,10 +132,9 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
 
-                    //TODO Rohan remove it for testing
-                    /* if (licensePlateRef.get() != null) {
+                    if (licensePlateRef.get() != null) {
                         LocalOTelContextMap.remove(licensePlateRef.get());
-                    }*/
+                    }
                 });
     }
 

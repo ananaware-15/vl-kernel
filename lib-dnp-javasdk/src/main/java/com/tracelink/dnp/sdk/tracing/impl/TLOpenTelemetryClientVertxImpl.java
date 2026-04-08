@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.function.BiConsumer;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
@@ -384,9 +385,12 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     operationInformation.getOperationIdentifier(),
                                     (key, value) -> {
                                         if (headers != null) {
-                                            if (HEADER_TRACE_PARENT.equals(key)) {
+                                            if (HEADER_TRACE_PARENT.equals(key) &&
+                                                    isNotEmpty(headers.getTraceparent())) {
                                                 headers.setTraceparent(value);
-                                            } else if (HEADER_TRACE_STATE.equals(key)) {
+                                            }
+                                            if (HEADER_TRACE_STATE.equals(key)
+                                                    && isNotEmpty(headers.getTracestate())) {
                                                 headers.setTracestate(value);
                                             }
                                         }

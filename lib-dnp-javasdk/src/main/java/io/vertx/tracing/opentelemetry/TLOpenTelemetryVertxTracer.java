@@ -241,12 +241,14 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                     "Processing ID: " + attributesAndProcessingId.getRight()));
         }
 
-        logger.info(formatLog("sendRequest", operation,
-                "Rohan TL-96095: sendRequest BEFORE processingId : {}" + attributesAndProcessingId.getRight()));
         // Get OTel context from local map
         io.opentelemetry.context.Context otelCtx =
                 LocalOTelContextMap.get(attributesAndProcessingId.getRight());
 
+        logger.info(formatLog( "sendRequest", operation,
+                "Rohan TL-96095: sendRequest BEFORE processingId : " + attributesAndProcessingId.getRight()
+                        + ", otelCtx: " + otelCtx
+                        + ", licaensePlate: " + ((OperationInformation) request).getLicensePlate()));
         if (otelCtx == null) {
             if (!TracingPolicy.ALWAYS.equals(policy)) {
                 if (logger.isDebugEnabled()) {
@@ -255,6 +257,10 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 }
                 return null;
             }
+
+            logger.info(formatLog( "sendRequest", operation,
+                    "Rohan TL-96095: sendRequest BEFORE OTLContx null for processingId : "
+                            + attributesAndProcessingId.getRight()));
             otelCtx = io.opentelemetry.context.Context.root();
         }
 

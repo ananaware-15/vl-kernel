@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.config;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev5.ActionFetchMessageTypeMessageTypeTypeDef;
@@ -42,7 +44,12 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -51,12 +58,13 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Schedulers.class, DefaultMetricRegistry.class, MPFRedisClient.class, MPFConfigRetriever.class,
-        TLSystemUtils.class, EnvironmentUtils.class})
+        TLSystemUtils.class, EnvironmentUtils.class, FeatureToggleClient.class})
 public class MPFConfigRetrieverTest {
 
     private static MPFConfigRetriever mpfConfigRetriever;
@@ -98,6 +106,9 @@ public class MPFConfigRetrieverTest {
         mockStatic(EnvironmentUtils.class);
         when(EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs()).thenReturn(200L);
         when(EnvironmentUtils.getDefaultAppConfigExceptionRetryCount()).thenReturn(2L);
+
+        mockStatic(FeatureToggleClient.class);
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
     }
 
     @Test
@@ -257,4 +268,32 @@ public class MPFConfigRetrieverTest {
         verify(redisClient, times(1))
                 .rxGetHashFieldValue(eq(KAFKA_INFO), eq(BOOTSTRAP_SERVER_ADDRESS));
     }
+
+    public void useMessageStateReturnsFeatureFlagValue() {
+        DnpContextRx contextRx = mock(DnpContextRx.class);
+        mpfConfigRetriever.setTlContext(contextRx);
+        when(FeatureToggleClient.check(eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE),
+                eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT), eq(contextRx))).thenReturn(true);
+
+        org.junit.Assert.assertTrue(mpfConfigRetriever.useMessageState());
+
+        verifyStatic(FeatureToggleClient.class);
+        FeatureToggleClient.check(eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE),
+                eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT), eq(contextRx));
+    }
+
+    @Test
+    public void useRedisOffsetManagementReturnsFeatureFlagValue() {
+        DnpContextRx contextRx = mock(DnpContextRx.class);
+        mpfConfigRetriever.setTlContext(contextRx);
+        when(FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT),
+                eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT), eq(contextRx))).thenReturn(true);
+
+        org.junit.Assert.assertTrue(mpfConfigRetriever.useRedisOffsetManagement());
+
+        verifyStatic(FeatureToggleClient.class);
+        FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT),
+                eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT), eq(contextRx));
+    }
+
 }

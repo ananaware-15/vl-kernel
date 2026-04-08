@@ -245,7 +245,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         io.opentelemetry.context.Context otelCtx =
                 LocalOTelContextMap.get(attributesAndProcessingId.getRight());
 
-        logger.info(formatLog( "sendRequest", operation,
+        logger.info(formatLog("sendRequest", operation,
                 "Rohan TL-96095: sendRequest BEFORE processingId : " + attributesAndProcessingId.getRight()
                         + ", otelCtx: " + otelCtx
                         + ", licaensePlate: " + ((OperationInformation) request).getLicensePlate()));
@@ -258,7 +258,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 return null;
             }
 
-            logger.info(formatLog( "sendRequest", operation,
+            logger.info(formatLog("sendRequest", operation,
                     "Rohan TL-96095: sendRequest BEFORE OTLContx null for processingId : "
                             + attributesAndProcessingId.getRight()));
             otelCtx = io.opentelemetry.context.Context.root();

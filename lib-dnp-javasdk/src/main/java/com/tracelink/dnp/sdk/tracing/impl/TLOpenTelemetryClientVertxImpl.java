@@ -20,6 +20,8 @@ import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.tracing.opentelemetry.TLOpenTelemetryVertxTracer;
+import org.apache.commons.lang3.StringUtils;
+
 import java.util.HashMap;
 import java.util.function.BiConsumer;
 
@@ -915,7 +917,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
         @Override
         public int len(TraceMessageOperationInformation operation) {
-            return 13; // Increased to 13 to account for messageService and messageType
+            return 14;
         }
 
         @Override
@@ -934,6 +936,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 10: return "licensePlate";
                 case 11: return "messageService";
                 case 12: return "messageType";
+                case 13: return "msgProcessingIdentifier";
                 default: throw new IndexOutOfBoundsException("Invalid tag index " + index);
             }
         }
@@ -967,6 +970,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                         ? operation.getMessageService() : "";
                 case 12: return operation.getMessageType() != null
                         ? operation.getMessageType() : "";
+                case 13: return StringUtils.defaultIfEmpty(operation.getMsgProcessingIdentifier(), "");
                 default: throw new IndexOutOfBoundsException("Invalid tag index " + index);
             }
         }

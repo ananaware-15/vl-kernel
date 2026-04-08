@@ -134,6 +134,9 @@ public class TracingUtils {
                 case "messageType":
                     builder.put("opus.messageType", value);
                     break;
+                case "msgProcessingIdentifier":
+                    builder.put("opus.msgProcessingIdentifier", value);
+                    break;
                 default:
                     builder.put(name, value);
                     break;

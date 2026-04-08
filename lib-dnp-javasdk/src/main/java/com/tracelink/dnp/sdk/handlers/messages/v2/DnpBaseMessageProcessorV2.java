@@ -286,7 +286,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return new TraceMessageOperationInformation()
                 .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_MESSAGE)
                 .withOperationIdentifier(messageType)
-                .withProcessingIdentifier(processingId)
+                .withMsgProcessingIdentifier(processingId)
                 .withModuleName(moduleContext.getModuleName())
                 .withApplicationName(moduleContext.getApplicationName())
                 .withApplicationId(moduleContext.getApplicationId())

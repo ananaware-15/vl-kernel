@@ -11,6 +11,7 @@ public class TraceMessageOperationInformation extends OperationInformation {
 
     private String messageService;
     private String messageType;
+    private String msgProcessingIdentifier;
 
     /**
      * Create a new ProcessMessageOperationInformation.
@@ -60,6 +61,26 @@ public class TraceMessageOperationInformation extends OperationInformation {
     }
 
     /**
+     * Add a message processing identifier.
+     *
+     * @param msgProcessingIdentifier - message processing identifier
+     * @return operation information
+     */
+    public TraceMessageOperationInformation withMsgProcessingIdentifier(String msgProcessingIdentifier) {
+        this.msgProcessingIdentifier = msgProcessingIdentifier;
+        return this;
+    }
+
+    /**
+     * Get the message processing identifier.
+     *
+     * @return message processing identifier.
+     */
+    public String getMsgProcessingIdentifier() {
+        return msgProcessingIdentifier;
+    }
+
+    /**
      * Add a span operation type.
      *
      * @param spanOperationType - span operation type
@@ -78,17 +99,6 @@ public class TraceMessageOperationInformation extends OperationInformation {
      */
     public TraceMessageOperationInformation withOperationIdentifier(String operationIdentifier) {
         this.operationIdentifier = operationIdentifier;
-        return this;
-    }
-
-    /**
-     * Add a processing identifier.
-     *
-     * @param processingIdentifier - processing identifier
-     * @return operation information
-     */
-    public TraceMessageOperationInformation withProcessingIdentifier(String processingIdentifier) {
-        this.processingIdentifier = processingIdentifier;
         return this;
     }
 

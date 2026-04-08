@@ -1343,7 +1343,7 @@ public class MessageUtils {
         return new TraceMessageOperationInformation()
                 .withSpanOperationType(spanOperationType)
                 .withOperationIdentifier(messageType)
-                .withProcessingIdentifier(processingId)
+                .withMsgProcessingIdentifier(processingId)
                 .withModuleName(moduleContext.getModuleName())
                 .withApplicationName(moduleContext.getApplicationName())
                 .withApplicationId(moduleContext.getApplicationId())

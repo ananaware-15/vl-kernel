@@ -917,7 +917,7 @@
             <plugin>
                 <groupId>com.tracelink.dnp.jsdoc</groupId>
                 <artifactId>jsdocs-maven-plugin</artifactId>
-                <version>1.3.0-CB-PR-15-DRAFT-SNAPSHOT</version>
+                <version>1.3.0</version>
                 <executions>
                     <execution>
                         <id>add-typescript-definition-files</id>

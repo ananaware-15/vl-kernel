@@ -71,7 +71,8 @@ public class BusinessMetricClientImplTest {
         Mockito.when(messageClient.publishFact(anyString(), any())).thenReturn(Completable.complete());
 
         schemaManager = Mockito.mock(JsonSchemaManager.class);
-        Mockito.when(schemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        Mockito.when(schemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
 
         businessMetricClient = new BusinessMetricClientImpl(logger, moduleContext, headers, tokenClient, messageClient, schemaManager);
     }
@@ -87,9 +88,7 @@ public class BusinessMetricClientImplTest {
         ArgumentCaptor<String> messageTypeCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<TLObject> factCaptor = ArgumentCaptor.forClass(TLObject.class);
         Mockito.verify(messageClient).publishFact(messageTypeCaptor.capture(), factCaptor.capture());
-        assertThat(messageTypeCaptor.getValue(), is(BusinessMetricClientBase.LH_MESSAGE_TYPE));
-        assertThat(factCaptor.getValue(), is(instanceOf(LakehouseManagerLakehouseFactV1.class)));
-        verifyPublishedFact((LakehouseManagerLakehouseFactV1) factCaptor.getValue(), 1);
+        verifyPublishedFact(messageTypeCaptor.getValue(), factCaptor.getValue(), 1);
     }
 
     @Test
@@ -135,8 +134,8 @@ public class BusinessMetricClientImplTest {
 
         for (int idx = 0; idx < metrics.size(); idx++) {
             var fact = factCaptor.getAllValues().get(idx);
-            assertThat(fact, is(instanceOf(LakehouseManagerLakehouseFactV1.class)));
-            verifyPublishedFact((LakehouseManagerLakehouseFactV1) fact, idx);
+            String messageType = messageTypeCaptor.getAllValues().get(idx);
+            verifyPublishedFact(messageType, fact, idx);
         }
     }
 
@@ -157,9 +156,7 @@ public class BusinessMetricClientImplTest {
         ArgumentCaptor<String> messageTypeCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<TLObject> factCaptor = ArgumentCaptor.forClass(TLObject.class);
         Mockito.verify(messageClient).publishFact(messageTypeCaptor.capture(), factCaptor.capture());
-        assertThat(messageTypeCaptor.getValue(), is(BusinessMetricClientBase.LH_MESSAGE_TYPE));
-        assertThat(factCaptor.getValue(), is(instanceOf(LakehouseManagerLakehouseFactV1.class)));
-        verifyPublishedFact((LakehouseManagerLakehouseFactV1) factCaptor.getValue(), 2);
+        verifyPublishedFact(messageTypeCaptor.getValue(), factCaptor.getValue(), 2);
     }
 
     @Test
@@ -198,9 +195,7 @@ public class BusinessMetricClientImplTest {
         ArgumentCaptor<String> messageTypeCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<TLObject> factCaptor = ArgumentCaptor.forClass(TLObject.class);
         Mockito.verify(messageClient).publishFact(messageTypeCaptor.capture(), factCaptor.capture());
-        assertThat(messageTypeCaptor.getValue(), is(BusinessMetricClientBase.LH_MESSAGE_TYPE));
-        assertThat(factCaptor.getValue(), is(instanceOf(LakehouseManagerLakehouseFactV1.class)));
-        verifyPublishedFact((LakehouseManagerLakehouseFactV1) factCaptor.getValue(), 3);
+        verifyPublishedFact(messageTypeCaptor.getValue(), factCaptor.getValue(), 3);
     }
 
     private MyMetricV1 generateMetric(int idx) {
@@ -212,7 +207,11 @@ public class BusinessMetricClientImplTest {
                 .withData(new Data().withName("name:" + idx).withValue("value:" + idx));
     }
 
-    private void verifyPublishedFact(LakehouseManagerLakehouseFactV1 factV1, int idx) {
+    private void verifyPublishedFact(String messageType, TLObject fact, int idx) {
+        assertThat(messageType, is(BusinessMetricClientBase.LH_MESSAGE_TYPE));
+        assertThat(fact, is(instanceOf(LakehouseManagerLakehouseFactV1.class)));
+
+        LakehouseManagerLakehouseFactV1 factV1 = (LakehouseManagerLakehouseFactV1) fact;
         assertThat(factV1.getId(), is(not(blankOrNullString())));
         assertThat(factV1.getSchemaId(), is(BusinessMetricClientBase.LH_SCHEMA_ID));
         assertThat(factV1.getSchemaVersion(), is(BusinessMetricClientBase.LH_SCHEMA_VERSION));

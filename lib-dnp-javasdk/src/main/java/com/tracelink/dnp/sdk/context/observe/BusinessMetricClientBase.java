@@ -14,7 +14,7 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 
@@ -88,7 +88,7 @@ public class BusinessMetricClientBase {
     private Single<ValidateSchemaResult> validateSchema(TLJsonObject metric, Vertx vertx) {
         String schemaId = metric.getString(SCHEMA_ID_FIELD);
         Integer schemaVersion = metric.getInteger(SCHEMA_VERSION_FIELD);
-        if (ObjectUtils.anyNull(schemaId, schemaVersion)) {
+        if (StringUtils.isEmpty(schemaId) || schemaVersion == null) {
             return Single.error(new ValidationException("Metric must contain schemaId and schemaVersion"));
         }
 

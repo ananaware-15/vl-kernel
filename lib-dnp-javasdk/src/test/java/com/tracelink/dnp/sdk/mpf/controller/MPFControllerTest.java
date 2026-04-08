@@ -2621,7 +2621,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testProcessOutgoingMessages_OpenTelemetryTracingExecuted() throws Exception {
+    public void testProcessOutgoingMessages_OpenTelemetryTracingExecuted() {
         List<KafkaOutboundMessageWrapper> outgoingMessages = List.of(KafkaOutboundMessageWrapper.builder()
                 .withTopicName("testTopic")
                 .withKafkaMessageJson("kafkaMessageJson")

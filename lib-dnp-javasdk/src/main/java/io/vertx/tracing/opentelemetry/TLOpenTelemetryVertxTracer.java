@@ -241,7 +241,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                     "Processing ID: " + attributesAndProcessingId.getRight()));
         }
 
-        logger.info(formatLog( "sendRequest", operation,
+        logger.info(formatLog("sendRequest", operation,
                 "Rohan TL-96095: sendRequest BEFORE processingId : {}" + attributesAndProcessingId.getRight()));
         // Get OTel context from local map
         io.opentelemetry.context.Context otelCtx =

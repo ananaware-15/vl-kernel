@@ -331,7 +331,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     Context otelContext = Context.current().with(operation.span());
                     LocalOTelContextMap.put(licensePlate, otelContext);
                     message.getContext().log().info("MPF Tracing -> inside LocalOTelContextMap.put :"
-                                    + " enableTracing: {}, traceparent: {}, tracestate: {}, licensePlate: {}, otelContxt: {}",
+                                    + " enableTracing: {}, traceparent: {}, tracestate: {},"
+                                    + " licensePlate: {}, otelContxt: {}",
                             headers.getEnableTracing(), headers.getTraceparent(),
                             headers.getTracestate(), headers.getLicensePlate(), LocalOTelContextMap.get(licensePlate));
                 }

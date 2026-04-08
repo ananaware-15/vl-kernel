@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.redis.RedissonClientProvider;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.UnknownPolyglotException;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.JsTestBase;
@@ -193,13 +194,13 @@ public class MemoClientJsTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitCount(1)
-                .assertError(BadRequestException.class);
+                .assertError(UnknownPolyglotException.class);
 
         asyncExecute("addListener", "invalidListenerValue")
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitCount(1)
-                .assertError(BadRequestException.class);
+                .assertError(UnknownPolyglotException.class);
     }
 
     private Single<String> asyncExecute(String testName, String subTest) {

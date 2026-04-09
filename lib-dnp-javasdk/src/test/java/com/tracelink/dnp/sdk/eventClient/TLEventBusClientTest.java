@@ -164,12 +164,13 @@ public class TLEventBusClientTest extends RedisServerForTest {
                     return theClient;
                 });
 
-        var ocmRedisHost = "ocm-general-ec-redis";
-        var ocmRedisClientConfig = RedisClientConfig.getDefaultConfig().withHost(ocmRedisHost);
+        // Create ocm-general-ec-redis client for OCM dedicated Redis instance.
+        // For test purposes, just point the OCM dedicated instance to localhost.
+        // In production, the 2 clients point to different hosts.
+        var ocmRedisClientConfig = RedisClientConfig.getDefaultConfig().withHost(host).withPort(port);
         var ocmRedissonClient = RedissonClientRegistry.getProvider()
-                .getBlockingClient(new TLRedisClientConfig().withHost(ocmRedisHost)).blockingGet();
+                .getBlockingClient(new TLRedisClientConfig().withHost(host).withPort(port)).blockingGet();
 
-        // Create ocm-general-ec-redis client for OCM decdicated Redis instance
         RedissonClient theOcmClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
                         CircuitBreakerProxy.class,
                         "target",

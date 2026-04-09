@@ -253,49 +253,14 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                     "Processing ID: " + attributesAndProcessingId.getRight()));
         }
 
-        io.opentelemetry.context.Context otelCtx = null;
+        // Get OTel context from local map
+        io.opentelemetry.context.Context otelCtx =
+                LocalOTelContextMap.get(attributesAndProcessingId.getRight());
 
-        // Extract parent context directly from the W3C headers to bypass the shifting processingId and map cleanup
-        if (request instanceof TraceMessageOperationInformation) {
-            var traceInfo = (TraceMessageOperationInformation) request;
-            var reqHeaders = traceInfo.getInternalRequestHeaders();
-
-            if (reqHeaders != null && reqHeaders.getTraceparent() != null) {
-                logger.info(formatLog("sendRequest", operation,
-                        "Rohan TL-96095: Extracting parent context directly from W3C Headers for LP: "
-                                + traceInfo.getLicensePlate()));
-
-                otelCtx = propagators.getTextMapPropagator().extract(
-                        io.opentelemetry.context.Context.root(),
-                        reqHeaders,
-                        new TextMapGetter<>() {
-                            @Override
-                            public Iterable<String> keys(HeadersInternalRequestHeaderV2 carrier) {
-                                return Arrays.asList("traceparent", "tracestate");
-                            }
-
-                            @Override
-                            public String get(HeadersInternalRequestHeaderV2 carrier, String key) {
-                                if ("traceparent".equals(key)) {
-                                    return carrier.getTraceparent();
-                                }
-                                if ("tracestate".equals(key)) {
-                                    return carrier.getTracestate();
-                                }
-                                return null;
-                            }
-                        }
-                );
-            }
-        }
-
-        // Fallback to local map if W3C extraction didn't get a context
-        if (otelCtx == null) {
-            otelCtx = LocalOTelContextMap.get(attributesAndProcessingId.getRight());
-            logger.info(formatLog("sendRequest", operation,
-                    "Swaraj TL-96095: sendRequest BEFORE processingId : " + attributesAndProcessingId.getRight()
-                            + ", otelCtx from map: " + otelCtx));
-        }
+        logger.info(formatLog("sendRequest", operation,
+                "Rohan TL-96095: sendRequest BEFORE processingId : " + attributesAndProcessingId.getRight()
+                        + ", otelCtx: " + otelCtx
+                        + ", licaensePlate: " + ((OperationInformation) request).getLicensePlate()));
         if (otelCtx == null) {
             if (!TracingPolicy.ALWAYS.equals(policy)) {
                 if (logger.isDebugEnabled()) {

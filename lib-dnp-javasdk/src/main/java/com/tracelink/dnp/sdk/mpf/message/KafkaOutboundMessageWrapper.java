@@ -140,29 +140,6 @@ public class KafkaOutboundMessageWrapper {
         return s3MessageKey;
     }
 
-    /**
-     * Creates a copy of this wrapper with an updated Kafka Message JSON string.
-     * Useful for injecting OpenTelemetry trace IDs after payload generation.
-     *
-     * @param newKafkaMessageJson The updated JSON string
-     * @return A new KafkaOutboundMessageWrapper instance
-     */
-    public KafkaOutboundMessageWrapper withKafkaMessageJson(String newKafkaMessageJson) {
-        return builder()
-                .withTopicName(this.topicName)
-                .withKafkaMessageJson(newKafkaMessageJson)
-                .withMessageType(this.messageType)
-                .withPauseDuration(this.pauseDuration)
-                .withPartitionGroupConfiguration(this.partitionGroupConfiguration)
-                .withCallingAppName(this.callingAppName)
-                .withTotalMessageSize(this.totalMessageSize)
-                .withMessageSizeBucket(this.messageSizeBucket)
-                .withTargetApplication(this.targetApplication)
-                .withMpfS3TagFile(this.mpfS3TagFile)
-                .withS3MessageKey(this.s3MessageKey)
-                .build();
-    }
-
     public static Builder builder() {
         return new Builder();
     }

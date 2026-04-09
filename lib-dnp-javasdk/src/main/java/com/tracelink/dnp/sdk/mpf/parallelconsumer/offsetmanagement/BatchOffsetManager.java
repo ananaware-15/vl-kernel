@@ -379,27 +379,17 @@ public class BatchOffsetManager extends OffsetManager {
                     AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
                     AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
-                    // Deserialize the raw JSON string back into an outgoing Message POJO
-                    Message outgoingMessage = Json.decodeValue(
-                            kakfaMsgWrapper.getKafkaMessageJson(), Message.class);
-
-                    // Build the span using the OUTGOING message
-                    var span = buildSpanOperationInfo(outgoingMessage,
-                            messageAdapter.getMessageProcessingId(), messageAdapter.getModuleContext(),
+                    var message = (Message) messageAdapter.getMessage();
+                    var span = buildSpanOperationInfo(message,messageAdapter.getMessageProcessingId(), messageAdapter.getModuleContext(),
                             OperationInformation.SpanOperationType.SEND_MESSAGE);
                     operationInfoRef.set(span);
 
                     // Initiate the span
                     initiateSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
-                            operationInfoRef.get(), outgoingMessage.getContext().getHeaders())
+                            operationInfoRef.get(), message.getContext().getHeaders())
                             .onSuccess(operationRef::set);
 
-                    // Creating the updated wrapper: Re-serialize the POJO
-                    KafkaOutboundMessageWrapper updatedWrapper = kakfaMsgWrapper
-                            .withKafkaMessageJson(Json.encode(outgoingMessage));
-
-                    // Publish the updated wrapper to Kafka
-                    return MPFKafkaProducer.getInstance().publishKafkaMessage(updatedWrapper)
+                    return MPFKafkaProducer.getInstance().publishKafkaMessage(kakfaMsgWrapper)
                             .doOnEvent(ex -> {
                                 if (operationRef.get() != null) {
                                     endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
@@ -407,7 +397,7 @@ public class BatchOffsetManager extends OffsetManager {
                                 }
                             })
                             .andThen(Completable.defer(() ->
-                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), updatedWrapper)));
+                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), kakfaMsgWrapper)));
                 });
     }
 

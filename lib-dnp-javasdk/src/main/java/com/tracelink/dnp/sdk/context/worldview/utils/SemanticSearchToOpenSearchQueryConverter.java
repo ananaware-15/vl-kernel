@@ -1,7 +1,6 @@
 
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.tracelink.bedrock.utils.EmbeddingUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
@@ -35,8 +34,8 @@ import static software.amazon.awssdk.profiles.ProfileProperty.REGION;
 
 public class SemanticSearchToOpenSearchQueryConverter {
 
-    protected static final Set<String> NUMERIC_TYPES = Set.of(
-            "long", "integer", "short", "double", "float"
+    protected static final Set<String> ALLOWED_TYPES = Set.of(
+            "string"
     );
 
 
@@ -297,8 +296,8 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 String type = schema.getDataFieldPathMap().get(originalFieldPath);
                 contextLogger.info("rerankQuery field type: {}", type);
                 if (!StringUtils.isBlank(type)) {
-                    if (NUMERIC_TYPES.contains(type)) {
-                        throw new BadRequestException("Rerank query cannot be a numeric field type: " + type);
+                    if (!ALLOWED_TYPES.contains(type)) {
+                        throw new BadRequestException("Rerank query not supported for type: " + type);
                     } else {
                         contextLogger.info("SemanticSearchToOpenSearchQueryConverter. "
                                 + "prepareFinalVectorQuery rerankQuery field is not a numeric field "

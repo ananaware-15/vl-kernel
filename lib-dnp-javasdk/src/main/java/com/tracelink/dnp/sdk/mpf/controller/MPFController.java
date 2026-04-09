@@ -985,7 +985,13 @@ public class MPFController {
                                                     KafkaConsumerRecord<String, String> consumerRecord) {
         if (outputMessages.isEmpty()) {
             messageAdapter.getMessageLogger().debug("outputMessages is empty.");
-            return Completable.complete();
+            return Completable.fromAction(() -> {
+                var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
+                messageAdapter.getMessageLogger()
+                        .info("Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}",
+                                lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
+                LocalOTelContextMap.remove(lp);
+            });
         } else {
             //Only need to check the first message type because if there is an error there
             //will only be one message in the list.
@@ -1003,32 +1009,22 @@ public class MPFController {
                 .info("Rohan TL-96095: tracing processOutgoingMessages, outputMessages: {}, service: {}, type: {}",
                         outputMessages.size(),  messageAdapter.getMessageService(), messageAdapter.getMessageType());
         return Observable.fromIterable(outputMessages)
-                .flatMapCompletable(kafkaMsgWrapper -> {
-                    AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
-                    AtomicReference<TLOperation> operationRef = new AtomicReference<>();
-                    var message = (Message) messageAdapter.getMessage();
-                    var span = buildSpanOperationInfo((Message) messageAdapter.getMessage(),
-                            messageAdapter.getMessageProcessingId(), messageAdapter.getModuleContext(),
-                            OperationInformation.SpanOperationType.SEND_MESSAGE);
-                    operationInfoRef.set(span);
-                    initiateSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
-                            operationInfoRef.get(), message.getContext().getHeaders())
-                            .onSuccess(operationRef::set);
-                    return MPFKafkaProducer.getInstance()
-                            .publishKafkaMessage(kafkaMsgWrapper)
-                            .doOnEvent(ex -> {
-                                if (operationRef.get() != null) {
-                                    endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
-                                            operationRef.get(), operationInfoRef.get(), ex);
-                                }
-                            })
-                            .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, kafkaMsgWrapper)));
-                })
+                .flatMapSingle(wrapper -> startSendSpan(messageAdapter, openTelemetryClient, wrapper))
+                .flatMapCompletable(ctx ->
+                        MPFKafkaProducer.getInstance()
+                                .publishKafkaMessage(ctx.wrapper)
+                                .doOnEvent(ex -> {
+                                    if (ctx.operation != null) {
+                                        endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
+                                                ctx.operation, ctx.opInfo, ex);
+                                    }
+                                })
+                                .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, ctx.wrapper))))
                 .andThen(Completable.fromAction(() -> {
                     var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
-                    messageAdapter.getMessageLogger()
-                            .info("Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}",
-                                    lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
+                    messageAdapter.getMessageLogger().info(
+                            "Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}",
+                            lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
                     LocalOTelContextMap.remove(lp);
                 }));
     }
@@ -1483,4 +1479,37 @@ public class MPFController {
     public void updateAllowPrometheusFallback() {
         this.allowPrometheusFallback = allowPrometheusFallback();
     }
+
+    private Single<SendSpanContext> startSendSpan(MessageAdapter messageAdapter,
+                                              TLOpenTelemetryClientVertxImpl openTelemetryClient,
+                                              KafkaOutboundMessageWrapper wrapper) {
+        Message message = (Message) messageAdapter.getMessage();
+        TraceMessageOperationInformation opInfo = buildSpanOperationInfo(
+                message,
+                messageAdapter.getMessageProcessingId(),
+                messageAdapter.getModuleContext(),
+                OperationInformation.SpanOperationType.SEND_MESSAGE);
+
+        AtomicReference<TLOperation> opRef = new AtomicReference<>();
+        return initiateSpan(openTelemetryClient,
+                messageAdapter.getMessageLogger(), opInfo, message.getContext().getHeaders())
+                .onSuccess(opRef::set)
+                .toSingle()
+                .map(ign -> new SendSpanContext(wrapper, opInfo, opRef.get()));
+    }
+
+    private static final class SendSpanContext {
+        private final KafkaOutboundMessageWrapper wrapper;
+        private final TraceMessageOperationInformation opInfo;
+        private final TLOperation operation;
+
+        SendSpanContext(KafkaOutboundMessageWrapper wrapper,
+                            TraceMessageOperationInformation opInfo,
+                            TLOperation operation) {
+            this.wrapper = wrapper;
+            this.opInfo = opInfo;
+            this.operation = operation;
+        }
+    }
+
 }

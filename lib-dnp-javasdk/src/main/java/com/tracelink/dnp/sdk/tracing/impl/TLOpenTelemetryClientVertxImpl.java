@@ -369,7 +369,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                         TracingPolicy tracingPolicy) {
         if (tracer != null) {
             //TODO rohan to use debug logs
-            logger.info(formatLog("Sending trace for MPF message:", operationInformation));
+            logger.info(formatLog("Sending trace for MPF message: " + operationInformation.getMessageType(),
+                    operationInformation));
             var headers = operationInformation.getInternalRequestHeaders();
 
             logger.info(formatLog(String.format("TL-96095: Headers in sendMessage BEFORE injection"

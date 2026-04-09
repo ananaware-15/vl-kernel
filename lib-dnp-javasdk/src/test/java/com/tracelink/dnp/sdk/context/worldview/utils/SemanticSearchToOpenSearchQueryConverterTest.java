@@ -516,7 +516,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
     @Test
     public void testConvertToQueryObject_EmptyRerank() {
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
 
@@ -534,7 +534,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
     @Test
     public void testConvertToQueryObject_RerankKGreaterThanRetrievalK() {
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
         query.getRerank().setRerankK(100);
@@ -549,7 +549,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
     @Test
     public void testConvertToQueryObject_RerankKNegative() {
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
         query.getRerank().setRerankK(-1);
@@ -564,7 +564,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
     @Test
     public void testConvertToQueryObject_RerankKIsMissingForRerankQuery() {
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
         query.getRerank().setRerankK(0);
@@ -580,7 +580,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
     @Test
     public void testConvertToQueryObject_IndexModeisInValidForRerankQuery() {
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
         query.getRerank().setQuery("index-transitionPostActionStatus:\"sdagale@tracelink.com\"");
@@ -595,7 +595,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
 
     @Test
     public void testConvertToQueryObject_InvalidIndexFormatForRerankQuery() {
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
         query.getRerank().setQuery("index-transitionPostActionStatus");
@@ -621,7 +621,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query cannot be a numeric field type: long");
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: long");
     }
 
     @Test
@@ -637,7 +637,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query cannot be a numeric field type: integer");
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: integer");
     }
 
 }

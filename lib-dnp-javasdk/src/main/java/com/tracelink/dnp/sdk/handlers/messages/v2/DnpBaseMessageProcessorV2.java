@@ -119,6 +119,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POST_PROCESS_LATENCY_T
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRE_PROCESS_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.getMessageSizeBucket;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
+import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.formatLog;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -350,7 +351,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
             String lp = licensePlateRef.get();
             if (lp != null) {
-                LocalOTelContextMap.remove(lp);
+                defaultLogger.info(formatLog("BaseDeciderProcessor", "handleSpanCompletion",
+                        "Removing otel context for processingId: " + licensePlateRef.get()));
+                // TODO Rohan to uncomment
+                //LocalOTelContextMap.remove(lp);
             }
         }
     }

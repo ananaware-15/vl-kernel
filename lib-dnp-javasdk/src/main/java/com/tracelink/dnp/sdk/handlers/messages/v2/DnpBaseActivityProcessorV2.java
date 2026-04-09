@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.formatLog;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 
@@ -133,7 +134,11 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                     }
 
                     if (licensePlateRef.get() != null) {
-                        LocalOTelContextMap.remove(licensePlateRef.get());
+                        ((MPFIntermediateMessageV2) intermediateMessage).getContextLogger()
+                                .info(formatLog("DnpBaseMessageProcessorV2", "processMessage",
+                                "Removing otel context for processingId: " + licensePlateRef.get()));
+                        // TODO Rohan to uncomment
+                        //LocalOTelContextMap.remove(licensePlateRef.get());
                     }
                 });
     }

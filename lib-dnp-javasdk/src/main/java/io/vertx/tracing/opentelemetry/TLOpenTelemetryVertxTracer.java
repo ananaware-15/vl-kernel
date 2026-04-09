@@ -123,6 +123,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 ? io.opentelemetry.api.trace.SpanKind.SERVER
                 : io.opentelemetry.api.trace.SpanKind.CONSUMER;
 
+        logger.info(formatLog("receiveRequest", operation, "Otel Context is: " + otelCtx));
         SpanBuilder spanBuilder = tracer
                 .spanBuilder(operation)
                 .setParent(otelCtx)
@@ -170,7 +171,13 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             if (logger.isDebugEnabled()) {
                 logger.debug(formatLog(SEND_RES_METHOD_NAME, "-", "Processing ID: " + processingId));
             }
-            LocalOTelContextMap.remove(processingId);
+            logger.info(formatLog(SEND_RES_METHOD_NAME, "sendResponse",
+                    "Removing otel context for processingId: " + processingId));
+            logger.info(formatLog("sendResponse", operation.toString(), "Otel Context is: "
+                    + LocalOTelContextMap.get(processingId)));
+
+            // TODO Rohan to uncomment
+            //LocalOTelContextMap.remove(processingId);
         }
     }
 
@@ -303,6 +310,8 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             if (logger.isDebugEnabled()) {
                 logger.debug(formatLog(RECEIVE_RES_METHOD_NAME, "-", "Processing ID: " + processingId));
             }
+            logger.info(formatLog("receiveResponse", operation.toString(), "Otel Context is: "
+                    + LocalOTelContextMap.get(processingId)));
         }
     }
 

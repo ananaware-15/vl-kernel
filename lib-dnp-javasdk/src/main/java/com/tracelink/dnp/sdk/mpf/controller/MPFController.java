@@ -10,6 +10,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -1022,7 +1023,14 @@ public class MPFController {
                                 }
                             })
                             .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, kafkaMsgWrapper)));
-                });
+                })
+                .andThen(Completable.fromAction(() -> {
+                    var lp = ((MPFIntermediateMessageV2) messageAdapter).getUpdatedHeader().getLicensePlate();
+                    messageAdapter.getMessageLogger()
+                            .info("Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}"
+                                    , lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
+                    LocalOTelContextMap.remove(lp);
+                }));
     }
 
     /**

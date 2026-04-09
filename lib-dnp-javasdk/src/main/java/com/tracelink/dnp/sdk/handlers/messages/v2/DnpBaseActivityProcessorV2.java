@@ -133,12 +133,15 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
 
+                    // TODO Rohan uncomment or remove this block
+                    /*
                     if (licensePlateRef.get() != null) {
                         LocalOTelContextMap.remove(licensePlateRef.get());
                         ((MPFIntermediateMessageV2) intermediateMessage).getContextLogger()
                                 .info(formatLog("DnpBaseMessageProcessorV2", "processMessage",
                                 "Removing otel context for processingId: " + licensePlateRef.get()));
                     }
+                    */
                 });
     }
 

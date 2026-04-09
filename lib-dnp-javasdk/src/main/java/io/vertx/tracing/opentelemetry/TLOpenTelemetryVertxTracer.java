@@ -174,9 +174,13 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             if (logger.isDebugEnabled()) {
                 logger.debug(formatLog(SEND_RES_METHOD_NAME, "-", "Processing ID: " + processingId));
             }
-            LocalOTelContextMap.remove(processingId);
-            logger.info(formatLog(SEND_RES_METHOD_NAME, "sendResponse",
-                    "Removing otel context for processingId: " + processingId));
+
+            //TODO Rohan remove instanceOf and loggers
+            if (!(response instanceof TraceMessageOperationInformation)) {
+                LocalOTelContextMap.remove(processingId);
+                logger.info(formatLog(SEND_RES_METHOD_NAME, "sendResponse",
+                        "Removing otel context for processingId: " + processingId));
+            }
             logger.info(formatLog("sendResponse", operation.toString(), "Otel Context is: "
                     + LocalOTelContextMap.get(processingId)));
         }

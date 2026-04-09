@@ -341,23 +341,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         }
     }
 
-    protected void handleSpanCompletion(Throwable ex,
-                                      AtomicReference<TraceMessageOperationInformation> operationInfoRef,
-                                      AtomicReference<TLOperation> operationRef,
-                                      AtomicReference<String> licensePlateRef) {
-        TLOperation operation = operationRef.get();
-        if (operation != null) {
-            endSpan(operation, operationInfoRef.get(), ex);
-
-            String lp = licensePlateRef.get();
-            if (lp != null) {
-                LocalOTelContextMap.remove(lp);
-                defaultLogger.info(formatLog("BaseDeciderProcessor", "handleSpanCompletion",
-                        "Removing otel context for processingId: " + licensePlateRef.get()));
-            }
-        }
-    }
-
     protected Try<TLOperation> initiateSpan(TraceMessageOperationInformation operationInfo,
                                             boolean enableTracing) {
         TracingPolicy tracingPolicy = enableTracing ? TracingPolicy.ALWAYS : TracingPolicy.PROPAGATE;

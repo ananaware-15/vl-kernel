@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
@@ -42,6 +43,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.formatLog;
 
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
@@ -127,9 +129,27 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                 disableTranslate,
                                                 err,
                                                 mpfs3Helper)))
-                .doOnEvent((res, ex) ->
-                        handleSpanCompletion(ex, operationInfoRef, operationRef, licensePlateRef)
+                .doOnEvent((res, ex) -> {}
+                        // TODO Rohan uncomment or remove this block
+                        //handleSpanCompletion(ex, operationInfoRef, operationRef, licensePlateRef)
                 );
+    }
+
+    private void handleSpanCompletion(Throwable ex,
+                                        AtomicReference<TraceMessageOperationInformation> operationInfoRef,
+                                        AtomicReference<TLOperation> operationRef,
+                                        AtomicReference<String> licensePlateRef) {
+        TLOperation operation = operationRef.get();
+        if (operation != null) {
+            endSpan(operation, operationInfoRef.get(), ex);
+
+            String lp = licensePlateRef.get();
+            if (lp != null) {
+                LocalOTelContextMap.remove(lp);
+                defaultLogger.info(formatLog("BaseDeciderProcessor", "handleSpanCompletion",
+                        "Removing otel context for processingId: " + licensePlateRef.get()));
+            }
+        }
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

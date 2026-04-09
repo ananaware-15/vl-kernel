@@ -2,7 +2,9 @@ package io.vertx.tracing.opentelemetry;
 
 import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
@@ -20,6 +22,7 @@ import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
@@ -171,13 +174,11 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             if (logger.isDebugEnabled()) {
                 logger.debug(formatLog(SEND_RES_METHOD_NAME, "-", "Processing ID: " + processingId));
             }
+            LocalOTelContextMap.remove(processingId);
             logger.info(formatLog(SEND_RES_METHOD_NAME, "sendResponse",
                     "Removing otel context for processingId: " + processingId));
             logger.info(formatLog("sendResponse", operation.toString(), "Otel Context is: "
                     + LocalOTelContextMap.get(processingId)));
-
-            // TODO Rohan to uncomment
-            //LocalOTelContextMap.remove(processingId);
         }
     }
 
@@ -248,14 +249,49 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                     "Processing ID: " + attributesAndProcessingId.getRight()));
         }
 
-        // Get OTel context from local map
-        io.opentelemetry.context.Context otelCtx =
-                LocalOTelContextMap.get(attributesAndProcessingId.getRight());
+        io.opentelemetry.context.Context otelCtx = null;
 
-        logger.info(formatLog("sendRequest", operation,
-                "Rohan TL-96095: sendRequest BEFORE processingId : " + attributesAndProcessingId.getRight()
-                        + ", otelCtx: " + otelCtx
-                        + ", licaensePlate: " + ((OperationInformation) request).getLicensePlate()));
+        // Extract parent context directly from the W3C headers to bypass the shifting processingId and map cleanup
+        if (request instanceof TraceMessageOperationInformation) {
+            var traceInfo = (TraceMessageOperationInformation) request;
+            var reqHeaders = traceInfo.getInternalRequestHeaders();
+
+            if (reqHeaders != null && reqHeaders.getTraceparent() != null) {
+                logger.info(formatLog("sendRequest", operation,
+                        "Rohan TL-96095: Extracting parent context directly from W3C Headers for LP: "
+                                + traceInfo.getLicensePlate()));
+
+                otelCtx = propagators.getTextMapPropagator().extract(
+                        io.opentelemetry.context.Context.root(),
+                        reqHeaders,
+                        new TextMapGetter<>() {
+                            @Override
+                            public Iterable<String> keys(HeadersInternalRequestHeaderV2 carrier) {
+                                return Arrays.asList("traceparent", "tracestate");
+                            }
+
+                            @Override
+                            public String get(HeadersInternalRequestHeaderV2 carrier, String key) {
+                                if ("traceparent".equals(key)) {
+                                    return carrier.getTraceparent();
+                                }
+                                if ("tracestate".equals(key)) {
+                                    return carrier.getTracestate();
+                                }
+                                return null;
+                            }
+                        }
+                );
+            }
+        }
+
+        // Fallback to local map if W3C extraction didn't get a context
+        if (otelCtx == null) {
+            otelCtx = LocalOTelContextMap.get(attributesAndProcessingId.getRight());
+            logger.info(formatLog("sendRequest", operation,
+                    "Swaraj TL-96095: sendRequest BEFORE processingId : " + attributesAndProcessingId.getRight()
+                            + ", otelCtx from map: " + otelCtx));
+        }
         if (otelCtx == null) {
             if (!TracingPolicy.ALWAYS.equals(policy)) {
                 if (logger.isDebugEnabled()) {

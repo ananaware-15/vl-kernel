@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
@@ -31,6 +32,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.json.Json;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
@@ -376,16 +378,28 @@ public class BatchOffsetManager extends OffsetManager {
                 .flatMapCompletable(kakfaMsgWrapper -> {
                     AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
                     AtomicReference<TLOperation> operationRef = new AtomicReference<>();
-                    var message = (Message) messageAdapter.getMessage();
-                    var span = buildSpanOperationInfo(message,
+
+                    // Deserialize the raw JSON string back into an outgoing Message POJO
+                    Message outgoingMessage = Json.decodeValue(
+                            kakfaMsgWrapper.getKafkaMessageJson(), Message.class);
+
+                    // Build the span using the OUTGOING message
+                    var span = buildSpanOperationInfo(outgoingMessage,
                             messageAdapter.getMessageProcessingId(), messageAdapter.getModuleContext(),
                             OperationInformation.SpanOperationType.SEND_MESSAGE);
                     operationInfoRef.set(span);
+
+                    // Initiate the span
                     initiateSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
-                            operationInfoRef.get(), message.getContext().getHeaders())
+                            operationInfoRef.get(), outgoingMessage.getContext().getHeaders())
                             .onSuccess(operationRef::set);
 
-                    return MPFKafkaProducer.getInstance().publishKafkaMessage(kakfaMsgWrapper)
+                    // Creating the updated wrapper: Re-serialize the POJO
+                    KafkaOutboundMessageWrapper updatedWrapper = kakfaMsgWrapper
+                            .withKafkaMessageJson(Json.encode(outgoingMessage));
+
+                    // Publish the updated wrapper to Kafka
+                    return MPFKafkaProducer.getInstance().publishKafkaMessage(updatedWrapper)
                             .doOnEvent(ex -> {
                                 if (operationRef.get() != null) {
                                     endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
@@ -393,7 +407,7 @@ public class BatchOffsetManager extends OffsetManager {
                                 }
                             })
                             .andThen(Completable.defer(() ->
-                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), kakfaMsgWrapper)));
+                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), updatedWrapper)));
                 });
     }
 

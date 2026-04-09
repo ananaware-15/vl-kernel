@@ -351,10 +351,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
             String lp = licensePlateRef.get();
             if (lp != null) {
+                LocalOTelContextMap.remove(lp);
                 defaultLogger.info(formatLog("BaseDeciderProcessor", "handleSpanCompletion",
                         "Removing otel context for processingId: " + licensePlateRef.get()));
-                // TODO Rohan to uncomment
-                //LocalOTelContextMap.remove(lp);
             }
         }
     }

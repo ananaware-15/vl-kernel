@@ -182,11 +182,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                     if (licensePlateRef.get() != null) {
+                        LocalOTelContextMap.remove(licensePlateRef.get());
                         messageV2.getContextLogger()
                                 .info(formatLog("BaseDeciderProcessor", "processMessage",
                                 "Removing otel context for processingId: " + licensePlateRef.get()));
-                        // TODO Rohan to uncomment
-                        //LocalOTelContextMap.remove(processingId);LocalOTelContextMap.remove(licensePlateRef.get());
                     }
                 });
     }

@@ -1025,7 +1025,7 @@ public class MPFController {
                             .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, kafkaMsgWrapper)));
                 })
                 .andThen(Completable.fromAction(() -> {
-                    var lp = ((MPFIntermediateMessageV2) messageAdapter).getUpdatedHeader().getLicensePlate();
+                    var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
                     messageAdapter.getMessageLogger()
                             .info("Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}",
                                     lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());

@@ -246,7 +246,11 @@ public class BusinessMetricClientImplTest {
         assertThat(factPayloadData.getLong("timestamp"), is(notNullValue()));
 
         String idxStr = String.valueOf(idx);
-        assertThat(factPayloadData.getString("name").split(":")[1], is(idxStr));
-        assertThat(factPayloadData.getString("value").split(":")[1], is(idxStr));
+        String[] nameParts = factPayloadData.getString("name").split(":");
+        String[] valueParts = factPayloadData.getString("value").split(":");
+        assertThat(nameParts[0], is("name"));
+        assertThat(nameParts[1], is(idxStr));
+        assertThat(valueParts[0], is("value"));
+        assertThat(valueParts[1], is(idxStr));
     }
 }

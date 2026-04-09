@@ -380,7 +380,8 @@ public class BatchOffsetManager extends OffsetManager {
                     AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
                     var message = (Message) messageAdapter.getMessage();
-                    var span = buildSpanOperationInfo(message,messageAdapter.getMessageProcessingId(), messageAdapter.getModuleContext(),
+                    var span = buildSpanOperationInfo(message,messageAdapter.getMessageProcessingId(),
+                            messageAdapter.getModuleContext(),
                             OperationInformation.SpanOperationType.SEND_MESSAGE);
                     operationInfoRef.set(span);
 

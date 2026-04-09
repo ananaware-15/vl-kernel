@@ -11,6 +11,8 @@ import java.util.Map;
 public class Data {
     private String name;
     private String value;
+    private String applicationName;
+    private long timestamp;
 
     public String getName() {
         return name;
@@ -38,8 +40,34 @@ public class Data {
         return this;
     }
 
+    public String getApplicationName() {
+        return applicationName;
+    }
+
+    public void setApplicationName(String applicationName) {
+        this.applicationName = applicationName;
+    }
+
+    public Data withApplicationName(String applicationName) {
+        this.applicationName = applicationName;
+        return this;
+    }
+
+    public long getTimestamp() {
+        return timestamp;
+    }
+
+    public void setTimestamp(long timestamp) {
+        this.timestamp = timestamp;
+    }
+
+    public Data withTimestamp(long timestamp) {
+        this.timestamp = timestamp;
+        return this;
+    }
+
     @JsonIgnore
-    private final Map<String, Object> additionalProperties = new HashMap<String, Object>();
+    private final Map<String, Object> additionalProperties = new HashMap<>();
 
     @JsonAnyGetter
     public Map<String, Object> getAdditionalProperties() {

@@ -234,16 +234,16 @@ public class BusinessMetricClientImplTest {
         assertThat(factPayload.getString("schemaId"), is("unit-test:myMetric"));
         assertThat(factPayload.getInteger("schemaVersion"), is(1));
         assertThat(factPayload.getInteger("dataVersion"), is(1));
-        assertThat(factPayload.getString("applicationName"), is("appName"));
         assertThat(factPayload.getString("ownerId"), is("ownerId"));
         assertThat(factPayload.getString("contextualOwnerId"), is("contextualOwner"));
         assertThat(factPayload.getString("createdByUserId"), is("userId"));
-        assertThat(factPayload.getLong("timestamp"), is(notNullValue()));
 
         JsonObject factPayloadData = factPayload.getJsonObject("data");
         assertThat(factPayloadData, is(notNullValue()));
         assertThat(factPayloadData.getString("name"), is(startsWith("name:")));
         assertThat(factPayloadData.getString("value"), is(startsWith("value:")));
+        assertThat(factPayloadData.getString("applicationName"), is("appName"));
+        assertThat(factPayloadData.getLong("timestamp"), is(notNullValue()));
 
         String idxStr = String.valueOf(idx);
         assertThat(factPayloadData.getString("name").split(":")[1], is(idxStr));

@@ -69,41 +69,50 @@ public class BusinessMetricClientBase {
         Vertx vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
 
         List<Completable> publishes = metrics.stream()
-                .peek(metric -> addDefaultTags(metric, timestamp))
-                .map(metric -> validateSchema(metric, vertx)
+                .map(metric -> parseMetric(metric)
+                        .map(parsedMetric -> addDefaultTags(parsedMetric, timestamp))
+                        .flatMap(parsedMetric -> validateSchema(parsedMetric, vertx))
                         .flatMapCompletable(this::publishMetric))
                 .toList();
 
         return Completable.mergeDelayError(publishes);
     }
 
-    private void addDefaultTags(TLJsonObject metric, long timestamp) {
-        metric.put("applicationName", moduleContext.getApplicationName());
+    private Single<ParsedMetric> parseMetric(TLJsonObject metric) {
+        return Single.fromCallable(() -> {
+            String schemaId = metric.getString(SCHEMA_ID_FIELD);
+            Integer schemaVersion = metric.getInteger(SCHEMA_VERSION_FIELD);
+            if (StringUtils.isEmpty(schemaId) || schemaVersion == null) {
+                throw new ValidationException("Metric must contain schemaId and schemaVersion");
+            }
+
+            return new ParsedMetric(schemaId, schemaVersion, metric);
+        });
+    }
+
+    private ParsedMetric addDefaultTags(ParsedMetric parsedMetric, long timestamp) {
+        TLJsonObject metric = parsedMetric.metric();
         metric.put("ownerId", headers.getContext().getOwnerId());
         metric.put("contextualOwnerId", headers.getContextualOwner());
         metric.put("createdByUserId", tokenClient.getUserId());
-        metric.put("timestamp", timestamp);
+
+        TLJsonObject data = metric.getJsonObject("data", metric);
+        data.put("applicationName", moduleContext.getApplicationName());
+        data.put("timestamp", timestamp);
+        return parsedMetric;
     }
 
-    private Single<ValidateSchemaResult> validateSchema(TLJsonObject metric, Vertx vertx) {
-        String schemaId = metric.getString(SCHEMA_ID_FIELD);
-        Integer schemaVersion = metric.getInteger(SCHEMA_VERSION_FIELD);
-        if (StringUtils.isEmpty(schemaId) || schemaVersion == null) {
-            return Single.error(new ValidationException("Metric must contain schemaId and schemaVersion"));
-        }
-
-        String metricJson = metric.toString();
-        String topic = schemaId + ":" + schemaVersion;
-        return schemaManager.validateJson(vertx, moduleContext.getApplicationName(), metricJson,
-                topic, logger).toSingle(() -> new ValidateSchemaResult(schemaId, schemaVersion, metricJson));
+    private Single<ParsedMetric> validateSchema(ParsedMetric parsedMetric, Vertx vertx) {
+        return schemaManager.validateJson(vertx, moduleContext.getApplicationName(), parsedMetric.metricJson(),
+                parsedMetric.topic(), logger).toSingleDefault(parsedMetric);
     }
 
-    private Completable publishMetric(ValidateSchemaResult result) {
+    private Completable publishMetric(ParsedMetric parsedMetric) {
         var data = new Data()
                 .withFactOperationType(LH_OPERATION_TYPE)
-                .withFactSchemaName(result.schemaId)
-                .withFactSchemaVersion(result.schemaVersion)
-                .withFactPayload(result.metricJson);
+                .withFactSchemaName(parsedMetric.schemaId())
+                .withFactSchemaVersion(parsedMetric.schemaVersion())
+                .withFactPayload(parsedMetric.metricJson());
 
         var fact = new LakehouseManagerLakehouseFactV1()
                 .withId(uuid())
@@ -120,6 +129,14 @@ public class BusinessMetricClientBase {
         return messageClient.publishFact(LH_MESSAGE_TYPE, fact);
     }
 
-    private record ValidateSchemaResult(String schemaId, int schemaVersion, String metricJson) {
+    private record ParsedMetric(String schemaId, int schemaVersion, TLJsonObject metric) {
+
+        String topic() {
+            return schemaId + ":V" + schemaVersion;
+        }
+
+        String metricJson() {
+            return metric.toString();
+        }
     }
 }

@@ -24,6 +24,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
@@ -86,7 +87,6 @@ import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.shouldFailImmediately;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSpanOperationInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.endSpan;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.initiateSpan;
@@ -551,8 +551,8 @@ public class MPFController {
                     Timer.Sample sample = Timer.start();
                     messageAdapter.setSkipMessage(true);
                     return updateAndReturnMessageForError(messageAdapter, record, throttlingError, sample)
-                            .flatMapCompletable(messages -> uploadAndPublishMessages(messageHolder, messages, record,
-                                    true, sample))
+                            .flatMapCompletable(messages ->
+                                    uploadAndPublishMessages(messageHolder, messages, record, true, sample))
                             .andThen(Completable.defer(messageAdapter::setMessageStateInMemcached));
                 });
     }
@@ -756,8 +756,8 @@ public class MPFController {
                 })
                 .onErrorResumeNext(err -> {
                     return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample).toObservable();
-                }).flatMapCompletable(messages -> uploadAndPublishMessages(messageHolder, messages, consumerRecord,
-                        true, sample));
+                }).flatMapCompletable(messages ->
+                        uploadAndPublishMessages(messageHolder, messages, consumerRecord, true, sample));
     }
 
     /**
@@ -865,9 +865,10 @@ public class MPFController {
                                                  boolean isFirstCall, Timer.Sample sample) {
         MessageAdapter adapter = holder.getMessageAdapter();
         return adapter.uploadMessagesToS3(messages)
-                .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList))
-                .flatMapCompletable(outboundKafkaList -> processOutgoingMessages(adapter, outboundKafkaList,
-                        consumerRecord))
+                .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList)
+                        .map(outboundKafkaList -> Pair.of(kafkaMessageList, outboundKafkaList)))
+                .flatMapCompletable(pair ->
+                        processOutgoingMessages(adapter, pair.getLeft(), pair.getRight(), consumerRecord))
                 .onErrorResumeNext(err -> {
                     if (isFirstCall && !MPFErrorHandlingUtil.isErrorMessageType(adapter.getMessageType(),
                             pipelineManager.getModuleContext().getApplicationName())) {
@@ -880,17 +881,20 @@ public class MPFController {
                                     return updateAndReturnMessageForError(
                                             adapter, consumerRecord, errorToHandle, sample);
                                 })
-                                .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder, errorMsgs,
-                                        consumerRecord, false, sample));
+                                .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder,
+                                        errorMsgs, consumerRecord, false, sample));
                     } else {
                         return shouldFailImmediately(err, adapter.getModuleContext())
                                 ? Completable.error(err)
                                 : updateAndReturnMessageForError(adapter, consumerRecord,
                                     new MPFPostProcessingException(EXCEPTION_THROWN_PUBLISHING_MESSAGES, err), sample)
                                 .flatMap(adapter::uploadMessagesToS3)
-                                .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList))
-                                .flatMapCompletable(outboundKafkaList ->
-                                        processOutgoingMessages(adapter, outboundKafkaList, consumerRecord));
+                                .flatMap(kafkaMessageList ->
+                                        getKafkaMessagesToPublish(holder, kafkaMessageList)
+                                                .map(outboundKafkaList ->
+                                                        Pair.of(kafkaMessageList, outboundKafkaList)))
+                                .flatMapCompletable(pair -> processOutgoingMessages(adapter,
+                                        pair.getKey(), pair.getRight(), consumerRecord));
                     }
                 });
     }
@@ -981,6 +985,7 @@ public class MPFController {
      * @return Completable
      */
     private Completable processOutgoingMessages(MessageAdapter messageAdapter,
+                                                Map<String, MPFPayloadBase> kafkaMessageList,
                                                     List<KafkaOutboundMessageWrapper> outputMessages,
                                                     KafkaConsumerRecord<String, String> consumerRecord) {
         if (outputMessages.isEmpty()) {
@@ -1009,7 +1014,11 @@ public class MPFController {
                 .info("Rohan TL-96095: tracing processOutgoingMessages, outputMessages: {}, service: {}, type: {}",
                         outputMessages.size(),  messageAdapter.getMessageService(), messageAdapter.getMessageType());
         return Observable.fromIterable(outputMessages)
-                .flatMapSingle(wrapper -> startSendSpan(messageAdapter, openTelemetryClient, wrapper))
+                .flatMapSingle(wrapper -> {
+                    var id = wrapper.getS3MessageKey();
+                    Message kafkaMessage = (Message) kafkaMessageList.get(id);
+                    return startSendSpan(kafkaMessage, messageAdapter, openTelemetryClient, wrapper);
+                })
                 .flatMapCompletable(ctx ->
                         MPFKafkaProducer.getInstance()
                                 .publishKafkaMessage(ctx.wrapper)
@@ -1480,15 +1489,13 @@ public class MPFController {
         this.allowPrometheusFallback = allowPrometheusFallback();
     }
 
-    private Single<SendSpanContext> startSendSpan(MessageAdapter messageAdapter,
-                                              TLOpenTelemetryClientVertxImpl openTelemetryClient,
-                                              KafkaOutboundMessageWrapper wrapper) {
-        Message message = (Message) messageAdapter.getMessage();
-        TraceMessageOperationInformation opInfo = buildSpanOperationInfo(
-                message,
-                messageAdapter.getMessageProcessingId(),
-                messageAdapter.getModuleContext(),
-                OperationInformation.SpanOperationType.SEND_MESSAGE);
+    private Single<SendSpanContext> startSendSpan(Message message,
+                                                  MessageAdapter messageAdapter,
+                                                  TLOpenTelemetryClientVertxImpl openTelemetryClient,
+                                                  KafkaOutboundMessageWrapper wrapper) {
+        ModuleContext moduleContext = messageAdapter.getModuleContext();
+        TraceMessageOperationInformation opInfo = buildSpanOperationInfo(message,
+                message.getMessageProcessingId(), moduleContext, OperationInformation.SpanOperationType.SEND_MESSAGE);
 
         AtomicReference<TLOperation> opRef = new AtomicReference<>();
         return initiateSpan(openTelemetryClient,
@@ -1496,6 +1503,42 @@ public class MPFController {
                 .onSuccess(opRef::set)
                 .toSingle()
                 .map(ign -> new SendSpanContext(wrapper, opInfo, opRef.get()));
+    }
+
+
+    /**
+     * Builds the operation information needed for the OpenTelemetry span.
+     * @param message           MPF Message
+     * @param processingId      processing Id of message
+     * @param moduleContext     module context
+     * @param spanOperationType Span Operation Type
+     * @return Operation information for message tracing
+     */
+    private static TraceMessageOperationInformation buildSpanOperationInfo(
+            Message message,
+            String processingId,
+            ModuleContext moduleContext,
+            OperationInformation.SpanOperationType spanOperationType) {
+
+        HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
+        String messageService = message.getMessageService();
+        String messageType = message.getMessageType();
+
+        return new TraceMessageOperationInformation()
+                .withSpanOperationType(spanOperationType)
+                .withOperationIdentifier(messageType)
+                .withMsgProcessingIdentifier(processingId)
+                .withModuleName(moduleContext.getModuleName())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withApplicationId(moduleContext.getApplicationId())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withOwnerId(headers != null && headers.getContext() != null ? headers.getContext().getOwnerId() : null)
+                .withContextualOwnerId(headers != null ? headers.getContextualOwner() : null)
+                .withLicensePlate(headers != null ? headers.getLicensePlate() : null)
+                .withMessageService(messageService)
+                .withMessageType(messageType)
+                .withInternalRequestHeaders(headers);
     }
 
     private static final class SendSpanContext {

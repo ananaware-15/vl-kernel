@@ -129,9 +129,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                 disableTranslate,
                                                 err,
                                                 mpfs3Helper)))
-                .doOnEvent((res, ex) -> { }
+                .doOnEvent((res, ex) ->
                         // TODO Rohan uncomment or remove this block
-                        //handleSpanCompletion(ex, operationInfoRef, operationRef, licensePlateRef)
+                        handleSpanCompletion(ex, operationInfoRef, operationRef, licensePlateRef)
                 );
     }
 
@@ -145,8 +145,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
 
             String lp = licensePlateRef.get();
             if (lp != null) {
-                LocalOTelContextMap.remove(lp);
-                defaultLogger.info(formatLog("BaseDeciderProcessor", "handleSpanCompletion",
+                // TODO Rohan uncomment or remove
+                //LocalOTelContextMap.remove(lp);
+                defaultLogger.info(formatLog("DnpBaseNotificationProcessorV2", "handleSpanCompletion",
                         "Removing otel context for processingId: " + licensePlateRef.get()));
             }
         }

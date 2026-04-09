@@ -129,7 +129,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                 disableTranslate,
                                                 err,
                                                 mpfs3Helper)))
-                .doOnEvent((res, ex) -> {}
+                .doOnEvent((res, ex) -> { }
                         // TODO Rohan uncomment or remove this block
                         //handleSpanCompletion(ex, operationInfoRef, operationRef, licensePlateRef)
                 );

@@ -1027,8 +1027,8 @@ public class MPFController {
                 .andThen(Completable.fromAction(() -> {
                     var lp = ((MPFIntermediateMessageV2) messageAdapter).getUpdatedHeader().getLicensePlate();
                     messageAdapter.getMessageLogger()
-                            .info("Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}"
-                                    , lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
+                            .info("Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}",
+                                    lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
                     LocalOTelContextMap.remove(lp);
                 }));
     }

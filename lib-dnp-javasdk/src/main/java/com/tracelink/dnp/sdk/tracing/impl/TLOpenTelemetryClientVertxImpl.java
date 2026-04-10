@@ -476,6 +476,19 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     operationInformation.getOperationIdentifier(),
                                     tracingHeaders.entrySet(),
                                     PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
+                    .onSuccess(op -> {
+                        // Swaraj: Overwrite the incoming message's headers with the new CONSUMER span context
+                        if (headers != null && op != null && op.span() != null) {
+                            var spanContext = op.span().getSpanContext();
+                            if (spanContext.isValid()) {
+                                String newTraceParent = String.format("00-%s-%s-%s",spanContext.getTraceId(),
+                                        spanContext.getSpanId(),spanContext.getTraceFlags().asHex());
+                                headers.setTraceparent(newTraceParent);
+                                logger.info(formatLog("TL-96095: Updated incoming headers with "
+                                        + "active CONSUMER traceparent: " + newTraceParent, operationInformation));
+                            }
+                        }
+                    })
                     .onFailure(ex -> logger.warn(
                             formatLog("Failed to initiate span for message processing", operationInformation), ex));
         } else {

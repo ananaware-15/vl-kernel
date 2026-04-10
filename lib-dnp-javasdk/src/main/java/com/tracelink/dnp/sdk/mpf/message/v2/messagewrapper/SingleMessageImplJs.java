@@ -44,7 +44,8 @@ public class SingleMessageImplJs implements MPFMessageJs {
     public SingleMessageImplJs(MPFIntermediateMessageV2 intermediateMessageV2, TLObject payload) {
         DnpContextJs context = (DnpContextJs) intermediateMessageV2.getContext();
         interop = context.getPolyglotInterop();
-        payloadWrapper = new PayloadWrapperImplJs(intermediateMessageV2.getMessage(), payload, interop);
+        payloadWrapper = new PayloadWrapperImplJs(intermediateMessageV2.getMessage(), payload, interop,
+                intermediateMessageV2.getContextLogger());
         messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
         contextVariables = intermediateMessageV2.getMessage().getContextVariables();
         parentProcessingId = intermediateMessageV2.getMessage().getParentProcessingId();

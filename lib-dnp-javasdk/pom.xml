@@ -183,7 +183,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.117.0</version>
+            <version>4.118.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>
@@ -903,6 +903,7 @@
                         <param>schemas/events/company-object-manager:query-httpWhitelist-response:v1</param>
                         <param>schemas/events/authorization-manager:refresh-token:v1</param>
                         <param>schemas/events/authorization-manager:refresh-token-response:v1</param>
+                        <param>schemas/types/lakehouse-manager:lakehouseFact:v1</param>
                     </schemas>
                 </configuration>
                 <executions>
@@ -916,7 +917,7 @@
             <plugin>
                 <groupId>com.tracelink.dnp.jsdoc</groupId>
                 <artifactId>jsdocs-maven-plugin</artifactId>
-                <version>1.2.0</version>
+                <version>1.3.0</version>
                 <executions>
                     <execution>
                         <id>add-typescript-definition-files</id>

@@ -164,7 +164,7 @@ public class TLEventBusClientTest extends RedisServerForTest {
                     return theClient;
                 });
 
-        // Create ocm-general-ec-redis client for OCM dedicated Redis instance.
+        // Create Redis client for OCM dedicated Redis instance.
         // For test purposes, just point the OCM dedicated instance to localhost.
         // In production, the 2 clients point to different hosts.
         var ocmRedisClientConfig = RedisClientConfig.getDefaultConfig().withHost(host).withPort(port);

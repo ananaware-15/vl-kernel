@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.observe;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.observe.BusinessMetricClient;
 import com.tracelink.dnp.api.context.observe.ObserveClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -17,16 +18,19 @@ public class ObserveClientImpl implements ObserveClient {
     /**
      * Construct ObserveClientImpl.
      *
+     * @param logger        - Context logger
      * @param moduleContext - Module context
      * @param headers       - Internal request headers
      * @param tokenClient   - Authz token client
      * @param messageClient - Message client
      */
-    public ObserveClientImpl(ModuleContext moduleContext,
+    public ObserveClientImpl(ContextLogger logger,
+                             ModuleContext moduleContext,
                              HeadersInternalRequestHeaderV2 headers,
                              TLAuthzTokenClient tokenClient,
                              MessageClientRx messageClient) {
-        this.businessMetricClient = new BusinessMetricClientImpl(moduleContext, headers, tokenClient, messageClient);
+        this.businessMetricClient =
+                new BusinessMetricClientImpl(logger, moduleContext, headers, tokenClient, messageClient);
     }
 
     @Override

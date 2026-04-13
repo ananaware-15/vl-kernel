@@ -164,7 +164,37 @@ public class TLEventBusClientTest extends RedisServerForTest {
                     return theClient;
                 });
 
-        ClusterManager mgr = new RedisClusterManager(realClient, redisClientConfig);
+        // Create Redis client for OCM dedicated Redis instance.
+        // For test purposes, just point the OCM dedicated instance to localhost.
+        // In production, the 2 clients point to different hosts.
+        var ocmRedisClientConfig = RedisClientConfig.getDefaultConfig().withHost(host).withPort(port);
+        var ocmRedissonClient = RedissonClientRegistry.getProvider()
+                .getBlockingClient(new TLRedisClientConfig().withHost(host).withPort(port)).blockingGet();
+
+        RedissonClient theOcmClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                        CircuitBreakerProxy.class,
+                        "target",
+                        ocmRedissonClient,
+                        RedissonClient.class))
+                .getOrElseGet(ex -> {
+                    System.err.println(
+                            "Failed to retrieve OCM RedissonClient from CircuitBreakerProxy: " + ex.getMessage());
+                    return ocmRedissonClient;
+                });
+
+        RedissonClient realOcmClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
+                        RedissonMetricsProxy.class,
+                        "target",
+                        theOcmClient,
+                        RedissonClient.class))
+                .getOrElseGet(ex -> {
+                    System.err.println(
+                            "Failed to retrieve OCM RedissonClient from RedissonRxMetricsProxy: " + ex.getMessage());
+                    return theOcmClient;
+                });
+
+        ClusterManager mgr = new RedisClusterManager(
+                realClient, realOcmClient, redisClientConfig, ocmRedisClientConfig);
 
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))

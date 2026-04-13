@@ -191,7 +191,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.translateClient = context.translateClient;
         this.synchronizationClient = context.synchronizationClient;
         this.isLinking = context.isLinking;
-        this.observeClient = new ObserveClientImpl(moduleContext,
+        this.observeClient = new ObserveClientImpl(logger, moduleContext,
                 ((HeadersImpl) headers).getRequestHeader(), tokenClient, transportClient.messages());
 
         // Create the new WV client last as it depends on the other clients
@@ -227,7 +227,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                             builder.getMessage(), builder.getLogger())
                             : new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
                             builder.getMpfContext(), builder.getLogger());
-                    this.observeClient = new ObserveClientImpl(moduleContext,
+                    this.observeClient = new ObserveClientImpl(builder.getLogger(), moduleContext,
                             builder.getHeader(), tokenClient, transportClient.messages());
                     return this;
                 })

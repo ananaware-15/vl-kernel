@@ -874,14 +874,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 keyRelative,
                 cacheKeyForOptimisticLocking)
                 .andThen(updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
-                .doFinally(() -> {
-                    if (s3Options != null
-                            && s3Options.getEnableOptimisticLocking()) {
-                        invalidateCacheKey(cacheKeyForOptimisticLocking.get())
-                                .subscribeOn(Schedulers.io())
-                                .subscribe();
-                    }
-                });
+                .flatMap(response ->
+                invalidateCacheKey(cacheKeyForOptimisticLocking.get())
+                        .ignoreElement()
+                        .onErrorComplete(err -> {
+                            contextLogger.error("Failed to invalidate optimistic lock key", err);
+                            return true;
+                        })
+                        .andThen(Single.just(response))
+                );
+
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }

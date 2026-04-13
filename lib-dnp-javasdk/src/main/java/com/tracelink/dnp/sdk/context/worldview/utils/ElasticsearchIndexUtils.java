@@ -31,9 +31,7 @@ import org.opensearch.client.RequestOptions;
 import org.opensearch.client.RestHighLevelClient;
 import org.opensearch.client.indices.CreateIndexRequest;
 import org.opensearch.client.indices.GetIndexRequest;
-import org.opensearch.client.indices.GetIndexTemplatesRequest;
 import org.opensearch.client.indices.GetIndexTemplatesResponse;
-import org.opensearch.client.indices.IndexTemplatesExistRequest;
 import org.opensearch.client.indices.CreateIndexResponse;
 import org.opensearch.common.settings.Settings;
 import software.amazon.awssdk.services.elasticsearch.ElasticsearchAsyncClient;
@@ -455,22 +453,21 @@ public class ElasticsearchIndexUtils {
         String templateUrl = elasticsearchEndpoint + "/_template/" + indexTemplate;
 
         // create index template with alias & initial index
-        IndexTemplatesExistRequest indexTemplatesExistRequest =
-                new IndexTemplatesExistRequest(indexTemplate);
-        boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
-                RequestOptions.DEFAULT);
+        staticLogger.debug("createIndicesWithComponents Checking template existence using GET template API "
+                        + "for indexType: {}, template: {}", indexType, indexTemplate);
+        GetIndexTemplatesResponse getTemplatesResponse = ElasticsearchUtils
+                .getIndexTemplatesFromServer(restHighLevelClient, indexTemplate, staticLogger);
 
-        if (!indexTemplateExists) {
+        if (getTemplatesResponse == null || getTemplatesResponse.getIndexTemplates().isEmpty()) {
+            staticLogger.debug("createIndicesWithComponents Template: {} not found for indexType: {}. "
+                            + "Creating template using url: {}", indexTemplate, indexType, templateUrl);
             //Create Template:
             createElasticsearchISMComponent(indexType, "template", templateUrl,
                     elasticsearchEndpoint, redisClient);
         } else {
+            staticLogger.debug("createIndicesWithComponents Template: {} found for indexType: {} with template "
+                            + "count: {}", indexTemplate, indexType, getTemplatesResponse.getIndexTemplates().size());
             //Update Template:
-            GetIndexTemplatesRequest request = new GetIndexTemplatesRequest(indexTemplate);
-            GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
-                    .indices()
-                    .getIndexTemplate(request, RequestOptions.DEFAULT);
-
             if (getTemplatesResponse.getIndexTemplates().size() == 1) {
                 var existingTemplateSettings = getTemplatesResponse.getIndexTemplates().get(0).settings();
 
@@ -488,14 +485,26 @@ public class ElasticsearchIndexUtils {
                         isPolicyIdPresentWithinDeprecatedConfig, isShardsMissingInServer, isShardsMismatch);
 
                 if (isShardsMissingInServer || isShardsMismatch) {
+                    staticLogger.debug("createIndicesWithComponents Updating template: {} for indexType: {} because "
+                                    + "isShardsMissingInServer: {}, isShardsMismatch: {}",
+                            indexTemplate, indexType, isShardsMissingInServer, isShardsMismatch);
                     Settings updatedSettings = Settings.builder()
                             .put(existingTemplateSettings)
                             .put("index.number_of_shards", numberOfShardsInSDK)
                             .build();
                     updateTemplate(indexType, restHighLevelClient, null,
                             updatedSettings,
-                            getTemplatesResponse);
+                            getTemplatesResponse,
+                            staticLogger);
+                } else {
+                    staticLogger.debug("createIndicesWithComponents Skipping template update for template: {} and "
+                                    + "indexType: {} because shard settings already match expected configuration.",
+                            indexTemplate, indexType);
                 }
+            } else {
+                staticLogger.debug("createIndicesWithComponents Skipping template update for template: {} and "
+                                + "indexType: {} because template count returned was: {}",
+                        indexTemplate, indexType, getTemplatesResponse.getIndexTemplates().size());
             }
         }
         createIndexAndAliases(restHighLevelClient, indexType, true, elasticsearchEndpoint,

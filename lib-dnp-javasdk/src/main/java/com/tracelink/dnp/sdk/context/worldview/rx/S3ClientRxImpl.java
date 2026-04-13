@@ -874,7 +874,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 keyRelative,
                 cacheKeyForOptimisticLocking)
                 .andThen(updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
-                .flatMap(response ->{
+                .flatMap(response -> {
                     if (s3Options != null && s3Options.getEnableOptimisticLocking()) {
                         return invalidateCacheKey(cacheKeyForOptimisticLocking.get())
                                 .ignoreElement()

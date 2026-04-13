@@ -86,6 +86,7 @@ public class RebalanceNotifierTest {
         verify(partitionQueueManager, never()).partitionsRevoked(eq(partitions));
         verify(workQueueManager, never()).partitionsRevoked(eq(partitions));
         verify(processingManager, never()).partitionsRevoked(eq(partitions));
+        verify(mpfConfigRetriever, never()).revokeBeforeReassigningPartitionToSameConsumer();
     }
 
     @Test
@@ -101,12 +102,13 @@ public class RebalanceNotifierTest {
                 new TopicPartition("test-app.test-topic", 5),
                 new TopicPartition("test-app-2.test-topic", 4));
         InOrder inOrder = inOrder(offsetManager, parallelKafkaConsumer, partitionQueueManager, workQueueManager,
-                processingManager);
+                processingManager, mpfConfigRetriever);
         rebalanceNotifier.onPartitionsAssigned(initialPartitions);
         inOrder.verify(offsetManager).partitionsAssigned(eq(initialPartitions));
         inOrder.verify(partitionQueueManager).partitionsAssigned(eq(initialPartitions));
         inOrder.verify(workQueueManager).assignPartitions(eq(initialPartitions));
         inOrder.verify(processingManager).startProcessing(eq(processorClasses));
+        verify(mpfConfigRetriever, never()).revokeBeforeReassigningPartitionToSameConsumer();
 
         Set<TopicPartition> initialRevokedPartitions = Set.of(
                 new TopicPartition("test-app.test-topic", 2),
@@ -127,7 +129,7 @@ public class RebalanceNotifierTest {
                 new TopicPartition("test-app.test-topic", 5));
 
         rebalanceNotifier.onPartitionsAssigned(reassignedPartitions);
-
+        inOrder.verify(mpfConfigRetriever).revokeBeforeReassigningPartitionToSameConsumer();
         inOrder.verify(offsetManager).partitionsRevoked(eq(overlappingPartitions));
         inOrder.verify(parallelKafkaConsumer).partitionsRevoked(eq(overlappingPartitions));
         inOrder.verify(partitionQueueManager).partitionsRevoked(eq(overlappingPartitions));
@@ -153,7 +155,7 @@ public class RebalanceNotifierTest {
                 new TopicPartition("test-app.test-topic", 5),
                 new TopicPartition("test-app-2.test-topic", 4));
         InOrder inOrder = inOrder(offsetManager, parallelKafkaConsumer, partitionQueueManager, workQueueManager,
-                processingManager);
+                processingManager, mpfConfigRetriever);
         rebalanceNotifier.onPartitionsAssigned(initialPartitions);
         inOrder.verify(offsetManager).partitionsAssigned(eq(initialPartitions));
         inOrder.verify(partitionQueueManager).partitionsAssigned(eq(initialPartitions));
@@ -177,6 +179,7 @@ public class RebalanceNotifierTest {
                 new TopicPartition("test-app-2.test-topic", 4));
 
         rebalanceNotifier.onPartitionsAssigned(reassignedPartitions);
+        inOrder.verify(mpfConfigRetriever).revokeBeforeReassigningPartitionToSameConsumer();
         inOrder.verify(offsetManager).partitionsAssigned(eq(reassignedPartitions));
         inOrder.verify(partitionQueueManager).partitionsAssigned(eq(reassignedPartitions));
         inOrder.verify(workQueueManager).assignPartitions(eq(reassignedPartitions));

@@ -59,8 +59,8 @@ public class RebalanceNotifier {
         Set<TopicPartition> overlappingAssignedPartitions = new HashSet<>(assignedPartitions);
         overlappingAssignedPartitions.retainAll(currentlyAssignedPartitions);
 
-        if (MPFConfigRetriever.getInstance().revokeBeforeReassigningPartitionToSameConsumer()
-                && !overlappingAssignedPartitions.isEmpty()) {
+        if (!overlappingAssignedPartitions.isEmpty()
+                && MPFConfigRetriever.getInstance().revokeBeforeReassigningPartitionToSameConsumer()) {
             notifyPartitionsRevoked(overlappingAssignedPartitions);
         }
 

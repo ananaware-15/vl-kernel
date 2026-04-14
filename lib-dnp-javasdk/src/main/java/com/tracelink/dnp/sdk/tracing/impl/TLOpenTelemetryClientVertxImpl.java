@@ -386,12 +386,12 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     operationInformation.getOperationIdentifier(),
                                     (key, value) -> {
                                         if (headers != null) {
-                                            if (HEADER_TRACE_PARENT.equals(key)
-                                                    && isEmpty(headers.getTraceparent())) {
+                                            if (HEADER_TRACE_PARENT.equals(key)) {
+                                                    //&& isEmpty(headers.getTraceparent())) {
                                                 headers.setTraceparent(value);
                                             }
-                                            if (HEADER_TRACE_STATE.equals(key)
-                                                    && isEmpty(headers.getTracestate())) {
+                                            if (HEADER_TRACE_STATE.equals(key)) {
+                                                    //&& isEmpty(headers.getTracestate())) {
                                                 headers.setTracestate(value);
                                             }
                                         }

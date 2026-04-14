@@ -317,7 +317,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     + " Headers object is null!");
         }
 
-        boolean tracingEnabled = headers != null && headers.getEnableTracing();
+        boolean tracingEnabled = headers != null && Boolean.TRUE.equals(headers.getEnableTracing());
 
         if (tracingEnabled) {
             var processingId = message.getMessage().getMessageProcessingId();
@@ -354,6 +354,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Try<Void> endSpan(TLOperation operation,
                                 TraceMessageOperationInformation operationInfo,
                                 Throwable exception) {
+        if (operation != null && operation.span() != null) {
+            defaultLogger.info(String.format("TL-96095: endSpan BEFORE endMessageProcessing for "
+                            + "processingId : %s, SpanDetails: {opentelemetry-trace-span-key=%s}, licensePlate: %s",
+                    operationInfo.getOperationIdentifier(),
+                    operation.span().toString(),
+                    operationInfo.getLicensePlate()));
+        }
         return openTelemetryClient.endMessageProcessing(operation, operationInfo, exception)
                 .recover(ex -> {
                     defaultLogger.warn("Failed to end MPF span. Proceeding with request processing.", ex);

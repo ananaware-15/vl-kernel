@@ -76,6 +76,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.logging.ContextKeys.BUSINESS_CONTEXT;
@@ -92,6 +93,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -100,6 +102,7 @@ import static org.mockito.Mockito.anyLong;
 import static org.mockito.Mockito.contains;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -462,7 +465,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
         assertEquals("PROCESS_MESSAGE", info.getSpanOperationType().name());
         assertEquals("testType", info.getOperationIdentifier());
-        assertEquals("proc-123", info.getProcessingIdentifier());
+        assertEquals("proc-123", info.getMsgProcessingIdentifier());
         assertEquals("testSvc", info.getMessageService());
         assertEquals("testType", info.getMessageType());
         assertEquals("test-lp", info.getLicensePlate());
@@ -484,6 +487,24 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         // Verify Vert.x tracer was called with ALWAYS policy and MESSAGING SpanKind
         assertTrue(result.isSuccess());
         verify(mockedTracer).receiveRequest(any(), eq(SpanKind.MESSAGING), eq(TracingPolicy.ALWAYS), eq(info), any(), any(), any());
+    }
+
+    @Test
+    public void testHandleSpanInitiationWithNullEnableTracing() {
+        intermediateMessageV2.setUpdatedHeader(new HeadersInternalRequestHeaderV2()
+                .withContext(new HeaderContextV2())
+                .withLicensePlate("test-lp"));
+
+        AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        AtomicReference<String> licensePlateRef = new AtomicReference<>();
+
+        processor.handleSpanInitiation(intermediateMessageV2, operationInfoRef, operationRef, licensePlateRef);
+
+        assertNull(operationInfoRef.get());
+        assertNull(operationRef.get());
+        assertNull(licensePlateRef.get());
+        verify(mockedTracer, never()).receiveRequest(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

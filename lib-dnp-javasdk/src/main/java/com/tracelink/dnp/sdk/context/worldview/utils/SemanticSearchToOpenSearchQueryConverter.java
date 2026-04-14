@@ -35,7 +35,7 @@ import static software.amazon.awssdk.profiles.ProfileProperty.REGION;
 public class SemanticSearchToOpenSearchQueryConverter {
 
     protected static final Set<String> ALLOWED_TYPES = Set.of(
-            "text"
+            "text", "keyword", "search_as_you_type"
     );
 
 

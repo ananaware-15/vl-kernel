@@ -122,6 +122,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.HashMap;
 import java.util.UUID;
@@ -1211,6 +1212,23 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void queryNormalPositiveTest_withSubTypeCustomizationQuery() {
+        String schemaId = "test-app:test-schema";
+        String subType = "ext_testSubtype";
+        when(tlCustomizationCache.getCustomizationFromRedisWithSubType(
+                anyString(), anyList(), any(TLRedisClient.class), any(ContextLogger.class), anyBoolean()))
+                .thenReturn(Single.just(new HashMap<>()));
+
+        Query query = buildSimpleDnpUserNameEQQuery("testUser", "", 10);
+        when(SchemaUtils.extractSchemaId(query)).thenReturn(Try.success(schemaId));
+        when(SchemaUtils.extractSubType(query)).thenReturn(Optional.of(subType));
+        when(SchemaUtils.hasSubTypeIndex(query)).thenReturn(true);
+
+        ReadResult queryResult = clientRx.query(query, mockReadContext()).blockingGet();
+        assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
+    }
+
+    @Test
     public void queryAfterTransactionPositiveTest() {
         Query query = buildSimpleDnpUserNameEQQuery("test", "", 10);
         try {
@@ -1955,6 +1973,40 @@ public class TLDBClientRxPositiveTest {
                 .test()
                 .assertSubscribed()
                 .assertError(BadRequestException.class);
+    }
+
+    @Test
+    public void saveOneWithNullCurrentStateSkipsWorkflowTest() {
+        WriteContext mockContext = mockWriteContext();
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState(null, null));
+
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithNullState(), mockContext).blockingGet();
+
+        verify(dnpContext.javaScript(), never()).execute(anyString(), anyString(), any(), any());
+        verify(dnpContext.transport().events(), never()).sendCondition(any());
+        verify(dnpContext.transport().events(), never()).sendTransition(any());
+
+        assertNotNull(writeResult);
+    }
+
+    @Test
+    public void saveOneWithNBlankCurrentStateSkipsWorkflowTest() {
+        WriteContext mockContext = mockWriteContext();
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState(" ", " "));
+
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState(" ", " "), mockContext).blockingGet();
+
+        verify(dnpContext.javaScript(), never()).execute(anyString(), anyString(), any(), any());
+        verify(dnpContext.transport().events(), never()).sendCondition(any());
+        verify(dnpContext.transport().events(), never()).sendTransition(any());
+
+        assertNotNull(writeResult);
     }
 
     private void createMockContextPack() {

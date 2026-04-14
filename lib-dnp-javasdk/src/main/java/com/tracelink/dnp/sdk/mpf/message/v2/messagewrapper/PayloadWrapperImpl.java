@@ -8,12 +8,13 @@ package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
-import io.vertx.core.json.Json;
+import com.tracelink.dnp.utils.parser.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -36,6 +37,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     MessageError messageError;
     long totalMessageSize;
     long totalMessagePayloadSize;
+    ContextLogger contextLogger;
 
     /**
      * Constructor
@@ -44,7 +46,19 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
      * @param payload Decoded payload for the message
      */
     public PayloadWrapperImpl(Message message, T payload) {
+        this(message, payload, null);
+    }
+
+    /**
+     * Constructor with context logger passed in
+     *
+     * @param message       Message
+     * @param payload       Decoded payload for the message
+     * @param contextLogger Context logger
+     */
+    public PayloadWrapperImpl(Message message, T payload, ContextLogger contextLogger) {
         this.message = message;
+        this.contextLogger = contextLogger;
         decodedPayload = payload;
         responseType = ResponseType.SUCCESS;
         messageError = message.getMessageError();
@@ -76,11 +90,33 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
      * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
      */
     private void estimateAndSetMessageSizes() {
-        int decodedPayloadLength = StringUtils.length(Json.encode(decodedPayload));
+        int decodedPayloadLength = getEncodedLengthOrFallback(decodedPayload, message.getPayload());
         this.totalMessageSize =
                 (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
+        int messageLength = getEncodedLengthOrFallback(message, "");
         this.totalMessagePayloadSize =
-                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
+                (message.getTotalMessageSize() - messageLength)
+                        + decodedPayloadLength;
+    }
+
+    /**
+     * Returns the encoded JSON string length for the given value.
+     * If encoding fails, falls back to the length of the provided fallback value.
+     *
+     * @param value value to encode
+     * @param fallbackValue fallback string used when encoding fails
+     * @return encoded length or fallback length
+     */
+    private int getEncodedLengthOrFallback(Object value, String fallbackValue) {
+        return Json.encode(value)
+                .map(StringUtils::length)
+                .getOrElseGet(ex -> {
+                    if (Objects.nonNull(contextLogger)) {
+                        contextLogger.warn("Failed to encode decoded payload while estimating message sizes. "
+                                + "Falling back to original payload length.", ex);
+                    }
+                    return StringUtils.length(fallbackValue);
+                });
     }
 
     @Override

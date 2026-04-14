@@ -45,7 +45,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-import io.jsonwebtoken.ExpiredJwtException;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -679,28 +678,37 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     Single<TLAuthzTokenClient> verifyAuthzTokenIfExpired(TimerFactHolder timerFactHolder) {
         /* validates authZ token from timerFactHolder and throws exception if not valid or expired,
         this is very important step/validation to do before timer message actually gets published to kafka. */
-        var originalHeader = new HeadersInternalRequestHeaderV2()
-                .withContext(new HeaderContextV2()
-                        .withAuthzToken(timerFactHolder.getAuthzToken()));
-        return TLAuthzTokenFactory.getInstance().getTokenClient(
-                        DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
-                                .withLogger(defaultLogger)
-                                .withModuleContext(moduleContext)
-                                .withHeader(originalHeader)
-                                .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
-                                .withPrefixLookupManager(mpfContextReqsCarrier.getPrefixLookupManager())
-                                .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier()))
-                .flatMap(tokenClient -> {
-                    if (Strings.CS.equals(timerFactHolder.getAuthzToken(),
-                            originalHeader.getContext().getAuthzToken())) {
-                        return Single.just(tokenClient);
-                    }
-                    // We cannot update the TimerFactHolder with the refreshed token.
-                    // So for now throwing the exception to inform the sender of the timerFactHolder
-                    return Single.error(new TokenValidationException(
-                            TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED,
-                            new IllegalArgumentException("Token is expired"))
-                    );
-                });
+        return Single.fromCallable(()
+                        -> defaultLogger.getLicensePlate() + "-mpf-timer-" + timerFactHolder.getLicensePlate())
+                .map(lp -> new HeadersInternalRequestHeaderV2()
+                        .withDataspace(GlobalConstants.STARTUP_DATASPACE)
+                        .withLicensePlate(lp)
+                        .withContextualOwner(timerFactHolder.getContextualOwner())
+                        .withContext(new HeaderContextV2()
+                                .withOwnerId(timerFactHolder.getOwnerId())
+                                .withAuthzToken(timerFactHolder.getAuthzToken())))
+                .flatMap(originalHeader ->
+                        TLAuthzTokenFactory.getInstance().getTokenClient(
+                                        DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                                                .withVertx(vertx)
+                                                .withLogger(defaultLogger)
+                                                .withModuleContext(moduleContext)
+                                                .withHeader(originalHeader)
+                                                .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
+                                                .withPrefixLookupManager(mpfContextReqsCarrier.getPrefixLookupManager())
+                                                .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier()))
+                                .flatMap(tokenClient -> {
+                                    if (Strings.CS.equals(timerFactHolder.getAuthzToken(),
+                                            originalHeader.getContext().getAuthzToken())) {
+                                        return Single.just(tokenClient);
+                                    }
+                                    // We cannot update the TimerFactHolder with the refreshed token.
+                                    // So for now throwing the exception to inform the sender of the timerFactHolder
+                                    return Single.error(new TokenValidationException(
+                                            TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED,
+                                            new IllegalArgumentException("Token is expired"))
+                                    );
+                                })
+                );
     }
 }

@@ -508,11 +508,11 @@ public class ElasticsearchUtils {
         var response = new AcknowledgedResponse(false);
         GetIndexTemplatesResponse getTemplatesResponse = existingTemplatesInServer;
         if (getTemplatesResponse == null) {
-            contextLogger.debug("updateTemplate No cached template response provided for template: {}. Fetching "
+            contextLogger.debug("updateTemplate No existing template provided for template: {}. Fetching "
                     + "template from OpenSearch using GET template API.", indexTemplateName);
             getTemplatesResponse = getIndexTemplatesFromServer(restHighLevelClient, indexTemplateName, contextLogger);
         } else {
-            contextLogger.debug("updateTemplate Using cached template response for template: {} with template "
+            contextLogger.debug("updateTemplate Using existing template response for template: {} with template "
                             + "count: {}", indexTemplateName, getTemplatesResponse.getIndexTemplates().size());
         }
         if (getTemplatesResponse == null) {

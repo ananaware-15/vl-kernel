@@ -293,7 +293,13 @@ public class SemanticSearchToOpenSearchQueryConverter {
             if (indexDef != null && !indexDef.getFields().isEmpty()) {
                 String fieldPath = indexDef.getFields().get(0);
                 String originalFieldPath = fieldPath;
-                String type = schema.getDataFieldPathMap().get(originalFieldPath);
+                String type;
+                if (schema.getDataFieldPathMap().containsKey(originalFieldPath)) {
+                    type = schema.getDataFieldPathMap().get(originalFieldPath);
+                } else {
+                    type = schema.getSchemaNode().get("properties").get(originalFieldPath.replace("/","")).get("es_type").asText();
+                }
+
                 contextLogger.info("rerankQuery field type: {}", type);
                 if (!StringUtils.isBlank(type)) {
                     if (!ALLOWED_TYPES.contains(type)) {

@@ -640,4 +640,20 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: integer");
     }
 
+    @Test
+    public void testConvertToVectorQueryRerankQueryFieldTypeIsIntegerTopLevelField() {
+        // Read json file and create JsonObject and then create Query object
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryTopLevelRerank.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
+
+        // Call the method and test
+        TestObserver<QueryObject> queryObjectObserver = SemanticSearchToOpenSearchQueryConverter.convertToQueryObject(query,
+                vdbClientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient, dnpContextRx, contextLogger).test();
+
+        queryObjectObserver.assertError(BadRequestException.class);
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: long");
+    }
+
 }

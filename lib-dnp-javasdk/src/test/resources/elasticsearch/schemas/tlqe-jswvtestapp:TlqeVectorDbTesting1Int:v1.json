@@ -385,6 +385,20 @@
       ]
     },
     {
+      "indexName": "index-vectorkw-lastUpdatedDateTime",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/lastUpdatedDateTime"
+      ]
+    },
+    {
       "indexName": "index-vectorkw-id",
       "unique": false,
       "asc": true,

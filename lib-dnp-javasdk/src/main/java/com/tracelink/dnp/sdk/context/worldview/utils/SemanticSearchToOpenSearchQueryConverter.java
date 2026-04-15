@@ -297,7 +297,8 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 if (schema.getDataFieldPathMap().containsKey(originalFieldPath)) {
                     type = schema.getDataFieldPathMap().get(originalFieldPath);
                 } else {
-                    type = schema.getSchemaNode().get("properties").get(originalFieldPath.replace("/","")).get("es_type").asText();
+                    type = schema.getSchemaNode().get("properties").get(originalFieldPath
+                            .replace("/","")).get("es_type").asText();
                 }
 
                 contextLogger.info("rerankQuery field type: {}", type);

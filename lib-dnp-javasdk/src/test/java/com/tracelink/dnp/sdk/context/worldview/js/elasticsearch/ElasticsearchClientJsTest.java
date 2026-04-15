@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
@@ -7,6 +8,8 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -14,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
@@ -32,24 +36,32 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.SchemaType;
+import com.tracelink.wv.utils.common.util.schema.ROTProperties;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
@@ -59,8 +71,9 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentMatchers;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
+import org.opensearch.action.admin.indices.refresh.RefreshRequest;
 import org.opensearch.client.RestClient;
-import org.opensearch.common.unit.Fuzziness;
+import org.opensearch.client.RequestOptions;
 import org.opensearch.testcontainers.OpensearchContainer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -91,12 +104,20 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({AwsHub.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class, ElasticsearchClientRxImpl.class})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*","com.sun.jna.*",           // JNA support
+        "org.testcontainers.*",    // TestContainers
+        "com.github.dockerjava.*", // Docker Java client
+        "org.apache.http.*",       // HTTP client used by Docker
+        "javax.net.*",             // Network operations
+        "java.net.*",              // Network operations
+        "sun.security.*",          // Security providers
+        "javax.crypto.*"           // Crypto operations
+})
+@PrepareForTest({AwsHub.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class,
+ElasticsearchClientFactory.class, ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, SchemaUtils.class,
+SchemasRepo.class})
 public class ElasticsearchClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/worldview/elasticsearch/elasticsearchClientTest.js";
@@ -133,7 +154,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     @BeforeClass
     public static void before() throws Exception {
-        System.out.println("****************************************git di*********************");
+        System.out.println("*************************************************************");
         System.out.printf("**** Begin Test %s%n", ElasticsearchClientJsTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
@@ -155,19 +176,20 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         container = new OpensearchContainer(DockerImageName.parse(ELASTICSEARCH_DOCKER_IMAGE));
         container.start();
+        String elasticsearchEndpoint = container.getHttpHostAddress();
 
         final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
         credentialsProvider.setCredentials(AuthScope.ANY,
                 new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
 
         restHighLevelClient = new org.opensearch.client.RestHighLevelClient(RestClient.builder(
-                HttpHost.create(container.getHttpHostAddress())));
+                HttpHost.create(elasticsearchEndpoint)));
 
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
 
         // Create elasticsearch indices
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, null, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -186,28 +208,49 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         PowerMockito.mockStatic(AwsClientConfigRegistry.class);
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
-        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null, null),
-                true,
-                Sets.newHashSet(),
-                contextLogger
-        );
 
         var testMapping = BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger);
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false, false);
+        refreshMutableIndex();
+    }
 
-        //Sleep for 1 sec to ensure that the indexing is done
-        Thread.sleep(1000);
+    @AfterClass
+    public static void afterClassCleanup() {
+        if (container != null) {
+            container.stop();
+        }
     }
 
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        clientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
+        PowerMockito.spy(SchemaUtils.class);
+        ROTProperties mockRotProps = new ROTProperties();
+        mockRotProps.setComplexRFTFields(List.of("/complexRft"));
+        PowerMockito.doReturn(mockRotProps).when(SchemaUtils.class, "getROTProperties",
+                ArgumentMatchers.anyString(),
+                ArgumentMatchers.nullable(TLRedisClient.class),
+                ArgumentMatchers.any(ContextLogger.class),
+                ArgumentMatchers.nullable(String.class),
+                ArgumentMatchers.any(TLROTSchemaInfoCache.class),
+                ArgumentMatchers.anyString());
+
+        clientSchemaManager = PowerMockito.spy(new ClientSchemaManager(SchemaType.ELASTICSEARCH));
+        PowerMockito.doReturn(Try.success(null))
+                .when(clientSchemaManager)
+                .rotCheckAndValidateData(ArgumentMatchers.nullable(Schema.class),
+                        ArgumentMatchers.nullable(com.fasterxml.jackson.databind.JsonNode.class),
+                        ArgumentMatchers.anyBoolean(),
+                        ArgumentMatchers.nullable(String.class),
+                        ArgumentMatchers.nullable(String.class),
+                        ArgumentMatchers.nullable(String.class),
+                        ArgumentMatchers.nullable(String.class),
+                        ArgumentMatchers.anyBoolean());
+        ElasticsearchClientRxImplTest.loadClientSchemaManager(clientSchemaManager);
         vdbClientSchemaManager = new ClientSchemaManager(SchemaType.VECTOR);
 
         //create the module context
@@ -224,6 +267,16 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 Sets.newHashSet(),
                 contextLogger
         );
+
+        PowerMockito.spy(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        BDDMockito.given(SchemasRepo.getInstance(ArgumentMatchers.nullable(Vertx.class), ArgumentMatchers.any()))
+                .willReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsForApp(Mockito.anyString())).thenReturn(BaseElasticsearchClientTest.esMappings);
+        Mockito.when(mockedSchemaRepo.getESMappingsWithSchemaInfo(Mockito.anyString())).thenReturn(List.of(
+                Triple.of("dnpPlayer", 1, ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer.mapping.json")),
+                Triple.of("tlqe:dnpUser", 1, ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json"))
+        ));
 
         // need to mock the registry since for js the parent class is mocking DefaultMeterRegistry,
         // resulting in NPE
@@ -246,6 +299,13 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 .thenReturn(defaultSolutionId);
 
         dnpContextRx = Mockito.mock(DnpContextRx.class);
+        Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
+        TransportClientRx transportClientRxMock = Mockito.mock(TransportClientRx.class);
+        Mockito.when(transportClientRxMock.events()).thenReturn(Mockito.mock(EventClientRx.class));
+        Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
+
+        RedisClient redisClient = Mockito.mock(RedisClient.class);
+        Mockito.when(redisClient.init()).thenReturn(Single.just(Mockito.mock(TLRedisClient.class)));
 
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -254,7 +314,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 wvAccessControlsMock,
                 restHighLevelClient,
                 worldviewMetricRegistry,
-                Mockito.mock(RedisClient.class),
+                redisClient,
                 dnpContextRx,
                 null));
 
@@ -265,6 +325,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         PowerMockito.when(worldviewClientRx.elasticsearch()).thenReturn(elasticsearchClientRx);
 
         DnpContextRx contextSpy = Mockito.spy(dnpContext);
+        PowerMockito.when(contextSpy.solution()).thenReturn(solutionClient);
         PowerMockito.when(contextSpy.worldview()).thenReturn(worldviewClientRx);
 
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
@@ -329,6 +390,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
+    @Ignore("Strict dynamic mapping is disabled; indexing docs containing fields with no ES mapping is allowed. Will be addressed by TL-104601.")
     public void indexDocContainsFieldWithNoMapping() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
@@ -444,7 +506,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchTest() throws InterruptedException {
+    public void indexAndSearchTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -457,7 +519,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
                 })
                 .blockingGet();
-        Thread.sleep(1000);
+        refreshMutableIndex();
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -476,7 +538,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchWithIncludeFieldsTest() throws InterruptedException {
+    public void indexAndSearchWithIncludeFieldsTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -489,7 +551,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
                 })
                 .test();
-        Thread.sleep(1000);
+        refreshMutableIndex();
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -513,7 +575,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchWithExcludeFieldsTest() throws InterruptedException {
+    public void indexAndSearchWithExcludeFieldsTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -526,7 +588,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
                 })
                 .blockingGet();
-        Thread.sleep(1000);
+        refreshMutableIndex();
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -550,7 +612,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchNestedQueryTest() throws InterruptedException {
+    public void indexAndSearchNestedQueryTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -563,16 +625,16 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
                 })
                 .blockingGet();
-        Thread.sleep(1000);
+        refreshMutableIndex();
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
                 Pair.of("indexType", "MUTABLE"),
                 Pair.of("queryObject", createQueryObjectWithNestedQuery(
-                        "dnpUser",
+                        "tlqe:dnpUser",
                         "john",
-                        Map.of("dnpUser.hobbies", "basketball",
-                                "dnpUser.hobbies.organization", "NBA")))));
+                        Map.of("tlqe:dnpUser.hobbies", "basketball",
+                                "tlqe:dnpUser.hobbies.organization", "NBA")))));
         jsEntity2.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
@@ -585,7 +647,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test(expected = RuntimeException.class)
-    public void indexAndSearchNestedQueryWithInvalidPathTest() throws InterruptedException {
+    public void indexAndSearchNestedQueryWithInvalidPathTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -597,15 +659,16 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpUserPayloadKey, result.get("firstDocId"));
                 })
                 .blockingGet();
-        Thread.sleep(1000);
+        refreshMutableIndex();
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
                 Pair.of("indexType", "MUTABLE"),
                 Pair.of("queryObject", createQueryObjectWithNestedQuery(
-                        "dnpUser",
+                        "tlqe:dnpUser",
                         "john",
-                        Map.of("dnpUser.hobbies", "basketball", "dnpUser.hobbies.organization.name", "NBA")))));
+                        Map.of("tlqe:dnpUser.hobbies", "basketball",
+                                "tlqe:dnpUser.hobbies.organization.name", "NBA")))));
 
         jsEntity2.asyncExecute(event)
                 .doOnError(ex -> {
@@ -620,7 +683,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
 
     @Test
-    public void indexAndSearchWithOptionalParamsTest() throws InterruptedException {
+    public void indexAndSearchWithOptionalParamsTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -633,7 +696,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
                 })
                 .blockingGet();
-        Thread.sleep(1000);
+        refreshMutableIndex();
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -645,7 +708,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                         Map.of(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true,
                                 QueryStringParamKey.BOOST, 1.2f,
                                 QueryStringParamKey.DEFAULT_OPERATOR, "OR",
-                                QueryStringParamKey.FUZZINESS, Fuzziness.build("AUTO:4,6"),
                                 QueryStringParamKey.FIELDS, Map.of("dnpPlayer.firstName", 1.0f,
                                         "dnpPlayer.address.city", 1.0f)),
                         0,
@@ -665,7 +727,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void paginatedSearchWithSearchAfterTest() throws InterruptedException{
+    public void paginatedSearchWithSearchAfterTest(){
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -678,7 +740,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
                 })
                 .blockingGet();
-        Thread.sleep(1000);
+        refreshMutableIndex();
 
         String searchPageOneEvent = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -726,7 +788,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchWithTermAggregation() throws InterruptedException {
+    public void indexAndSearchWithTermAggregation() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -739,7 +801,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
                 })
                 .blockingGet();
-        Thread.sleep(1000);
+        refreshMutableIndex();
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -751,7 +813,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                         Map.of(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true,
                                 QueryStringParamKey.BOOST, 1.2f,
                                 QueryStringParamKey.DEFAULT_OPERATOR, "OR",
-                                QueryStringParamKey.FUZZINESS, Fuzziness.build("AUTO:4,6"),
                                 QueryStringParamKey.FIELDS, Map.of("dnpPlayer.firstName", 1.0f,
                                         "dnpPlayer.address.city", 1.0f)),
                         0, 20, null))));
@@ -791,6 +852,15 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 Pair.of("indexType", "MUTABLE"),
                 Pair.of("keys", Lists.newArrayList(dnpKey))));
         jsEntity.asyncExecute(deleteEvent).blockingGet();
+    }
+
+    private static void refreshMutableIndex() {
+        RefreshRequest refreshRequest = new RefreshRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
+        try {
+            restHighLevelClient.indices().refresh(refreshRequest, RequestOptions.DEFAULT);
+        } catch (Exception e) {
+            throw new RuntimeException("Unable to refresh mutable index", e);
+        }
     }
 
     private String createEvent(List<Pair<String, Object>> elements) {

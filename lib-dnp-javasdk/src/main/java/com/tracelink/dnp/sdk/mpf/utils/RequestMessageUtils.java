@@ -520,11 +520,11 @@ public class RequestMessageUtils {
                             .withSendNoResponse(isSendNoResponse);
                     if (isSendNoResponse) {
                         //TODO Rohan verify if this is needed
-                        //if (!Boolean.TRUE.equals(header.getEnableTracing())) {
-                            message.getContext().getHeaders().setLicensePlate(trimLicensePlate(logger,
-                                    header.getLicensePlate()));
+                        // if (!Boolean.TRUE.equals(header.getEnableTracing())) {
+                        HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
+                        headers.setLicensePlate(trimLicensePlate(logger, header.getLicensePlate()));
                         //}
-                        message.getContext().getHeaders().setStack(trimStack(logger, header.getStack()));
+                        headers.setStack(trimStack(logger, header.getStack()));
                     }
                     return message;
                 });

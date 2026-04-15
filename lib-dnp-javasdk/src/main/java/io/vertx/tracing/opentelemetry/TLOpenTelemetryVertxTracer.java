@@ -381,6 +381,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         Span span = startSpan(spanBuilder, attributesAndProcessingId.getLeft());
 
         // Put OTel context in local map. This way, it can be retrieved when downstream spans are generated.
+        otelCtx = otelCtx.with(span);
         LocalOTelContextMap.put(attributesAndProcessingId.getRight(), otelCtx);
 
         if (logger.isDebugEnabled()) {

@@ -462,6 +462,7 @@ public class TLOpenTelemetryVertxTracerTest {
         mockedSpan = mock(Span.class);
         when(mockedSpan.storeInContext(any(io.opentelemetry.context.Context.class))).thenReturn(mockedOtelCtx);
         when(mockedSpanBuilder.startSpan()).thenReturn(mockedSpan);
+        when(mockedOtelCtx.with(any(Span.class))).thenReturn(mockedOtelCtx);
 
         Tracer mockedTracer = mock(Tracer.class);
         when(mockedTracer.spanBuilder(any(String.class))).thenReturn(mockedSpanBuilder);

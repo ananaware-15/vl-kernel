@@ -1502,7 +1502,24 @@ public class MPFController {
                 messageAdapter.getMessageLogger(), opInfo, message.getContext().getHeaders())
                 .onSuccess(opRef::set)
                 .toSingle()
-                .map(ign -> new SendSpanContext(wrapper, opInfo, opRef.get()));
+                .map(ign -> new SendSpanContext(withUpdatedKafkaMessageJson(wrapper, message), opInfo, opRef.get()));
+    }
+
+    private static KafkaOutboundMessageWrapper withUpdatedKafkaMessageJson(KafkaOutboundMessageWrapper wrapper,
+                                                                           Message message) {
+        return KafkaOutboundMessageWrapper.builder()
+                .withTopicName(wrapper.getTopicName())
+                .withKafkaMessageJson(Json.encode(message).orElseThrow(IllegalStateException::new))
+                .withMessageType(wrapper.getMessageType())
+                .withPauseDuration(wrapper.getPauseDuration())
+                .withPartitionGroupConfiguration(wrapper.getPartitionGroupConfiguration())
+                .withCallingAppName(wrapper.getCallingAppName())
+                .withTotalMessageSize(wrapper.getTotalMessageSize())
+                .withMessageSizeBucket(wrapper.getMessageSizeBucket())
+                .withTargetApplication(wrapper.getTargetApplication())
+                .withMpfS3TagFile(wrapper.getMpfS3TagFile())
+                .withS3MessageKey(wrapper.getS3MessageKey())
+                .build();
     }
 
 

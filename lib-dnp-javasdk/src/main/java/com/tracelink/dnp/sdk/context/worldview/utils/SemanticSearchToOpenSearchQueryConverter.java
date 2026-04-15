@@ -1,6 +1,7 @@
 
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.tracelink.bedrock.utils.EmbeddingUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
@@ -291,14 +292,25 @@ public class SemanticSearchToOpenSearchQueryConverter {
             }
 
             if (indexDef != null && !indexDef.getFields().isEmpty()) {
+                String type = null;
                 String fieldPath = indexDef.getFields().get(0);
                 String originalFieldPath = fieldPath;
-                String type;
+
                 if (schema.getDataFieldPathMap().containsKey(originalFieldPath)) {
                     type = schema.getDataFieldPathMap().get(originalFieldPath);
                 } else {
-                    type = schema.getSchemaNode().get("properties").get(originalFieldPath
-                            .replace("/","")).get("es_type").asText();
+                    String normalizedPath = originalFieldPath
+                            .replaceFirst("^/", "")
+                            .replace("/", ".");
+
+                    JsonNode fieldNode = schema.getSchemaNode()
+                            .path("properties")
+                            .path(normalizedPath);
+
+                    if (!fieldNode.isMissingNode() && fieldNode.has("es_type")) {
+                        type = fieldNode.get("es_type").asText();
+                    }
+
                 }
 
                 contextLogger.info("rerankQuery field type: {}", type);

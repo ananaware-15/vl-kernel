@@ -55,6 +55,7 @@ import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -104,12 +105,14 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SUCCESS_COUNTE
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
+import static com.tracelink.dnp.sdk.tracing.operation.OperationInformation.SpanOperationType.SEND_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_TRANSACTION_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
+import static java.util.Objects.nonNull;
 
 /**
  * MPF Controller handles all business logic for processing messages.
@@ -135,6 +138,7 @@ public class MPFController {
     private boolean allowPrometheusFallback;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
+    private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
 
     /**
      * Private constructor for creating MPF Controller.
@@ -154,6 +158,8 @@ public class MPFController {
 
         this.defaultMetricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         buildControllerMetrics();
+        openTelemetryClient = new TLOpenTelemetryClientVertxImpl(pipelineManager.getVertx(),
+                pipelineManager.getContextLogger());
     }
 
     /**
@@ -244,7 +250,7 @@ public class MPFController {
                                               MessageAdapter adapter) {
         Header targetAppHeader = consumerRecord.getDelegate().record().headers()
                 .lastHeader(MPF_TARGET_APP_HEADER);
-        if (Objects.nonNull(targetAppHeader)) {
+        if (nonNull(targetAppHeader)) {
             String targetApp = new String(targetAppHeader.value());
             String currentApp = pipelineManager.getModuleContext().getApplicationName();
             if (!currentApp.equals(targetApp)) {
@@ -266,7 +272,7 @@ public class MPFController {
     private void incrementConsumerPartitionCounter(KafkaConsumerRecord<String, String> consumerRecord,
                                                    Message message) {
         if (!doesConsumerRecordContainHeader(consumerRecord, WAIT_CYCLE_HEADER)) {
-            String publishedToPartitionGroup = Objects.nonNull(message.getPublishedToPartitionGroup())
+            String publishedToPartitionGroup = nonNull(message.getPublishedToPartitionGroup())
                     ? message.getPublishedToPartitionGroup()
                     : "null";
             defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_CONSUMER_PARTITION_COUNTER, List.of(
@@ -674,7 +680,7 @@ public class MPFController {
      */
     private void onFinishProcessing(MessageHolder messageHolder,
                                     Throwable err) {
-        if (Objects.nonNull(messageHolder.getMessageAdapter())) {
+        if (nonNull(messageHolder.getMessageAdapter())) {
             Message message = ((Message) messageHolder.getMessageAdapter().getMessage());
             String memoryMapKey = getMemoryMapKey(message);
             MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
@@ -731,7 +737,7 @@ public class MPFController {
                 .map(processorPair -> Pair.of(processorPair, (Throwable) null))
                 .onErrorReturn(err -> Pair.of(null, err))
                 .flatMapSingle(processorErrorPair -> {
-                    if (Objects.nonNull(processorErrorPair.getLeft())) {
+                    if (nonNull(processorErrorPair.getLeft())) {
                         Map.Entry<TLMessageProcessor, MPFPayloadBase> processorPair = processorErrorPair.getLeft();
                         return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey())
                                 .doOnError(err -> setMessageServiceIfNeeded(messageAdapter, processorPair.getKey()));
@@ -864,11 +870,14 @@ public class MPFController {
                                                  KafkaConsumerRecord<String, String> consumerRecord,
                                                  boolean isFirstCall, Timer.Sample sample) {
         MessageAdapter adapter = holder.getMessageAdapter();
+        Map<String, Pair<SendSpanContext, Message>> procesingIdToSpanContextMap =
+                buildSendSpanContextByMessageProcessingIdMap(adapter, messages);
         return adapter.uploadMessagesToS3(messages)
                 .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList)
                         .map(outboundKafkaList -> Pair.of(kafkaMessageList, outboundKafkaList)))
                 .flatMapCompletable(pair ->
-                        processOutgoingMessages(adapter, pair.getLeft(), pair.getRight(), consumerRecord))
+                        processOutgoingMessages(adapter, pair.getLeft(), pair.getRight(),
+                                procesingIdToSpanContextMap, consumerRecord))
                 .onErrorResumeNext(err -> {
                     if (isFirstCall && !MPFErrorHandlingUtil.isErrorMessageType(adapter.getMessageType(),
                             pipelineManager.getModuleContext().getApplicationName())) {
@@ -894,7 +903,7 @@ public class MPFController {
                                                 .map(outboundKafkaList ->
                                                         Pair.of(kafkaMessageList, outboundKafkaList)))
                                 .flatMapCompletable(pair -> processOutgoingMessages(adapter,
-                                        pair.getKey(), pair.getRight(), consumerRecord));
+                                        pair.getKey(), pair.getRight(), procesingIdToSpanContextMap, consumerRecord));
                     }
                 });
     }
@@ -986,8 +995,10 @@ public class MPFController {
      */
     private Completable processOutgoingMessages(MessageAdapter messageAdapter,
                                                 Map<String, MPFPayloadBase> kafkaMessageList,
-                                                    List<KafkaOutboundMessageWrapper> outputMessages,
-                                                    KafkaConsumerRecord<String, String> consumerRecord) {
+                                                List<KafkaOutboundMessageWrapper> outputMessages,
+                                                Map<String, Pair<SendSpanContext, Message>>
+                                                        msgProcesingIdToSpanContextMap,
+                                                KafkaConsumerRecord<String, String> consumerRecord) {
         var messageLogger = messageAdapter.getMessageLogger();
         if (outputMessages.isEmpty()) {
             messageLogger.debug("outputMessages is empty.");
@@ -1008,30 +1019,37 @@ public class MPFController {
                 return Completable.complete();
             }
         }
-        var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(pipelineManager.getVertx(),
-                messageLogger);
+
         messageLogger
                 .info("Rohan TL-96095: tracing processOutgoingMessages, outputMessages: {}, service: {}, type: {}",
                         outputMessages.size(),  messageAdapter.getMessageService(), messageAdapter.getMessageType());
         return Observable.fromIterable(outputMessages)
-                .flatMapSingle(wrapper -> {
-                    var id = wrapper.getS3MessageKey();
-                    Message kafkaMessage = (Message) kafkaMessageList.get(id);
-                    return startSendSpan(kafkaMessage, messageAdapter, openTelemetryClient, wrapper)
-                            .doOnSuccess(spanContext ->
-                                    messageLogger.info("Rohan TL:96095: after startSendSpan - {}",
-                                            spanContext.wrapper.getKafkaMessageJson()));
-                })
-                .flatMapCompletable(ctx ->
+                .flatMapCompletable(wrapper ->
                         MPFKafkaProducer.getInstance()
-                                .publishKafkaMessage(ctx.wrapper)
+                                .publishKafkaMessage(wrapper)
                                 .doOnEvent(ex -> {
-                                    if (ctx.operation != null) {
-                                        endSpan(openTelemetryClient, messageLogger,
-                                                ctx.operation, ctx.opInfo, ex);
+                                    messageLogger.info("Rohan TL-96095: S3 Msg key id: {}", wrapper.getS3MessageKey());
+                                    var msg = kafkaMessageList.get(wrapper.getS3MessageKey());
+                                    if (msg != null) {
+                                        var processingId = ((Message) msg).getMessageProcessingId();
+                                        messageLogger.info("Rohan TL-96095: processing id: {}", processingId);
+                                        var pair = msgProcesingIdToSpanContextMap.get(processingId);
+                                        if (Objects.nonNull(pair)) {
+                                            var spanContext = pair.getKey();
+
+                                            if (nonNull(spanContext) && nonNull(spanContext.operation)) {
+                                                messageLogger.info("Rohan TL-96095: spanContext type: {}",
+                                                        spanContext.opInfo.getMessageType());
+                                                endSpan(openTelemetryClient, messageLogger,
+                                                        spanContext.operation, spanContext.opInfo, ex);
+                                            }
+                                        }
+                                    } else {
+                                        messageLogger.info("Rohan TL-96095: Message not foung in kafkaMessageList");
+
                                     }
                                 })
-                                .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, ctx.wrapper))))
+                                .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, wrapper))))
                 .andThen(Completable.fromAction(() -> {
                     var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
                     messageLogger.info(
@@ -1039,6 +1057,18 @@ public class MPFController {
                             lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
                     LocalOTelContextMap.remove(lp);
                 }));
+    }
+
+    private Map<String, Pair<SendSpanContext, Message>> buildSendSpanContextByMessageProcessingIdMap(
+            MessageAdapter adapter, List<MPFPayloadBase> messages) {
+        Map<String, Pair<SendSpanContext, Message>> msgProcesingIdToSpanContext = new HashMap<>();
+        messages.forEach(payloadBase -> {
+            Message message = (Message) payloadBase;
+            startSendSpan(message, adapter)
+                    .map(spanContext -> msgProcesingIdToSpanContext.put(
+                            message.getMessageProcessingId(), Pair.<SendSpanContext, Message>of(spanContext, message)));
+        });
+        return msgProcesingIdToSpanContext;
     }
 
     /**
@@ -1492,58 +1522,35 @@ public class MPFController {
         this.allowPrometheusFallback = allowPrometheusFallback();
     }
 
-    private Single<SendSpanContext> startSendSpan(Message message,
-                                                  MessageAdapter messageAdapter,
-                                                  TLOpenTelemetryClientVertxImpl openTelemetryClient,
-                                                  KafkaOutboundMessageWrapper wrapper) {
+    private Try<SendSpanContext> startSendSpan(Message message,
+                                               MessageAdapter messageAdapter) {
         ModuleContext moduleContext = messageAdapter.getModuleContext();
-        TraceMessageOperationInformation opInfo = buildSpanOperationInfo(message,
-                message.getMessageProcessingId(), moduleContext, OperationInformation.SpanOperationType.SEND_MESSAGE);
+        TraceMessageOperationInformation opInfo = buildSpanOperationInfo(message, moduleContext, SEND_MESSAGE);
 
         AtomicReference<TLOperation> opRef = new AtomicReference<>();
         return initiateSpan(openTelemetryClient,
                 messageAdapter.getMessageLogger(), opInfo, message.getContext().getHeaders())
                 .onSuccess(opRef::set)
-                .toSingle()
-                .map(ign -> new SendSpanContext(withUpdatedKafkaMessageJson(wrapper, message), opInfo, opRef.get()));
-    }
-
-    private static KafkaOutboundMessageWrapper withUpdatedKafkaMessageJson(KafkaOutboundMessageWrapper wrapper,
-                                                                           Message message) {
-        return KafkaOutboundMessageWrapper.builder()
-                .withTopicName(wrapper.getTopicName())
-                .withKafkaMessageJson(Json.encode(message).orElseThrow(IllegalStateException::new))
-                .withMessageType(wrapper.getMessageType())
-                .withPauseDuration(wrapper.getPauseDuration())
-                .withPartitionGroupConfiguration(wrapper.getPartitionGroupConfiguration())
-                .withCallingAppName(wrapper.getCallingAppName())
-                .withTotalMessageSize(wrapper.getTotalMessageSize())
-                .withMessageSizeBucket(wrapper.getMessageSizeBucket())
-                .withTargetApplication(wrapper.getTargetApplication())
-                .withMpfS3TagFile(wrapper.getMpfS3TagFile())
-                .withS3MessageKey(wrapper.getS3MessageKey())
-                .build();
+                .map(ign -> new SendSpanContext(opInfo, opRef.get()));
     }
 
 
     /**
      * Builds the operation information needed for the OpenTelemetry span.
      * @param message           MPF Message
-     * @param processingId      processing Id of message
      * @param moduleContext     module context
      * @param spanOperationType Span Operation Type
      * @return Operation information for message tracing
      */
     private static TraceMessageOperationInformation buildSpanOperationInfo(
             Message message,
-            String processingId,
             ModuleContext moduleContext,
             OperationInformation.SpanOperationType spanOperationType) {
 
         HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
         String messageService = message.getMessageService();
         String messageType = message.getMessageType();
-
+        var processingId = message.getMessageProcessingId();
         return new TraceMessageOperationInformation()
                 .withSpanOperationType(spanOperationType)
                 .withOperationIdentifier(messageType)
@@ -1562,14 +1569,11 @@ public class MPFController {
     }
 
     private static final class SendSpanContext {
-        private final KafkaOutboundMessageWrapper wrapper;
         private final TraceMessageOperationInformation opInfo;
         private final TLOperation operation;
 
-        SendSpanContext(KafkaOutboundMessageWrapper wrapper,
-                            TraceMessageOperationInformation opInfo,
+        SendSpanContext(TraceMessageOperationInformation opInfo,
                             TLOperation operation) {
-            this.wrapper = wrapper;
             this.opInfo = opInfo;
             this.operation = operation;
         }

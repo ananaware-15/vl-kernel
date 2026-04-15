@@ -297,6 +297,11 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         otelCtx = otelCtx.with(span);
         propagators.getTextMapPropagator().inject(otelCtx, headers, SETTER);
 
+        logger.info(formatLog("sendRequest", operation,
+                "Rohan TL-96095: sendRequest After processingId : " + attributesAndProcessingId.getRight()
+                        + ", otelCtx: " + otelCtx
+                        + ", licaensePlate: " + ((OperationInformation) request).getLicensePlate()));
+
         if (logger.isDebugEnabled()) {
             logger.debug(formatLog(SEND_REQ_METHOD_NAME, operation, "Processed request sending."));
         }

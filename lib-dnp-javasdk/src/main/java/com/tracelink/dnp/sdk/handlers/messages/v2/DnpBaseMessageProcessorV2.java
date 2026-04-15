@@ -308,7 +308,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
         // Adding Logger with Headers For testing
         if (headers != null) {
-            message.getContext().log().info("MPF Tracing -> inside handleSpanInitiation:"
+            message.getContext().log().info("Rohan TL-96096: MPF Tracing -> inside handleSpanInitiation:"
                             + " enableTracing: {}, traceparent: {}, tracestate: {}, licensePlate: {}",
                     headers.getEnableTracing(), headers.getTraceparent(),
                     headers.getTracestate(), headers.getLicensePlate());

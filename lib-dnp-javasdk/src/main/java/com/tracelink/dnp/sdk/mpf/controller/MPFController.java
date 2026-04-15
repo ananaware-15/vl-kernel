@@ -988,11 +988,12 @@ public class MPFController {
                                                 Map<String, MPFPayloadBase> kafkaMessageList,
                                                     List<KafkaOutboundMessageWrapper> outputMessages,
                                                     KafkaConsumerRecord<String, String> consumerRecord) {
+        var messageLogger = messageAdapter.getMessageLogger();
         if (outputMessages.isEmpty()) {
-            messageAdapter.getMessageLogger().debug("outputMessages is empty.");
+            messageLogger.debug("outputMessages is empty.");
             return Completable.fromAction(() -> {
                 var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
-                messageAdapter.getMessageLogger()
+                messageLogger
                         .info("Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}",
                                 lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
                 LocalOTelContextMap.remove(lp);
@@ -1003,35 +1004,37 @@ public class MPFController {
             String messageType = messageAdapter.getMessageType();
             if (MPFErrorHandlingUtil.isErrorMessageType(messageType, appName)
                     && StringUtils.isEmpty(outputMessages.get(0).getTopicName())) {
-                messageAdapter.getMessageLogger()
-                        .warn("No dead letter has been configured, the message will be just committed");
+                messageLogger.warn("No dead letter has been configured, the message will be just committed");
                 return Completable.complete();
             }
         }
         var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(pipelineManager.getVertx(),
-                messageAdapter.getMessageLogger());
-        messageAdapter.getMessageLogger()
+                messageLogger);
+        messageLogger
                 .info("Rohan TL-96095: tracing processOutgoingMessages, outputMessages: {}, service: {}, type: {}",
                         outputMessages.size(),  messageAdapter.getMessageService(), messageAdapter.getMessageType());
         return Observable.fromIterable(outputMessages)
                 .flatMapSingle(wrapper -> {
                     var id = wrapper.getS3MessageKey();
                     Message kafkaMessage = (Message) kafkaMessageList.get(id);
-                    return startSendSpan(kafkaMessage, messageAdapter, openTelemetryClient, wrapper);
+                    return startSendSpan(kafkaMessage, messageAdapter, openTelemetryClient, wrapper)
+                            .doOnSuccess(spanContext ->
+                                    messageLogger.info("Rohan TL:96095: after startSendSpan - {}",
+                                            spanContext.wrapper.getKafkaMessageJson()));
                 })
                 .flatMapCompletable(ctx ->
                         MPFKafkaProducer.getInstance()
                                 .publishKafkaMessage(ctx.wrapper)
                                 .doOnEvent(ex -> {
                                     if (ctx.operation != null) {
-                                        endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
+                                        endSpan(openTelemetryClient, messageLogger,
                                                 ctx.operation, ctx.opInfo, ex);
                                     }
                                 })
                                 .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, ctx.wrapper))))
                 .andThen(Completable.fromAction(() -> {
                     var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
-                    messageAdapter.getMessageLogger().info(
+                    messageLogger.info(
                             "Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}",
                             lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
                     LocalOTelContextMap.remove(lp);

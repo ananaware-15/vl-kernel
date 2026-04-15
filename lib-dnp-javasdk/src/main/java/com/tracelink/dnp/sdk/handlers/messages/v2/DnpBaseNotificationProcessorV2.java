@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
-import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;

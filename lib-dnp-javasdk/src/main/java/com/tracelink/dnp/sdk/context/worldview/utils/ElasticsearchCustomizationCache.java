@@ -751,8 +751,7 @@ public class ElasticsearchCustomizationCache {
      * @return True if there is delta, False if there is no delta.
      */
     private static boolean isDeltaDetected(String esMappingFromRedis, String esMappingFromLocalCache) {
-//        return !esMappingFromRedis.equals(esMappingFromLocalCache);
-        return true;
+        return !esMappingFromRedis.equals(esMappingFromLocalCache);
     }
 
     /***

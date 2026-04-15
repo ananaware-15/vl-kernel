@@ -177,7 +177,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.32.0</version>
+            <version>1.31.0</version>
         </dependency>
 
         <dependency>
@@ -579,7 +579,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-test-utils</artifactId>
-            <version>2.10.0</version>
+            <version>2.12.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -602,14 +602,8 @@
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers</artifactId>
-            <version>1.20.6</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
             <artifactId>localstack</artifactId>
-            <version>1.20.6</version>
+            <version>1.21.4</version>
             <scope>test</scope>
         </dependency>
         <dependency>

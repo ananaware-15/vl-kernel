@@ -594,10 +594,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration()
                 .withMaxRetryCount(3)
                 .withParkBackOffInSeconds(10));
-        when(context.worldview().tls3()).thenReturn(tls3ClientRx);
-        when(tls3ClientRx.upsert(any(), any(), any(), jsonObjectCaptor.capture(), any()))
-                .thenReturn(Single.just(mockWriteResult()));
         responseIntermediateMessageV2.getMessage().setStack(Collections.emptyList());
+        responseIntermediateMessageV2.setContext(contextImp);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseIntermediateMessageV2.getMessage().getStack(),
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
@@ -805,9 +803,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleTwrJsonError() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
-
-        when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), eq(APP_NAME)))
-                .thenReturn(Maybe.just(new JsonObject()));
+        intermediateMessageV2.setContext(contextImp);
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
@@ -829,10 +825,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
-                .assertNoErrors()
-                .assertValue(val -> val.size() == 1)
-                .assertValue(val -> ((Message) val.get(0)).getMessageType()
-                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE));
+                .assertError(MPFPostProcessingException.class);
 
         verify(mpfS3Helper, never()).saveTransactionWorkflowObject(any(Message.class), anyString(), any(JsonObject.class));
     }

@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
-import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
@@ -129,28 +128,12 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                 disableTranslate,
                                                 err,
                                                 mpfs3Helper)))
-                .doOnEvent((res, ex) ->
-                        // TODO Rohan uncomment or remove this block
-                        handleSpanCompletion(ex, operationInfoRef, operationRef, licensePlateRef)
-                );
-    }
-
-    private void handleSpanCompletion(Throwable ex,
-                                        AtomicReference<TraceMessageOperationInformation> operationInfoRef,
-                                        AtomicReference<TLOperation> operationRef,
-                                        AtomicReference<String> licensePlateRef) {
-        TLOperation operation = operationRef.get();
-        if (operation != null) {
-            endSpan(operation, operationInfoRef.get(), ex);
-
-            String lp = licensePlateRef.get();
-            if (lp != null) {
-                // TODO Rohan uncomment or remove
-                //LocalOTelContextMap.remove(lp);
-                defaultLogger.info(formatLog("DnpBaseNotificationProcessorV2", "handleSpanCompletion",
-                        "Removing otel context for processingId: " + licensePlateRef.get()));
-            }
-        }
+                .doOnEvent((res, ex) -> {
+                    TLOperation operation = operationRef.get();
+                    if (operation != null) {
+                        endSpan(operation, operationInfoRef.get(), ex);
+                    }
+                });
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

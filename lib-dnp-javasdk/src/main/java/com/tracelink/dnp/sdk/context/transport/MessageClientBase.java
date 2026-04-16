@@ -982,23 +982,12 @@ public class MessageClientBase {
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
         operationInfoRef.set(
                 buildSpanOperationInfo(message, message.getMessageProcessingId(), moduleContext, SEND_MESSAGE));
-        // Added Logging for testing
-        MessageContext msgContext = message.getContext();
-        if (msgContext != null && msgContext.getHeaders() != null) {
-            logger.info("Rohan TL:96095: MPF Tracing Inside sendKafkaMessage-> "
-                            + "enableTracing: {}, licensePlate: {}, messageType: {}",
-                    msgContext.getHeaders().getEnableTracing(),
-                    msgContext.getHeaders().getLicensePlate(),
-                    message.getMessageType());
-        } else {
-            logger.info("Rohan TL:96095: MPF Tracing Inside sendKafkaMessage -> Message Context or Headers are null!");
-        }
-
         return initiateSpan(openTelemetryClient, logger, operationInfoRef.get(), header)
                 .onSuccess(operationRef::set)
                 .toCompletable()
-                .andThen(Completable.defer(() -> sendKafkaMessage(message,
-                validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated, holder, null)
+                .andThen(Completable.defer(() ->
+                        sendKafkaMessage(message,
+                                validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated, holder, null)
                 .doOnEvent(ex -> {
                     if (operationRef.get() != null) {
                         endSpan(openTelemetryClient, logger, operationRef.get(), operationInfoRef.get(), ex);

@@ -368,15 +368,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public Try<TLOperation> sendMessage(TraceMessageOperationInformation operationInformation,
                                         TracingPolicy tracingPolicy) {
         if (tracer != null) {
-            //TODO rohan to use debug logs
-            logger.info(formatLog("Sending trace for MPF message: " + operationInformation.getMessageType(),
-                    operationInformation));
             var headers = operationInformation.getInternalRequestHeaders();
 
-            logger.info(formatLog(String.format("TL-96095: Headers in sendMessage BEFORE injection"
-                            + "- traceparent: %s, tracestate: %s",
-                    headers != null ? headers.getTraceparent() : "null",
-                    headers != null ? headers.getTracestate() : "null"), operationInformation));
             return Try.of(() ->
                             tracer.sendRequest(
                                     vertx.getDelegate().getOrCreateContext(),
@@ -398,12 +391,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     },
                                     PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
                     .onSuccess(op -> {
-                        logger.info(formatLog("Successfully created PRODUCER span.", operationInformation));
-                        if (headers != null) {
-                            logger.info(formatLog(String.format("TL-96095: Headers in sendMessage AFTER injection"
-                                            + "- traceparent: %s, tracestate: %s",
-                                    headers.getTraceparent(), headers.getTracestate()), operationInformation));
-                        }
+                        logger.debug(formatLog("Successfully created PRODUCER span.", operationInformation));
                     })
                     .onFailure(ex -> logger.warn(
                             formatLog("Failed to initiate span for sending message: "
@@ -426,7 +414,6 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                           TraceMessageOperationInformation operationInformation,
                                           Throwable failure) {
         if (tracer != null) {
-            logger.debug(formatLog("Ending MPF message sending...", operationInformation));
             return Try.run(() ->
                             tracer.receiveResponse(
                                     vertx.getDelegate().getOrCreateContext(),
@@ -453,18 +440,11 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public Try<TLOperation> processMessage(TraceMessageOperationInformation operationInformation,
                                            TracingPolicy tracingPolicy) {
         if (tracer != null) {
-            logger.debug(formatLog("Processing MPF message...", operationInformation));
             var headers = operationInformation.getInternalRequestHeaders();
             var tracingHeaders = new HashMap<String, String>();
             if (headers != null && headers.getTraceparent() != null) {
                 tracingHeaders.put(HEADER_TRACE_PARENT, headers.getTraceparent());
                 tracingHeaders.put(HEADER_TRACE_STATE, headers.getTracestate());
-                // Added Logger for OTEL Header context from MFP headers
-                logger.info(formatLog(String.format("Extracted OTEL context from "
-                                + "MPF headers - traceparent: %s, tracestate: %s",
-                        headers.getTraceparent(), headers.getTracestate()), operationInformation));
-            } else {
-                logger.info(formatLog("No Headers found: ", operationInformation));
             }
 
             return Try.of(() ->
@@ -496,7 +476,6 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                           TraceMessageOperationInformation operationInformation,
                                           Throwable failure) {
         if (tracer != null) {
-            logger.debug(formatLog("Ending MPF message processing...", operationInformation));
             return Try.run(() ->
                             tracer.sendResponse(
                                     vertx.getDelegate().getOrCreateContext(),

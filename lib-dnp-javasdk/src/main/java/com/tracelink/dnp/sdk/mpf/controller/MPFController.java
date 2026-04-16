@@ -1005,7 +1005,8 @@ public class MPFController {
             return Completable.fromAction(() -> {
                 var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
                 messageLogger
-                        .info("Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}",
+                        .info("Rohan TL-96095: Removing OtelContext outputMessages is empty. "
+                                        + "for LP: {}, for msgService: {}, msgType: {}",
                                 lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
                 LocalOTelContextMap.remove(lp);
             });
@@ -1020,40 +1021,29 @@ public class MPFController {
             }
         }
 
-        messageLogger
-                .info("Rohan TL-96095: tracing processOutgoingMessages, outputMessages: {}, service: {}, type: {}",
-                        outputMessages.size(),  messageAdapter.getMessageService(), messageAdapter.getMessageType());
         return Observable.fromIterable(outputMessages)
                 .flatMapCompletable(wrapper ->
                         MPFKafkaProducer.getInstance()
                                 .publishKafkaMessage(wrapper)
                                 .doOnEvent(ex -> {
-                                    messageLogger.info("Rohan TL-96095: S3 Msg key id: {}", wrapper.getS3MessageKey());
                                     var msg = kafkaMessageList.get(wrapper.getS3MessageKey());
                                     if (msg != null) {
                                         var processingId = ((Message) msg).getMessageProcessingId();
-                                        messageLogger.info("Rohan TL-96095: processing id: {}", processingId);
                                         var pair = msgProcesingIdToSpanContextMap.get(processingId);
                                         if (Objects.nonNull(pair)) {
                                             var spanContext = pair.getKey();
-
                                             if (nonNull(spanContext) && nonNull(spanContext.operation)) {
-                                                messageLogger.info("Rohan TL-96095: spanContext type: {}",
-                                                        spanContext.opInfo.getMessageType());
                                                 endSpan(openTelemetryClient, messageLogger,
                                                         spanContext.operation, spanContext.opInfo, ex);
                                             }
                                         }
-                                    } else {
-                                        messageLogger.info("Rohan TL-96095: Message not foung in kafkaMessageList");
-
                                     }
                                 })
                                 .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, wrapper))))
                 .andThen(Completable.fromAction(() -> {
                     var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
                     messageLogger.info(
-                            "Rohan TL-96095: Removing Otel Context for LP: {}, for msgService: {}, msgType: {}",
+                            "Rohan TL-96095: Removing OtelContext for LP: {}, for msgService: {}, msgType: {}",
                             lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
                     LocalOTelContextMap.remove(lp);
                 }));

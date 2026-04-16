@@ -1361,9 +1361,6 @@ public class MessageUtils {
                                                 ContextLogger logger,
                                                 TraceMessageOperationInformation processMessageOpInfo,
                                                 HeadersInternalRequestHeaderV2 header) {
-        logger.info("Rohan TL-96095: initiating span for service: {}, type: {}, opType: {}",
-                processMessageOpInfo.getMessageService(), processMessageOpInfo.getMessageType(),
-                processMessageOpInfo.getSpanOperationType());
         TracingPolicy tracingPolicy = Optional.ofNullable(header.getEnableTracing())
                 .filter(enable -> enable)
                 .map(enable -> TracingPolicy.ALWAYS)
@@ -1380,9 +1377,6 @@ public class MessageUtils {
                                     TLOperation operation,
                                     TraceMessageOperationInformation processMessageOpInfo,
                                     Throwable exception) {
-        logger.info("Rohan TL-96095: Ending span for service: {}, type: {}, opType: {}",
-                processMessageOpInfo.getMessageService(), processMessageOpInfo.getMessageType(),
-                processMessageOpInfo.getSpanOperationType());
         return openTelemetryClient.endMessageSending(operation, processMessageOpInfo, exception)
                 .recover(ex -> {
                     logger.warn("Failed to end span. Proceeding with sending message.", ex);

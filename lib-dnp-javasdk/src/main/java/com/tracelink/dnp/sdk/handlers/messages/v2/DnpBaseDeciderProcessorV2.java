@@ -16,7 +16,6 @@ import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildResponseDetails;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageErrorDetails;
-import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
@@ -181,15 +180,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     if (operationRef.get() != null) {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
-                    // TODO Rohan uncomment or remove this block
-                    /*
-                    if (licensePlateRef.get() != null) {
-                        LocalOTelContextMap.remove(licensePlateRef.get());
-                        messageV2.getContextLogger()
-                                .info(formatLog("BaseDeciderProcessor", "processMessage",
-                                "Removing otel context for processingId: " + licensePlateRef.get()));
-                    }
-                    */
                 });
     }
 

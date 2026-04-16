@@ -306,17 +306,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                       AtomicReference<TLOperation> operationRef,
                                       AtomicReference<String> licensePlateRef) {
         HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
-        // Adding Logger with Headers For testing
-        if (headers != null) {
-            message.getContext().log().info("Rohan TL-96096: MPF Tracing -> inside handleSpanInitiation:"
-                            + " enableTracing: {}, traceparent: {}, tracestate: {}, licensePlate: {}",
-                    headers.getEnableTracing(), headers.getTraceparent(),
-                    headers.getTracestate(), headers.getLicensePlate());
-        } else {
-            message.getContext().log().warn("MPF Tracing -> inside handleSpanInitiation:"
-                    + " Headers object is null!");
-        }
-
         boolean tracingEnabled = headers != null && Boolean.TRUE.equals(headers.getEnableTracing());
 
         if (tracingEnabled) {
@@ -331,11 +320,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 if (licensePlate != null && operation != null) {
                     Context otelContext = Context.current().with(operation.span());
                     LocalOTelContextMap.put(licensePlate, otelContext);
-                    message.getContext().log().info("MPF Tracing -> inside LocalOTelContextMap.put :"
-                                    + " enableTracing: {}, traceparent: {}, tracestate: {},"
-                                    + " licensePlate: {}, otelContxt: {}",
-                            headers.getEnableTracing(), headers.getTraceparent(),
-                            headers.getTracestate(), headers.getLicensePlate(), LocalOTelContextMap.get(licensePlate));
+                    message.getContext().log()
+                            .info("Rohan TL-96095: MPF Tracing -> handleSpanInitiation context put:"
+                                    + " traceparent: {}, licensePlate: {}, otelContxt: {}",
+                                    headers.getTraceparent(), headers.getLicensePlate(), otelContext);
                 }
             });
         }
@@ -355,9 +343,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                 TraceMessageOperationInformation operationInfo,
                                 Throwable exception) {
         if (operation != null && operation.span() != null) {
-            defaultLogger.info(String.format("TL-96095: endSpan BEFORE endMessageProcessing for "
-                            + "processingId : %s, SpanDetails: {opentelemetry-trace-span-key=%s}, licensePlate: %s",
-                    operationInfo.getOperationIdentifier(),
+            defaultLogger.info(String.format("Rohan TL-96095: endSpan BEFORE endMessageProcessing for "
+                            + "msgType : %s, SpanDetails: {opentelemetry-trace-span-key=%s}, licensePlate: %s",
+                    operationInfo.getMessageType(),
                     operation.span().toString(),
                     operationInfo.getLicensePlate()));
         }

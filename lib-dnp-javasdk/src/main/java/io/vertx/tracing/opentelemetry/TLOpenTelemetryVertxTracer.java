@@ -153,9 +153,6 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         // triggers sending a request to another app, thereby associating the SEND_EVENT operation with the
         // same trace as this PROCESS_EVENT operation.
         LocalOTelContextMap.put(processingId, otelCtx);
-        logger.info(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
-                "Rohan TL-96095: otelContext receiveRequest context put after: for id: "
-                        + processingId + " , context: " + otelCtx));
         if (logger.isDebugEnabled()) {
             logger.debug(formatLog(RECEIVE_REQ_METHOD_NAME, operation, "Processed request receipt."));
         }
@@ -176,9 +173,6 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             }
 
             if (!(response instanceof TraceMessageOperationInformation)) {
-                logger.info(formatLog("sendResponse", "NonMPFTracing",
-                        "Rohan TL-96095: Removing otelContext sendResponse for id: " + processingId
-                                + " , context: " + LocalOTelContextMap.get(processingId)));
                 LocalOTelContextMap.remove(processingId);
             }
         }
@@ -368,14 +362,10 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         }
         Span span = startSpan(spanBuilder, attributesAndProcessingId.getLeft());
 
-        logger.info(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
-                "Rohan TL-96095: otelContext initiateInternalSpan before:" + otelCtx));
         // Put OTel context in local map. This way, it can be retrieved when downstream spans are generated.
         otelCtx = otelCtx.with(span);
         LocalOTelContextMap.put(attributesAndProcessingId.getRight(), otelCtx);
-        logger.info(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
-                "Rohan TL-96095: otelContext initiateInternalSpan context put after: for id: "
-                        + attributesAndProcessingId.getRight() + " , context: " + otelCtx));
+
         if (logger.isDebugEnabled()) {
             logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation, "Processed internal span."));
         }

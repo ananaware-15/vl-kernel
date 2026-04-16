@@ -465,13 +465,6 @@ public class MessageClientBase {
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
                         .map(message -> {
-                            if (message.getContext() != null && message.getContext().getHeaders() != null) {
-                                logger.info("Rohan TL:96095: MPF Tracing Inside timerPublishFactBase ->"
-                                        + " enableTracing: {}, licensePlate: {}, messageType: {}",
-                                        message.getContext().getHeaders().getEnableTracing(),
-                                        message.getContext().getHeaders().getLicensePlate(),
-                                        message.getMessageType());
-                            }
                             operationInfoRef.set(buildSpanOperationInfo(message,
                                     message.getMessageProcessingId(), moduleContext, SEND_MESSAGE));
                             initiateSpan(openTelemetryClient, logger, operationInfoRef.get(), header)

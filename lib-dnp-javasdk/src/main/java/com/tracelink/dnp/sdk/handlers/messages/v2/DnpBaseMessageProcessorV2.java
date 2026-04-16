@@ -320,10 +320,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 if (licensePlate != null && operation != null) {
                     Context otelContext = Context.current().with(operation.span());
                     LocalOTelContextMap.put(licensePlate, otelContext);
-                    message.getContext().log()
-                            .info("Rohan TL-96095: MPF Tracing -> handleSpanInitiation context put:"
-                                    + " traceparent: {}, licensePlate: {}, otelContxt: {}",
-                                    headers.getTraceparent(), headers.getLicensePlate(), otelContext);
                 }
             });
         }
@@ -342,13 +338,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Try<Void> endSpan(TLOperation operation,
                                 TraceMessageOperationInformation operationInfo,
                                 Throwable exception) {
-        if (operation != null && operation.span() != null) {
-            defaultLogger.info(String.format("Rohan TL-96095: endSpan BEFORE endMessageProcessing for "
-                            + "msgType : %s, SpanDetails: {opentelemetry-trace-span-key=%s}, licensePlate: %s",
-                    operationInfo.getMessageType(),
-                    operation.span().toString(),
-                    operationInfo.getLicensePlate()));
-        }
         return openTelemetryClient.endMessageProcessing(operation, operationInfo, exception)
                 .recover(ex -> {
                     defaultLogger.warn("Failed to end MPF span. Proceeding with request processing.", ex);

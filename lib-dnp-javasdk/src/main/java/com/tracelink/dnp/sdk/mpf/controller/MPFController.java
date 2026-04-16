@@ -1004,10 +1004,6 @@ public class MPFController {
             messageLogger.debug("outputMessages is empty.");
             return Completable.fromAction(() -> {
                 var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
-                messageLogger
-                        .info("Rohan TL-96095: Removing OtelContext outputMessages is empty. "
-                                        + "for LP: {}, for msgService: {}, msgType: {}",
-                                lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
                 LocalOTelContextMap.remove(lp);
             });
         } else {
@@ -1042,9 +1038,6 @@ public class MPFController {
                                 .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, wrapper))))
                 .andThen(Completable.fromAction(() -> {
                     var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
-                    messageLogger.info(
-                            "Rohan TL-96095: Removing OtelContext for LP: {}, for msgService: {}, msgType: {}",
-                            lp, messageAdapter.getMessageService(), messageAdapter.getMessageType());
                     LocalOTelContextMap.remove(lp);
                 }));
     }

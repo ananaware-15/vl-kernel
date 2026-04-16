@@ -125,7 +125,8 @@ public abstract class BaseWorkQueueManager {
      * @return Timer id of the vertx periodic started for logging work queue manager state.
      */
     private long initWorkQueueStateLogging() {
-        return vertx.setPeriodic(WORK_QUEUE_STATE_LOG_PERIOD_MS, id -> logger.debug(() -> "Work queue state: "
+        return vertx.setPeriodic(WORK_QUEUE_STATE_LOG_PERIOD_MS, id -> logger.debug(() ->
+                (isSqsWorkerQueue ? "SQS" : "Kafka") + " work queue state: "
                 + "partitionsCurrentlyProcessingMessage="
                 + snapshotTopicPartitions(partitionsCurrentlyProcessingMessage)
                 + ", partitionsNotProcessing=" + snapshotTopicPartitions(partitionsNotProcessing)

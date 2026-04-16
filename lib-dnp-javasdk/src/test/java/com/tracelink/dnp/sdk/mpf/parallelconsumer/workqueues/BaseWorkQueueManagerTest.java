@@ -82,6 +82,7 @@ public class BaseWorkQueueManagerTest {
     private SimpleWorkQueueManager workQueueManager;
     private SimpleWorkQueueManager sqsWorkQueueManager;
     private PartitionQueueManager partitionQueueManager;
+    private SqsPartitionQueueManager sqsPartitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
     private BaseWorkQueueManager spiedSqsWorkQueueManager;
     private ContextLogger logger;
@@ -119,7 +120,7 @@ public class BaseWorkQueueManagerTest {
         when(partitionQueueManager.seekToLatestOffsets(anySet())).thenReturn(Completable.complete());
         when(partitionQueueManager.getConsumerGroupName()).thenReturn(consumerGroupName);
 
-        SqsPartitionQueueManager sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
+        sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
         when(sqsPartitionQueueManager.getConsumerGroupName()).thenReturn("app:pipeline");
         when(sqsPartitionQueueManager.seekToLatestOffsets(anySet())).thenReturn(Completable.complete());
         when(sqsPartitionQueueManager.getConsumerGroupName()).thenReturn(consumerGroupName);
@@ -864,10 +865,40 @@ public class BaseWorkQueueManagerTest {
         ArgumentCaptor<Supplier<String>> debugCaptor = ArgumentCaptor.forClass(Supplier.class);
         verify(logger).debug(debugCaptor.capture());
 
-        assertEquals("Work queue state: "
+        assertEquals("Kafka work queue state: "
                         + "partitionsCurrentlyProcessingMessage=[second-work-queue.topic=[1], work-queue.topic=[0, 2]], "
                         + "partitionsNotProcessing=[second-work-queue.topic=[0], work-queue.topic=[1, 3]], "
                         + "lockedPartitions=[second-work-queue.topic=[4], work-queue.topic=[5]], "
+                        + "testState=[]",
+                debugCaptor.getValue().get());
+    }
+
+    @Test
+    public void testSqsWorkQueueStateLogging() {
+        vertx = mock(Vertx.class);
+        when(vertx.setPeriodic(eq(TimeUnit.MINUTES.toMillis(1)), any())).thenReturn(PERIODIC_STATE_LOGGER_TIMER_ID);
+        PollingPartitionsNotProcessingError testWorkQueueManager = new PollingPartitionsNotProcessingError(
+                sqsPartitionQueueManager,
+                Set.of(new WorkClassification("testWorkClass", 2)),
+                parallelConsumerConfig,
+                vertx,
+                metricRegistry,
+                logger);
+
+        TopicPartition waitingPartition = new TopicPartition(TOPIC_NAME, 1);
+        testWorkQueueManager.partitionsNotProcessing.add(waitingPartition);
+
+        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
+        verify(vertx).setPeriodic(eq(60000L), timerHandlerCaptor.capture());
+        timerHandlerCaptor.getValue().handle(PERIODIC_STATE_LOGGER_TIMER_ID);
+
+        ArgumentCaptor<Supplier<String>> debugCaptor = ArgumentCaptor.forClass(Supplier.class);
+        verify(logger).debug(debugCaptor.capture());
+
+        assertEquals("SQS work queue state: "
+                        + "partitionsCurrentlyProcessingMessage=[], "
+                        + "partitionsNotProcessing=[work-queue.topic=[1]], "
+                        + "lockedPartitions=[], "
                         + "testState=[]",
                 debugCaptor.getValue().get());
     }

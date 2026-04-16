@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetR
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.UnknownPolyglotException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -791,7 +792,7 @@ public class S3ClientJsTest extends JsTestBase {
         jsEntity.asyncExecute(event)
                 .test()
                 .awaitCount(1)
-                .assertError(BadRequestException.class)
+                .assertError(UnknownPolyglotException.class)
                 .assertError(ex -> ex.getMessage().equals(NullPointerException.class.getName()));
     }
 

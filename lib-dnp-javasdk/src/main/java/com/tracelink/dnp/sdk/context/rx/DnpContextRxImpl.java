@@ -129,7 +129,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final DiagnosticClient diagnosticClient;
     private Headers headers;
     private final ContextLogger logger;
-    private final ObserveClient observeClient;
+    private ObserveClient observeClient;
     private PolicyClientRx policyClient;
     private TLAuthzTokenClient tokenClient;
     private TimerClientRx timerClient;
@@ -161,7 +161,6 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.synchronizationClient = new SynchronizationClientRxImpl(builder.getModuleContext());
-        this.observeClient = new ObserveClientImpl(builder.getHeader(), transportClient.messages());
         this.redisClient = builder.getRedisClient();
         this.isLinking = !builder.isHandlerDisableLinking() && moduleContext.isLinking();
     }
@@ -192,10 +191,10 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.translateClient = context.translateClient;
         this.synchronizationClient = context.synchronizationClient;
         this.isLinking = context.isLinking;
-        this.observeClient =
-                new ObserveClientImpl(((HeadersImpl) headers).getRequestHeader(), transportClient.messages());
+        this.observeClient = new ObserveClientImpl(logger, moduleContext,
+                ((HeadersImpl) headers).getRequestHeader(), tokenClient, transportClient.messages());
 
-        // Create new WV client last as it depends on the other clients
+        // Create the new WV client last as it depends on the other clients
         this.worldviewClient = ((WorldviewClientRxImpl) context.worldviewClient).clone(this, this.headers, logger);
         validateFields(this);
     }
@@ -228,6 +227,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                             builder.getMessage(), builder.getLogger())
                             : new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
                             builder.getMpfContext(), builder.getLogger());
+                    this.observeClient = new ObserveClientImpl(builder.getLogger(), moduleContext,
+                            builder.getHeader(), tokenClient, transportClient.messages());
                     return this;
                 })
                 .flatMap(ctx -> getSecretClient(builder, transportClient, configurationClient))

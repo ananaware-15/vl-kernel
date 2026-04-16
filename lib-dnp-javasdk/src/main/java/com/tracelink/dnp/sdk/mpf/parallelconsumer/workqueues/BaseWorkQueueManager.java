@@ -62,7 +62,7 @@ public abstract class BaseWorkQueueManager {
     private final long maxMessageProcessingTimeInMs;
     private final String consumerGroupName;
     private final boolean isSqsWorkerQueue;
-    private final long workQueueStateTimerId;
+    private final Disposable workQueueStateLoggingDisposable;
     private Disposable lockedPartitionsDisposable;
     private Disposable partitionsNotProcessingDisposable;
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
@@ -90,7 +90,7 @@ public abstract class BaseWorkQueueManager {
         this.vertx = vertx;
         this.logger = logger;
         initWorkerQueueSizeMetric(metricRegistry, workClassifications);
-        this.workQueueStateTimerId = initWorkQueueStateLogging();
+        this.workQueueStateLoggingDisposable = initWorkQueueStateLogging();
     }
 
     /**
@@ -122,16 +122,17 @@ public abstract class BaseWorkQueueManager {
     /**
      * Create a periodic debug log which snapshots the current work queue manager state.
      *
-     * @return Timer id of the vertx periodic started for logging work queue manager state.
+     * @return Disposable for the interval started for logging work queue manager state.
      */
-    private long initWorkQueueStateLogging() {
-        return vertx.setPeriodic(WORK_QUEUE_STATE_LOG_PERIOD_MS, id -> logger.debug(() ->
-                (isSqsWorkerQueue ? "SQS" : "Kafka") + " work queue state: "
-                + "partitionsCurrentlyProcessingMessage="
-                + snapshotTopicPartitions(partitionsCurrentlyProcessingMessage)
-                + ", partitionsNotProcessing=" + snapshotTopicPartitions(partitionsNotProcessing)
-                + ", lockedPartitions=" + snapshotTopicPartitions(lockedPartitionToAssignmentTimeMap.keySet())
-                + getImplementationSpecificStateSnapshot()));
+    private Disposable initWorkQueueStateLogging() {
+        return Observable.interval(WORK_QUEUE_STATE_LOG_PERIOD_MS, TimeUnit.MILLISECONDS, Schedulers.io())
+                .subscribe(ign -> logger.debug(() ->
+                        (isSqsWorkerQueue ? "SQS" : "Kafka") + " work queue state: "
+                        + "partitionsCurrentlyProcessingMessage="
+                        + snapshotTopicPartitions(partitionsCurrentlyProcessingMessage)
+                        + ", partitionsNotProcessing=" + snapshotTopicPartitions(partitionsNotProcessing)
+                        + ", lockedPartitions=" + snapshotTopicPartitions(lockedPartitionToAssignmentTimeMap.keySet())
+                        + getImplementationSpecificStateSnapshot()));
     }
 
     /**
@@ -200,7 +201,7 @@ public abstract class BaseWorkQueueManager {
     public void clearQueues() {
         partitionToWaitCycleTimerId.forEach(((topicPartition, timerId) -> vertx.cancelTimer(timerId)));
         partitionToWaitCycleTimerId.clear();
-        vertx.cancelTimer(workQueueStateTimerId);
+        workQueueStateLoggingDisposable.dispose();
         lockedPartitionToAssignmentTimeMap.clear();
         partitionsNotProcessing.clear();
     }

@@ -15,9 +15,10 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
@@ -45,7 +46,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManagerTest.PERIODIC_STATE_LOGGER_TIMER_ID;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManagerTest.TOPIC_NAME_2;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager.BYTES_IN_KB;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
@@ -84,6 +84,7 @@ public class SizeBasedWorkQueueManagerTest {
     private DistributionSummary summary;
     private DistributionSummary sqsSummary;
     private ContextLogger logger;
+    private TestScheduler testScheduler;
 
     private static final String TOPIC_NAME = "work-queue.topic";
     private static final String SMALL_WORK_CLASS = "SMALL";
@@ -113,8 +114,9 @@ public class SizeBasedWorkQueueManagerTest {
 
     @Before
     public void beforeEach() {
+        testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         vertx = mock(Vertx.class);
-        when(vertx.setPeriodic(eq(TimeUnit.MINUTES.toMillis(1)), any())).thenReturn(PERIODIC_STATE_LOGGER_TIMER_ID);
         metricRegistry = mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         summary = mock(DistributionSummary.class);
@@ -192,7 +194,7 @@ public class SizeBasedWorkQueueManagerTest {
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(new MessageHolder(expectedRecord)));
         when(partitionQueueManager.peekRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
 
-        TestUtils.sleep(1000);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         Optional<MessageHolder> result = workQueueManager.takeRecord(small);
 
@@ -215,7 +217,7 @@ public class SizeBasedWorkQueueManagerTest {
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(new MessageHolder(expectedRecord)));
         when(partitionQueueManager.peekRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
 
-        TestUtils.sleep(1000);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         Optional<MessageHolder> result = workQueueManager.takeRecord(large);
 
@@ -326,7 +328,7 @@ public class SizeBasedWorkQueueManagerTest {
 
         workQueueManager.assignPartitions(Set.of(t1p0, t1p1));
 
-        UnitTestUtils.sleep(2000);
+        testScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
         TestCase.assertTrue(workQueueManager.takeRecord(small).isPresent());
 
@@ -491,9 +493,7 @@ public class SizeBasedWorkQueueManagerTest {
         workQueueMap.get(medium).add(mediumQueuedPartition1);
         workQueueMap.get(medium).add(mediumQueuedPartition2);
 
-        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
-        verify(vertx).setPeriodic(eq(60000L), timerHandlerCaptor.capture());
-        timerHandlerCaptor.getValue().handle(1234L);
+        testScheduler.advanceTimeBy(1, java.util.concurrent.TimeUnit.MINUTES);
 
         ArgumentCaptor<Supplier<String>> debugCaptor = ArgumentCaptor.forClass(Supplier.class);
         verify(logger).debug(debugCaptor.capture());

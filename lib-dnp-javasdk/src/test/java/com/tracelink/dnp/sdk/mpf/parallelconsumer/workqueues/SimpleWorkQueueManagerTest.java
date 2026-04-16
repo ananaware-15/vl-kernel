@@ -13,9 +13,10 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
@@ -40,7 +41,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManagerTest.PERIODIC_STATE_LOGGER_TIMER_ID;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManagerTest.TOPIC_NAME_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecord;
@@ -49,7 +49,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -77,6 +76,7 @@ public class SimpleWorkQueueManagerTest {
     private DistributionSummary summary;
     private DistributionSummary sqsSummary;
     private ContextLogger logger;
+    private TestScheduler testScheduler;
 
     @BeforeClass
     public static void before() {
@@ -95,8 +95,9 @@ public class SimpleWorkQueueManagerTest {
 
     @Before
     public void beforeEach() {
+        testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         vertx = mock(Vertx.class);
-        when(vertx.setPeriodic(eq(TimeUnit.MINUTES.toMillis(1)), any())).thenReturn(PERIODIC_STATE_LOGGER_TIMER_ID);
         metricRegistry = mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         summary = mock(DistributionSummary.class);
@@ -159,7 +160,7 @@ public class SimpleWorkQueueManagerTest {
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(new MessageHolder(expectedRecord)));
         when(partitionQueueManager.peekRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
 
-        TestUtils.sleep(1000);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         Optional<MessageHolder> result = workQueueManager.takeRecord(workQueueManager.getSimpleWorkClassification());
 
@@ -283,7 +284,7 @@ public class SimpleWorkQueueManagerTest {
 
         workQueueManager.assignPartitions(Set.of(t1p0, t1p1));
 
-        UnitTestUtils.sleep(2000);
+        testScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
         assertTrue(workQueueManager.takeRecord(workQueueManager.getSimpleWorkClassification()).isPresent());
 
@@ -341,9 +342,7 @@ public class SimpleWorkQueueManagerTest {
         workQueue.add(queuedPartition2);
         workQueue.add(queuedPartition3);
 
-        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
-        verify(vertx).setPeriodic(eq(60000L), timerHandlerCaptor.capture());
-        timerHandlerCaptor.getValue().handle(1234L);
+        testScheduler.advanceTimeBy(1, java.util.concurrent.TimeUnit.MINUTES);
 
         ArgumentCaptor<Supplier<String>> debugCaptor = ArgumentCaptor.forClass(Supplier.class);
         verify(logger).debug(debugCaptor.capture());

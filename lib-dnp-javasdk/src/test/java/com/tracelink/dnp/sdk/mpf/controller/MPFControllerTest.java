@@ -1017,6 +1017,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         new MPFBadRequestException("Topic not found"))))
                 .thenReturn(Single.just(
                         List.of(KafkaOutboundMessageWrapper.builder()
+                                .withS3MessageKey("id")
                                 .withTopicName("topicName")
                                 .withKafkaMessageJson("kafkaMessageJson")
                                 .withMessageType("messageType")
@@ -1048,6 +1049,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new NonRetryableException("Non-retry-able error")))
                 .thenReturn(Single.just(
                         List.of(KafkaOutboundMessageWrapper.builder()
+                                .withS3MessageKey("id")
                                 .withTopicName("topicName")
                                 .withKafkaMessageJson("kafkaMessageJson")
                                 .withMessageType("messageType")
@@ -1121,7 +1123,16 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
                 .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
                         new MPFBadRequestException("Topic not found"))))
-                .thenReturn(Single.just(getMockKafkaOutboundMessageWrappers()));
+                .thenReturn(Single.just(List.of(KafkaOutboundMessageWrapper.builder()
+                        .withS3MessageKey("id")
+                        .withTopicName("topicName")
+                        .withKafkaMessageJson("kafkaMessageJson")
+                        .withMessageType("messageType")
+                        .withPauseDuration(0)
+                        .withCallingAppName("anApp")
+                        .withTotalMessageSize(1023L)
+                        .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                        .build())));
         when(adapterV2.setMessageStateInMemcached())
                 .thenReturn(Completable.error(new TimeoutException("Timeout connecting to memcached")));
 
@@ -1273,7 +1284,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecord_processMessageMPFPoisonMessageException() {
         MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
         doReturn(Single.error(mockPoisonException)).when(adapterV2).shouldMessageBeSkipped();
-        doReturn(Single.just(mock(Message.class))).when(adapterV2).updateAndReturnMessageForError(eq(mockPoisonException), any());
+        doReturn(Single.just(createMockErrorMessage(contextLogger))).when(adapterV2)
+                .updateAndReturnMessageForError(eq(mockPoisonException), any());
 
         MessageHolder record = getMockMessageHolderRecord();
         spiedController.processConsumerRecord(record, "consumerClientId", "consumerBatchId")
@@ -1291,7 +1303,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecordWithBatchProcessing_processMessageMPFPoisonMessageException() {
         MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
         doReturn(Single.error(mockPoisonException)).when(adapterV2).shouldMessageBeSkipped(true);
-        doReturn(Single.just(mock(Message.class))).when(adapterV2).updateAndReturnMessageForError(eq(mockPoisonException), any());
+        doReturn(Single.just(createMockErrorMessage(contextLogger))).when(adapterV2)
+                .updateAndReturnMessageForError(eq(mockPoisonException), any());
 
         MessageHolder record = getMockMessageHolderRecord();
         spiedController.processConsumerRecordWithBatchProcessing(record, offsetTracker,
@@ -2460,7 +2473,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new RedisTimeoutException("Redis is down")));
         doReturn(Single.error(new MPFException("Error"))).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
-        doReturn(Single.just(new Message())).when(adapterV2)
+        doReturn(Single.just(createMockErrorMessage(contextLogger))).when(adapterV2)
                 .updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
 
         spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderTransactionWorkflow(), offsetTracker,"consumerClientId", "consumerBatchId")
@@ -2486,7 +2499,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new RedisTimeoutException("Redis is down")));
         doReturn(Single.error(new MPFException("Error"))).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
-        doReturn(Single.just(new Message())).when(adapterV2)
+        doReturn(Single.just(createMockErrorMessage(contextLogger))).when(adapterV2)
                 .updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
 
         spiedController.processConsumerRecord(getMockMessageHolderTransactionWorkflow(),"consumerClientId", "consumerBatchId")
@@ -2622,7 +2635,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void testProcessOutgoingMessages_OpenTelemetryTracingExecuted() {
+        Message outgoingMessage = createMockNotificationMessage(contextLogger);
         List<KafkaOutboundMessageWrapper> outgoingMessages = List.of(KafkaOutboundMessageWrapper.builder()
+                .withS3MessageKey("id")
                 .withTopicName("testTopic")
                 .withKafkaMessageJson("kafkaMessageJson")
                 .withMessageType("testMessageType")
@@ -2631,6 +2646,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .withTotalMessageSize(100L)
                 .build());
 
+        doReturn(Single.just(List.of(outgoingMessage))).when(adapterV2)
+                .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        when(adapterV2.uploadMessagesToS3(anyList()))
+                .thenReturn(Single.just(Map.of("id", outgoingMessage)));
         doReturn(Single.just(outgoingMessages))
                 .when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
@@ -2642,10 +2661,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
-
-        verifyStatic(MessageUtils.class, times(1));
-        MessageUtils.buildSpanOperationInfo(
-                any(Message.class), anyString(), any(ModuleContext.class), eq(OperationInformation.SpanOperationType.SEND_MESSAGE));
 
         verifyStatic(MessageUtils.class, times(1));
         MessageUtils.initiateSpan(

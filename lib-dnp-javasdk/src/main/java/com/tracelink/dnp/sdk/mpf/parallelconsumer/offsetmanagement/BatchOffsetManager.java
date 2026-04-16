@@ -369,7 +369,7 @@ public class BatchOffsetManager extends OffsetManager {
         var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx,
                 messageAdapter.getMessageLogger());
         messageAdapter.getMessageLogger()
-                .info("Rohan TL-96095: tracing publishKafkaMessages, outputMessages: {}, service: {}, type: {}",
+                .info("Tracing publishKafkaMessages, outputMessages: {}, service: {}, type: {}",
                         holder.getOutgoingMessages().size(),
                         messageAdapter.getMessageService(), messageAdapter.getMessageType());
         return Observable.fromIterable(holder.getOutgoingMessages())

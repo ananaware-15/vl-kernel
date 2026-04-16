@@ -1166,7 +1166,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         assertNotNull(result);
         assertEquals(OperationInformation.SpanOperationType.SEND_MESSAGE, result.getSpanOperationType());
         assertEquals("test-message-type", result.getOperationIdentifier());
-        assertEquals(processingId, result.getProcessingIdentifier());
+        assertEquals(processingId, result.getMsgProcessingIdentifier());
         assertEquals("test-module", result.getModuleName());
         assertEquals("test-app", result.getApplicationName());
         assertEquals("test-app-id", result.getApplicationId());

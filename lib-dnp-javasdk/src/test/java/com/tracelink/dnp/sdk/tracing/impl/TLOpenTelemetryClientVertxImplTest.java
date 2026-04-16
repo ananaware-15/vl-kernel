@@ -563,7 +563,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         TLOpenTelemetryClientVertxImpl.ProcessMessageOperationTagExtractor tagExtractor =
                 new TLOpenTelemetryClientVertxImpl.ProcessMessageOperationTagExtractor();
 
-        assertThat(tagExtractor.len(operationInfo), is(13));
+        assertThat(tagExtractor.len(operationInfo), is(14));
 
         // Check a few default tags to ensure inheritance works properly
         assertThat(tagExtractor.name(operationInfo, 0), is("spanOperationType"));
@@ -577,6 +577,9 @@ public class TLOpenTelemetryClientVertxImplTest {
 
         assertThat(tagExtractor.name(operationInfo, 12), is("messageType"));
         assertThat(tagExtractor.value(operationInfo, 12), is(operationInfo.getMessageType()));
+
+        assertThat(tagExtractor.name(operationInfo, 13), is("msgProcessingIdentifier"));
+        assertThat(tagExtractor.value(operationInfo, 13), is(""));
     }
 
     private InternalOperationInformation createInternalOperationInfo() {

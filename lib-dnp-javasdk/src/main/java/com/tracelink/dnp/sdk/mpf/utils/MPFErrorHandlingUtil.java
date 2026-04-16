@@ -509,12 +509,12 @@ public class MPFErrorHandlingUtil {
                                                               ModuleContext moduleContext, Throwable error,
                                                               ContextLogger logger, TLContext context) {
         return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getApplicationName())
-                .flatMapCompletable(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext,
+                .flatMapCompletable(workflowObject -> updateWorkflowStatus(messageInError, moduleContext,
                         error, workflowObject, logger, context)
-                ).onErrorComplete(err -> {
+                ).onErrorResumeNext(err -> {
                     logger.error("Error updating transactionWorkflow object with "
                             + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
-                    return true;
+                    return Completable.error(new MPFPostProcessingException(err.getMessage(), err));
                 });
     }
 
@@ -522,16 +522,14 @@ public class MPFErrorHandlingUtil {
      * Update the associated transaction workflow object.
      *
      * @param messageInError Message that encountered an error
-     * @param mpfS3Helper    MPF S3 Helper
      * @param moduleContext  Module Context
      * @param error          Encountered Error
      * @param workflowObject Object to update
      * @param logger         Context Logger
      * @return Completable
      */
-    private static Completable updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
-                                                    ModuleContext moduleContext, Throwable error,
-                                                    JsonObject workflowObject, ContextLogger logger,
+    private static Completable updateWorkflowStatus(Message messageInError, ModuleContext moduleContext,
+                                                    Throwable error, JsonObject workflowObject, ContextLogger logger,
                                                     TLContext context) {
         JsonObject transactionDetails = workflowObject.at(TRANSACTION_DETAILS, JsonObject.class);
         String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);

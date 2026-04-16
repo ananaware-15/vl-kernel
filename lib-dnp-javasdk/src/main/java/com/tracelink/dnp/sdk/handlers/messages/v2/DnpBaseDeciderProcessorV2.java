@@ -80,7 +80,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.setMessagesTLRegionsIfNeeded;
-import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.formatLog;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
 
 /**

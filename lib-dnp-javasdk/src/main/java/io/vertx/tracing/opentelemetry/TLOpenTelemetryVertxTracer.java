@@ -374,8 +374,8 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         otelCtx = otelCtx.with(span);
         LocalOTelContextMap.put(attributesAndProcessingId.getRight(), otelCtx);
         logger.info(formatLog(INITIATE_SPAN_METHOD_NAME, operation,
-                "Rohan TL-96095: otelContext initiateInternalSpan context put after: for id: " + attributesAndProcessingId.getRight()
-                        + " , context: " + otelCtx));
+                "Rohan TL-96095: otelContext initiateInternalSpan context put after: for id: "
+                        + attributesAndProcessingId.getRight() + " , context: " + otelCtx));
         if (logger.isDebugEnabled()) {
             logger.debug(formatLog(INITIATE_SPAN_METHOD_NAME, operation, "Processed internal span."));
         }

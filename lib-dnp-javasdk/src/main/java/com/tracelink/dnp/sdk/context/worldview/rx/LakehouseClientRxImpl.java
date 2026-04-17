@@ -12,6 +12,7 @@ import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.mysqlclient.MySQLPool;
@@ -535,6 +536,27 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     public Single<Boolean> createTableIfNotExists(Schema schema, String dbName, String tableName,
                                                   WriteContext context) {
         LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
+
+        //Replace loadModelFromDb with getModel call, this is only for testing !
+        LakehouseModelMetaHelper.loadModelFromDb(lakehouseModelMeta.getModelName())
+                .doOnSuccess(priorModelMeta -> {
+                    logger.info("LHLogs Prior model is : " + priorModelMeta);
+                    priorModelMeta.getLakehouseDefinition().getFields()
+                            .forEach(field -> {
+                                logger.info("LHLogs : " + field.getFieldName()
+                                        + "\nmodelDataType : " + field.getModelDataType()
+                                        + "\ncolumnName : " + field.getColumnName()
+                                        + "\nlhDataType : " + field.getLakehouseDataType()
+                                        + "\nsubFields : " + field.getSubFields()
+                                );
+                            });
+                })
+                .onErrorResumeNext(throwable -> {
+                    logger.info("Failed to get prior model");
+                    return null;
+                })
+                .subscribeOn(Schedulers.io())
+                .subscribe();
 
         return LakehouseModelMetaHelper.applyDdl(lakehouseModelMeta, null, Collections.emptyList(), logger)
                 .doOnError(th -> logger.error("Failed to create table " + tableName + " for schema:"

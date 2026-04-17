@@ -415,6 +415,11 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
         String schemaId = "demo-motd:tlqeObservabilityCounter";
 
         Single<LakehouseModelMeta> lakehouseModelMetaSingle = getObjectTypeMetadata(schemaId);
+        Map<String, String> fieldTypesTemp = Map.of(
+                "company", "string",
+                "event_time", "string",
+                "agent_id", "string"
+        );
 
         Single<String> sqlQuerySingle = lakehouseModelMetaSingle
                 .map(metadata -> {
@@ -422,7 +427,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                             luceneFilter,
                             metadata.getLakehouseDefinition().getFields()
                     );
-                    String sqlClause = new LuceneFilterConversion(luceneFilter, fieldTypes).getSqlClause();
+                    String sqlClause = new LuceneFilterConversion(luceneFilter, fieldTypesTemp).getSqlClause();
 
                     return "SELECT * FROM " + metadata.getDbName() + "." + metadata.getTableName()
                             + " WHERE " + sqlClause;

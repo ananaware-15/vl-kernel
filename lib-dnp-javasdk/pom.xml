@@ -25,7 +25,6 @@
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
         <lib.dnp.polyglot.version>2.4.0</lib.dnp.polyglot.version>
-<!--        <skipTests>true</skipTests>-->
     </properties>
 
     <reporting>

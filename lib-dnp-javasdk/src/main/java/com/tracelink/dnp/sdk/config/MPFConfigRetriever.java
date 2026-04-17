@@ -42,6 +42,7 @@ import org.jetbrains.annotations.TestOnly;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -255,7 +256,11 @@ public class MPFConfigRetriever implements TLCache {
                                 revokeBeforeReassigningPartitionToSameConsumer.get())));
             }
             return Completable.complete();
-        }).onErrorComplete().doFinally(() -> {
+        }).onErrorComplete(err -> {
+            Optional.ofNullable(tlContext).map(TLContext::log)
+                    .ifPresent(logger -> logger.error("Failed to refresh MPF feature flags.", err));
+            return true;
+        }).doFinally(() -> {
             if (!TLMessagePipelineManager.isPodShuttingDown()) {
                 vertx.setTimer(REFRESH_FEATURE_FLAG_INTERVAL_MS, ign -> refreshFeatureFlags());
             }

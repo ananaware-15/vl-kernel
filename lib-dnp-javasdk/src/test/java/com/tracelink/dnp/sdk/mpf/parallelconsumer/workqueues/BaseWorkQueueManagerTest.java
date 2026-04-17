@@ -816,7 +816,7 @@ public class BaseWorkQueueManagerTest {
     }
 
     @Test
-    public void testWorkQueueStateLoggingIncludesGroupedSharedState() {
+    public void testKafkaWorkQueueStateLogging() {
         ContextLogger testLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
         PollingPartitionsNotProcessingError testWorkQueueManager = new PollingPartitionsNotProcessingError(
                 partitionQueueManager,

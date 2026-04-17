@@ -552,7 +552,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                             });
                 })
                 .onErrorResumeNext(throwable -> {
-                    logger.info("Failed to get prior model");
+                    logger.error("Failed to get prior model", throwable);
                     return Single.just(lakehouseModelMeta);
                 })
                 .subscribeOn(Schedulers.io())

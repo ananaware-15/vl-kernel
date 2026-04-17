@@ -88,6 +88,7 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -315,13 +316,16 @@ public class ElasticsearchUtilsTest {
                 .getIndexTemplate(any(GetIndexTemplatesRequest.class), any(RequestOptions.class)))
                 .thenReturn(mockResponse);
         when(mockedRestHighLevelClient.indices()
-                .existsTemplate(any(IndexTemplatesExistRequest.class), any(RequestOptions.class)))
-                .thenReturn(true);
+                .getIndexTemplate(any(GetIndexTemplatesRequest.class), any(RequestOptions.class)))
+                .thenReturn(mockResponse);
+        when(mockedRestHighLevelClient.indices()
+                .putTemplate(any(PutIndexTemplateRequest.class), any(RequestOptions.class)))
+                .thenReturn(new AcknowledgedResponse(true));
 
         Settings additionalSettings = Settings.builder().put("new-setting", 2).build();
 
         ElasticsearchUtils.updateTemplate(ESIndexTypeEnum.WRITE_ONCE, mockedRestHighLevelClient,
-                Map.of("field", "{index: true}"), additionalSettings, null);
+                Map.of("field", "{index: true}"), additionalSettings, null, contextLogger);
 
         ArgumentCaptor<PutIndexTemplateRequest> capturePutIndexRequest
                 = ArgumentCaptor.forClass(PutIndexTemplateRequest.class);
@@ -330,6 +334,26 @@ public class ElasticsearchUtilsTest {
         PutIndexTemplateRequest request = capturePutIndexRequest.getValue();
         assertEquals("2", request.settings().get("new-setting"));
         assertEquals("1", request.settings().get("replica"));
+    }
+
+    /**
+     * Verifies that updateTemplate treats a 404 from getIndexTemplate as "template does not exist"
+     * and exits without attempting putTemplate.
+     */
+    @Test
+    public void test_updateTemplate_returnsWithoutPutWhenTemplateDoesNotExist() throws IOException {
+        RestHighLevelClient mockedRestHighLevelClient = PowerMockito.mock(RestHighLevelClient.class);
+        IndicesClient mockedIndicesClient = PowerMockito.mock(IndicesClient.class);
+        when(mockedRestHighLevelClient.indices()).thenReturn(mockedIndicesClient);
+        when(mockedIndicesClient.getIndexTemplate(any(GetIndexTemplatesRequest.class), any(RequestOptions.class)))
+                .thenThrow(new OpenSearchStatusException("template missing", RestStatus.NOT_FOUND));
+
+        AcknowledgedResponse response = ElasticsearchUtils.updateTemplate(ESIndexTypeEnum.WRITE_ONCE,
+                mockedRestHighLevelClient, Map.of("field", "{index: true}"), null, null, contextLogger);
+
+        assertFalse(response.isAcknowledged());
+        verify(mockedIndicesClient, never()).putTemplate(any(PutIndexTemplateRequest.class),
+                any(RequestOptions.class));
     }
 
     /**

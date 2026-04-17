@@ -68,7 +68,7 @@ public abstract class BaseWorkQueueManager {
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
     protected final Vertx vertx;
     public static final int DEFAULT_WAIT_CYCLE_INTERVAL_MS = 2000;
-    private static final long WORK_QUEUE_STATE_LOG_PERIOD_MS = TimeUnit.MINUTES.toMillis(1);
+    private static final long WORK_QUEUE_STATE_LOG_PERIOD_MIN = 1;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                    Set<WorkClassification> workClassifications,
@@ -125,7 +125,7 @@ public abstract class BaseWorkQueueManager {
      * @return Disposable for the interval started for logging work queue manager state.
      */
     private Disposable initWorkQueueStateLogging() {
-        return Observable.interval(WORK_QUEUE_STATE_LOG_PERIOD_MS, TimeUnit.MILLISECONDS, Schedulers.io())
+        return Observable.interval(WORK_QUEUE_STATE_LOG_PERIOD_MIN, TimeUnit.MINUTES, Schedulers.io())
                 .subscribe(ign -> logger.debug(() ->
                         (isSqsWorkerQueue ? "SQS" : "Kafka") + " work queue state: "
                         + "partitionsCurrentlyProcessingMessage="

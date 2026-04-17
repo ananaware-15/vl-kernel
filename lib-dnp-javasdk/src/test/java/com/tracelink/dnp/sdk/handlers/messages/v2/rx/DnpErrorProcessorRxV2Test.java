@@ -91,6 +91,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -109,7 +110,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.STACK_ENTRY_MP_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.ENCOUNTERED_ERROR_DURING_ERROR_HANDLING;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.shouldFailImmediately;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static org.junit.Assert.assertEquals;
@@ -1009,8 +1012,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public void errorReadingOriginalMessageTest() {
         String expectedRequestVersionId = "errorReadingOriginalMessageTest-requestVersionId";
         MessageUtils.getLatestMessageStackEntry(message).setS3VersionId(expectedRequestVersionId);
+        RuntimeException expectedError = new RuntimeException();
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), eq(false), any(ContextLogger.class)))
-                .thenReturn(Single.error(new RuntimeException()));
+                .thenReturn(Single.error(expectedError));
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), eq(true), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage));
 
@@ -1020,7 +1024,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(MPFPostProcessingException.class);
+                .assertError(expectedError);
         verify(errorMessageHandlerRx, times(0))
                 .processMessage(any(), any());
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1032,8 +1036,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void errorReadingLatestMessageTest() {
+        RuntimeException expectedError = new RuntimeException();
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class)))
-                .thenReturn(Single.error(new RuntimeException()));
+                .thenReturn(Single.error(expectedError));
 
         when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new RetryableException("Expected")));
@@ -1041,7 +1046,58 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(MPFPostProcessingException.class);
+                .assertError(expectedError);
+        verify(errorMessageHandlerRx, times(0))
+                .processMessage(any(), any());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void errorReadingLatestMessageSameErrorPropagatedTest() {
+        RetryableException expectedError = new RetryableException("Expected");
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class)))
+                .thenReturn(Single.error(expectedError));
+
+        when(errorMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(expectedError));
+
+        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(expectedError);
+        verify(errorMessageHandlerRx, times(0))
+                .processMessage(any(), any());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void errorReadingLatestMessage_differentRetryableErrorReturnsPostProcessingExceptionTest() {
+        RetryableException originalError = new RetryableException("Original");
+        RetryableException s3Error = new RetryableException("S3");
+
+        AtomicInteger counter = new AtomicInteger(0);
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), eq(true), any(ContextLogger.class)))
+                .thenAnswer(invocation -> {
+                    if (counter.incrementAndGet() == 5) {
+                        return Single.error(originalError);
+                    }
+                    return Single.error(s3Error);
+                });
+
+        when(errorMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(originalError));
+
+        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(throwable -> throwable instanceof MPFPostProcessingException
+                        && throwable.getCause().equals(originalError)
+                        && throwable.getMessage().equals(
+                        ENCOUNTERED_ERROR_DURING_ERROR_HANDLING + s3Error.getMessage()));
         verify(errorMessageHandlerRx, times(0))
                 .processMessage(any(), any());
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());

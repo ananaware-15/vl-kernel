@@ -830,18 +830,17 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         int rerankK = query.getRerank().getRerankK();
         int retrievalK = query.getResultSize();
 
-        int firstColonIndex = rerankQuery.indexOf(':');
-        int secondColonIndex = firstColonIndex != -1
-                ? rerankQuery.indexOf(':', firstColonIndex + 1)
-                : -1;
+        String[] rerankQueryParts = rerankQuery.split("//:");
 
-        String fieldName = (secondColonIndex != -1)
-                ? rerankQuery.substring(0, secondColonIndex)
-                : rerankQuery;
+        String fieldName = "";
+        String prompt = "";
 
-        String prompt = (secondColonIndex != -1 && secondColonIndex < rerankQuery.length() - 1)
-                ? rerankQuery.substring(secondColonIndex + 1)
-                : "";
+        if (rerankQueryParts.length == 2) {
+            fieldName = rerankQueryParts[0];
+            prompt = rerankQueryParts[1];
+        } else if (rerankQueryParts.length == 1) {
+            fieldName = rerankQueryParts[0];
+        }
 
         if (StringUtils.isEmpty(prompt) || retrievalK <= 1) {
             dnpContextRx.log().debug("Not calling rerank api returning original response for rerank query: {}",

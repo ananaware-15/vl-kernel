@@ -1160,7 +1160,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:hello:hello", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1184,6 +1184,113 @@ public class ElasticsearchClientRxImplUnitTest {
                 .test();
 
         observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+        PowerMockito.verifyStatic(RerankingUtils.class, times(1));
+        RerankingUtils.getRerankResult(any(), eq(rerank.getQuery()), eq(rerank.getRerankK()), any(), anyString());
+    }
+
+    @Test
+    public void testCallRerankValidScenarioColonInValue() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:hello:", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+        PowerMockito.verifyStatic(RerankingUtils.class, times(1));
+        RerankingUtils.getRerankResult(any(), eq(rerank.getQuery()), eq(rerank.getRerankK()), any(), anyString());
+    }
+
+    @Test
+    public void testCallRerankValidScenarioTopLevelField() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("schemaId//:TlqeVectorDbTesting1", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+        PowerMockito.verifyStatic(RerankingUtils.class, times(1));
+        RerankingUtils.getRerankResult(any(), eq(rerank.getQuery()), eq(rerank.getRerankK()), any(), anyString());
+    }
+
+    @Test
+    public void testCallRerankValidScenarioTopLevelFieldWithColonInValue() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("schemaId//:TlqeVectorDbTesting1:value2", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any(), anyString())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+        PowerMockito.verifyStatic(RerankingUtils.class, times(1));
+        RerankingUtils.getRerankResult(any(), eq(rerank.getQuery()), eq(rerank.getRerankK()), any(), anyString());
     }
 
     /**
@@ -1197,7 +1304,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1236,7 +1343,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:", 1);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:", 1);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 1);
 
 
@@ -1275,7 +1382,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1314,7 +1421,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1350,7 +1457,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1389,7 +1496,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 

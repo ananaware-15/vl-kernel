@@ -268,7 +268,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                            String schemaId,
                                            ContextLogger contextLogger,
                                            Schema schema) throws BadRequestException {
-        Pattern pattern = Pattern.compile("([^\\s:()]+):([^\\s]+)");
+        Pattern pattern = Pattern.compile("([^\\s:()]+):([^\\s]*)");
         Matcher matcher = pattern.matcher(rerankQuery);
 
         StringBuilder sb = new StringBuilder();
@@ -330,7 +330,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 contextLogger.debug("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
                         + "convertedFieldPath:"
                         + convertedFieldPath);
-                matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
+                matcher.appendReplacement(sb, convertedFieldPath + "//:" + fieldValue);
             }
         }
         matcher.appendTail(sb);

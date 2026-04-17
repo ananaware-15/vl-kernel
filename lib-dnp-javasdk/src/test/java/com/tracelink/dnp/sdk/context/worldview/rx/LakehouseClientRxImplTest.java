@@ -132,7 +132,7 @@ public class LakehouseClientRxImplTest {
 
         PowerMockito.mockStatic(LakehouseSchemaUtils.class);
         when(schema.getSchemaId()).thenReturn("schema-1");
-        when(LakehouseSchemaUtils.getDDLFromSchema(schema)).thenReturn("CREATE TABLE test_db.test_table (id INT)");
+//        when(LakehouseSchemaUtils.getDDLFromSchema(schema)).thenReturn("CREATE TABLE test_db.test_table (id INT)");
         when(LakehouseUtils.executeDirect("CREATE TABLE test_db.test_table (id INT)", true))
                 .thenReturn(Single.just(mockRowSet));
         when(mockRowSet.rowCount()).thenReturn(1);
@@ -150,7 +150,7 @@ public class LakehouseClientRxImplTest {
 
         PowerMockito.mockStatic(LakehouseSchemaUtils.class);
         when(schema.getSchemaId()).thenReturn("schema-1");
-        when(LakehouseSchemaUtils.getDDLFromSchema(schema)).thenReturn("CREATE TABLE test_db.test_table (id INT)");
+//        when(LakehouseSchemaUtils.getDDLFromSchema(schema)).thenReturn("CREATE TABLE test_db.test_table (id INT)");
         when(LakehouseUtils.executeDirect("CREATE TABLE test_db.test_table (id INT)", true))
                 .thenReturn(Single.error(expectedException));
 

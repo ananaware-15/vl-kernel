@@ -7,7 +7,16 @@ import com.tracelink.dnp.api.context.worldview.lakehouse.BulkItemResponse;
 import com.tracelink.dnp.api.context.worldview.lakehouse.BulkResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.worldview.utils.LuceneFilterConversion;
+import com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils;
 import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseDefinition;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseField;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
@@ -18,14 +27,16 @@ import io.vertx.sqlclient.RowSet;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseQueryUtils.buildFieldTypeMapFromLuceneFilter;
 import static com.tracelink.wv.utils.common.lakehouse.LakehouseUtils.executeDirect;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDDLForDb;
-import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDDLFromSchema;
+import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getObjectTypeMetadata;
 
 // TODO - Create and Use Write and Read contexts
 public class LakehouseClientRxImpl implements LakehouseClientRx {
@@ -388,6 +399,71 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
         return Completable.error(new UnsupportedOperationException("publishGetRecords is not implemented yet."));
     }
 
+    @Override
+    public Single<BulkResponse> queryRecords(Query query, ReadContext context) {
+        long start = System.currentTimeMillis();
+        Term luceneTerm;
+        try {
+            luceneTerm = extractTerm(query);
+        } catch (BadRequestException e) {
+            throw new RuntimeException(e);
+        }
+
+        String luceneFilter = luceneTerm.getFtsInfo().getValue();
+
+        List<BulkItemResponse> items = new ArrayList<>();
+        String schemaId = "demo-motd:tlqeObservabilityCounter";
+
+        Single<LakehouseModelMeta> lakehouseModelMetaSingle = getObjectTypeMetadata(schemaId);
+
+        Single<String> sqlQuerySingle = lakehouseModelMetaSingle
+                .map(metadata -> {
+                    Map<String, String> fieldTypes = buildFieldTypeMapFromLuceneFilter(
+                            luceneFilter,
+                            metadata.getLakehouseDefinition().getFields()
+                    );
+                    String sqlClause = new LuceneFilterConversion(luceneFilter, fieldTypes).getSqlClause();
+
+                    return "SELECT * FROM " + metadata.getDbName() + "." + metadata.getTableName()
+                            + " WHERE " + sqlClause;
+                });
+
+        return sqlQuerySingle.flatMap(sql -> executeDirect(sql, false)
+                .map(rowSet -> {
+                    List<Map<String, Object>> results = rowSetToList(rowSet);
+
+                    items.add(
+                            BulkItemResponse.builder()
+                                    .id("query")
+                                    .operation("query")
+                                    .affectedRows(results.size())
+                                    .returnedResults(results)
+                                    .build()
+                    );
+
+                    return new BulkResponse(items, System.currentTimeMillis() - start);
+                })
+                .onErrorReturn(ex -> {
+                    items.add(
+                            BulkItemResponse.builder()
+                                    .id("query")
+                                    .operation("query")
+                                    .failureMessage(ex.getMessage())
+                                    .build()
+                    );
+
+                    return new BulkResponse(items, System.currentTimeMillis() - start);
+                }));
+    }
+
+    private static Term extractTerm(Query query) throws BadRequestException {
+        try {
+            return (Term) query.getPredicates().get(0).getClauses().get(0);
+        } catch (Exception e) {
+            throw new BadRequestException("Invalid query structure. Failed to extract term from query.", e);
+        }
+    }
+
     private Single<BulkResponse> modify(
             List<String> payload,
             String op) {
@@ -531,10 +607,9 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
 
     public Single<Boolean> createTableIfNotExists(Schema schema, String dbName, String tableName,
                                                   WriteContext context) {
-        String ddlSqlForSchema = getDDLFromSchema(schema);
-        logger.debug("ddlSqlForSchema : {} for schema:{}, db:{}, table:{}", ddlSqlForSchema, schema.getSchemaId(),
-                dbName, tableName);
-        return executeDirect(ddlSqlForSchema, true)
+        LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
+
+        return LakehouseModelMetaHelper.applyDdl(lakehouseModelMeta, null, Collections.emptyList(), logger)
                 .doOnError(th -> logger.error("Failed to create table " + tableName + " for schema:"
                         + schema.getSchemaId(), th))
                 .doOnSuccess(v -> logger.debug("Table created for schema:{}, dbName:{}, tableName:{}",

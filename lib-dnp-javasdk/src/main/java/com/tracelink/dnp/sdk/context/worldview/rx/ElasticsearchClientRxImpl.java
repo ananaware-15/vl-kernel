@@ -830,7 +830,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         int rerankK = query.getRerank().getRerankK();
         int retrievalK = query.getResultSize();
 
-        String[] rerankQueryParts = rerankQuery.split("//:");
+        String[] rerankQueryParts = rerankQuery.split("//:",2);
 
         String fieldName = "";
         String prompt = "";

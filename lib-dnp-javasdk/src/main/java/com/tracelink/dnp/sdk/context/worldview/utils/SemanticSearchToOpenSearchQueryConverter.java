@@ -330,7 +330,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 contextLogger.debug("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
                         + "convertedFieldPath:"
                         + convertedFieldPath);
-                matcher.appendReplacement(sb, convertedFieldPath + "//:" + fieldValue);
+                matcher.appendReplacement(sb, convertedFieldPath + "#:" + fieldValue);
             }
         }
         matcher.appendTail(sb);

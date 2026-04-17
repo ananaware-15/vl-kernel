@@ -1160,7 +1160,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:hello:hello", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:hello:hello", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1195,7 +1195,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:hello:", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:hello:", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1230,7 +1230,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("schemaId//:TlqeVectorDbTesting1", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("schemaId#:TlqeVectorDbTesting1", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1265,7 +1265,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("schemaId//:TlqeVectorDbTesting1:value2", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("schemaId#:TlqeVectorDbTesting1:value2", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1304,7 +1304,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1343,7 +1343,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:", 1);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:", 1);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 1);
 
 
@@ -1382,7 +1382,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1421,7 +1421,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1457,7 +1457,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1496,7 +1496,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName//:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 

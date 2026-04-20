@@ -141,7 +141,7 @@ public class LakehouseClientRxImplTest {
         when(LakehouseSchemaUtils.extractDatabaseObjectType(mockedSchemaNode)).thenReturn("test_db_obj_type");
         when(LakehouseSchemaUtils.extractDatabaseObjectName(mockedSchemaNode)).thenReturn("test_db_obj_name");
         when(LakehouseSchemaUtils.getModelNameFromSchema(schema)).thenReturn("modelName");
-        when(LakehouseSchemaUtils.getTableNameFromModelName("modelName")).thenReturn("modelname");
+        when(LakehouseSchemaUtils.getTableNameFromModelNameOrSchemaId("modelName")).thenReturn("modelname");
         when(schema.getSchemaVersion()).thenReturn(1);
         when(schema.getSchemaContent()).thenReturn("dummySchemaContent");
         when(LakehouseSchemaUtils.getDatabaseName(mockedSchemaNode)).thenReturn("test_db");

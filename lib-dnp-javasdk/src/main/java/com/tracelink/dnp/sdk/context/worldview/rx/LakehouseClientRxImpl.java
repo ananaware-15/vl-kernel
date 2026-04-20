@@ -429,7 +429,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                     );
                     String sqlClause = new LuceneFilterConversion(luceneFilter, fieldTypesTemp).getSqlClause();
 
-                    return "SELECT * FROM " + metadata.getDbName() + "." + metadata.getTableName()
+                    return "SELECT * FROM " +  "sample_db_name.raw_token_usage"
                             + " WHERE " + sqlClause;
                 });
 

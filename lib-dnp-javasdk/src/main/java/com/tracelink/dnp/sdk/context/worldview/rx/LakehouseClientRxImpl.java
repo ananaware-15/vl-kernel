@@ -414,24 +414,30 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
         List<BulkItemResponse> items = new ArrayList<>();
         String schemaId = "demo-motd:tlqeObservabilityCounter";
 
-        Single<LakehouseModelMeta> lakehouseModelMetaSingle = getObjectTypeMetadata(schemaId);
+        //Single<LakehouseModelMeta> lakehouseModelMetaSingle = getObjectTypeMetadata(schemaId);
         Map<String, String> fieldTypesTemp = Map.of(
                 "company", "string",
                 "event_time", "string",
                 "agent_id", "string"
         );
 
-        Single<String> sqlQuerySingle = lakehouseModelMetaSingle
-                .map(metadata -> {
-                    Map<String, String> fieldTypes = buildFieldTypeMapFromLuceneFilter(
-                            luceneFilter,
-                            metadata.getLakehouseDefinition().getFields()
-                    );
-                    String sqlClause = new LuceneFilterConversion(luceneFilter, fieldTypesTemp).getSqlClause();
+//        Single<String> sqlQuerySingle = lakehouseModelMetaSingle
+//                .map(metadata -> {
+//                    Map<String, String> fieldTypes = buildFieldTypeMapFromLuceneFilter(
+//                            luceneFilter,
+//                            metadata.getLakehouseDefinition().getFields()
+//                    );
+//                    String sqlClause = new LuceneFilterConversion(luceneFilter, fieldTypesTemp).getSqlClause();
+//
+//                    return "SELECT * FROM " +  "sample_db_name.raw_token_usage"
+//                            + " WHERE " + sqlClause;
+//                }); // will update this later once start using lakehouse metadata.
 
-                    return "SELECT * FROM " +  "sample_db_name.raw_token_usage"
-                            + " WHERE " + sqlClause;
-                });
+        Single<String> sqlQuerySingle = Single.fromCallable(() -> {
+            String sqlClause = new LuceneFilterConversion(luceneFilter, fieldTypesTemp).getSqlClause();
+
+            return "SELECT * FROM sample_db_name.raw_token_usage WHERE " + sqlClause;
+        });
 
         return sqlQuerySingle.flatMap(sql -> executeDirect(sql, false)
                 .map(rowSet -> {

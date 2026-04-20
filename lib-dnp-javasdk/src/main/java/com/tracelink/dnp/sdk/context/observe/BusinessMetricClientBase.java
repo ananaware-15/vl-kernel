@@ -132,7 +132,7 @@ public class BusinessMetricClientBase {
     private record ParsedMetric(String schemaId, int schemaVersion, TLJsonObject metric) {
 
         String topic() {
-            return schemaId + ":V" + schemaVersion;
+            return schemaId + ":v" + schemaVersion;
         }
 
         String metricJson() {

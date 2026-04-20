@@ -76,6 +76,8 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.redisson.api.RedissonClient;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.Charset;
@@ -104,12 +106,8 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(VertxUnitRunner.class)
-// Changes to the Base Verticle, needs initialization of redisClient to succeed,
-// For unit testing ->
-// The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
-// causing unsupported operation, we might have to look for another mock redis server
 @PrepareForTest({RedisClusterManager.class})
-public class TLEventBusClientTest extends RedisServerForTest {
+public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES =
             Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst", "disableShutdown");
@@ -123,7 +121,7 @@ public class TLEventBusClientTest extends RedisServerForTest {
     private static RedissonClient redissonClient;
 
     @BeforeClass
-    public static void before() throws IOException {
+    public static void beforeAll() throws IOException {
         System.out.println("*************************************************************");
         System.out.println("**** Begin Test " + TLEventBusClientTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
@@ -135,8 +133,9 @@ public class TLEventBusClientTest extends RedisServerForTest {
 
         // Start Redis server
         RedisServerForTest.beforeClassUnique();
-        String host = server.getHost();
-        int port = server.getBindPort();
+        var hostAndPort = RedisServerForTest.getRedisServerHostAndPort();
+        String host = hostAndPort.getLeft();
+        int port = hostAndPort.getRight();
 
         TLRedisClientConfig tlRedisClientConfig = new TLRedisClientConfig().withHost(host).withPort(port);
         redissonClient = RedissonClientRegistry.getProvider().getBlockingClient(tlRedisClientConfig).blockingGet();
@@ -233,7 +232,7 @@ public class TLEventBusClientTest extends RedisServerForTest {
 
     @SuppressWarnings({"ConstantConditions"})
     @Before
-    public void setUp() throws IOException {
+    public void setUp() throws IOException, URISyntaxException {
 
         JsonObject deployConfig = Try.of(() ->
                         IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
@@ -298,7 +297,7 @@ public class TLEventBusClientTest extends RedisServerForTest {
         Path currentRelativePath = Paths.get("");
         String targetClasses = currentRelativePath.toAbsolutePath() + "/target/classes/";
 
-        URL url = new URL("file:" + targetClasses);
+        URL url = new URI("file:" + targetClasses).toURL();
         URL[] urls = {url};
         URLClassLoader classLoader = new URLClassLoader(urls);
         Thread.currentThread().setContextClassLoader(classLoader);

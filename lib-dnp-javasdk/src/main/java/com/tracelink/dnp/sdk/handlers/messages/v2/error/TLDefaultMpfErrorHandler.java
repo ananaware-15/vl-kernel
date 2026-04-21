@@ -149,11 +149,12 @@ public class TLDefaultMpfErrorHandler implements
                 .flatMap(transactionObject -> {
                     dnpContextRx.log().info("Initial message Service is "
                             + message.getPayloadWrapper().getPayload().getData().getInitiatingMessageService());
+                    TLObject tlObject = TLJsonObject.tlFromJson(transactionObject.toString()).get();
                     TLRequestMessageV2 deciderMessage = new TLRequestMessageV2()
                             .withMessageService(
                                     message.getPayloadWrapper().getPayload().getData().getInitiatingMessageService())
                             .withMessageType(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)
-                            .withPayload((TLObject) transactionObject);
+                            .withPayload(tlObject);
                     return Single.just(response.withRequest(deciderMessage));
                 })
                 .onErrorResumeNext(err -> {

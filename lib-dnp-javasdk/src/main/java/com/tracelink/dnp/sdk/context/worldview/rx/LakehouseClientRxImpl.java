@@ -11,6 +11,7 @@ import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonArray;
@@ -548,16 +549,13 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                 .onErrorResumeNext(throwable -> {
                     logger.error("Failed to get prior model", throwable);
                     if (throwable instanceof NoSuchElementException) {
-                        return Single.just(null);
+                        return Maybe.empty();
                     }
                     //If any other while fetching the prior model !!
-                    return Single.error(throwable);
+                    return Maybe.error(throwable);
                 })
-                .flatMap(priorModelMeta -> {
-                    if (Objects.equals(priorModelMeta, lakehouseModelMeta)) {
-                        logger.debug("No changes in the model/schema, table creation not required");
-                        return Single.just(true);
-                    }
+                .flatMapSingle(priorModelMeta -> {
+                    logger.info("prior model for : {} is : {}", lakehouseModelMeta.getModelName(), priorModelMeta);
                     if (priorModelMeta == null) {
                         // #TODO
                         //Here need to check if the table exists or not !!
@@ -570,6 +568,10 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                         }
                         //if table does not exist then
                         //do nothing ;
+                    }
+                    if (Objects.equals(priorModelMeta, lakehouseModelMeta)) {
+                        logger.info("No changes in the model/schema, table creation not required");
+                        return Single.just(true);
                     }
                     return acquireLockAndApplyDdl(lakehouseModelMeta, priorModelMeta);
                 });
@@ -585,8 +587,11 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                     //error logging needed ??
                     return Single.error(throwable);
                 })
-                .flatMap(ignored ->
-                        LakehouseModelMetaHelper.applyDdl(newModelMeta, priorModelMeta, Collections.emptyList(), logger)
+                .flatMap(ignored -> {
+                    logger.info("Lock acquired now will create table for :{} ", newModelMeta.getModelName());
+                    return LakehouseModelMetaHelper.applyDdl(newModelMeta, priorModelMeta,
+                            Collections.emptyList(), logger);
+                }
                 )
                 .doOnError(th -> logger.error("Failed to create table " + newModelMeta.getTableName() + " for schema:"
                         + newModelMeta.getModelName(), th))

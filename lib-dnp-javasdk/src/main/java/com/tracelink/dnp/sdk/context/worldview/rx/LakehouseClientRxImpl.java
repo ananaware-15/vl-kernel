@@ -544,7 +544,8 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                                                   WriteContext context) {
         LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
         return LakehouseModelMetaHelper.getModel(lakehouseModelMeta.getModelName())
-                .flatMapSingle(priorModelMeta -> {
+                .toSingle(null)
+                .flatMap(priorModelMeta -> {
                     logger.info("prior model for : {} is : {}", lakehouseModelMeta.getModelName(), priorModelMeta);
                     if (priorModelMeta == null) {
                         // #TODO

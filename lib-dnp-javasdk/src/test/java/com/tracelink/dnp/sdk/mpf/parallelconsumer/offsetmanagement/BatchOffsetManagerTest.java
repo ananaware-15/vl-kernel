@@ -731,7 +731,7 @@ public class BatchOffsetManagerTest {
         testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
         PowerMockito.verifyStatic(MessageUtils.class, times(5));
         MessageUtils.buildSpanOperationInfo(
-                any(Message.class), anyString(), any(ModuleContext.class), eq(OperationInformation.SpanOperationType.SEND_MESSAGE));
+                any(Message.class), any(ModuleContext.class), eq(OperationInformation.SpanOperationType.SEND_MESSAGE));
         PowerMockito.verifyStatic(MessageUtils.class, times(5));
         MessageUtils.initiateSpan(
                 any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),

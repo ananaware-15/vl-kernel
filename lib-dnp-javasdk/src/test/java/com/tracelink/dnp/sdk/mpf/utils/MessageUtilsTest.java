@@ -1161,7 +1161,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         when(moduleContext.getManifestId()).thenReturn("test-manifest");
 
         TraceMessageOperationInformation result = MessageUtils.buildSpanOperationInfo(
-                message, processingId, moduleContext, OperationInformation.SpanOperationType.SEND_MESSAGE);
+                message, moduleContext, OperationInformation.SpanOperationType.SEND_MESSAGE);
 
         assertNotNull(result);
         assertEquals(OperationInformation.SpanOperationType.SEND_MESSAGE, result.getSpanOperationType());

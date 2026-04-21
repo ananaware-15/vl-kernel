@@ -991,14 +991,14 @@ public class MPFController {
      * @param messageAdapter message adapter
      * @param outputMessages list of triples of topic names and kafka json messages and message type.
      *                       message type will be used to check for an error message.
+     * @param spanContextMap Map of message processing id and SpanContext for tracing purpose
      * @param consumerRecord input kafka consumer record
      * @return Completable
      */
     private Completable processOutgoingMessages(MessageAdapter messageAdapter,
                                                 Map<String, MPFPayloadBase> kafkaMessageList,
                                                 List<KafkaOutboundMessageWrapper> outputMessages,
-                                                Map<String, Pair<SendSpanContext, Message>>
-                                                        msgProcesingIdToSpanContextMap,
+                                                Map<String, Pair<SendSpanContext, Message>> spanContextMap,
                                                 KafkaConsumerRecord<String, String> consumerRecord) {
         var messageLogger = messageAdapter.getMessageLogger();
         if (outputMessages.isEmpty()) {
@@ -1026,7 +1026,7 @@ public class MPFController {
                                     var msg = kafkaMessageList.get(wrapper.getS3MessageKey());
                                     if (msg != null) {
                                         var processingId = ((Message) msg).getMessageProcessingId();
-                                        var pair = msgProcesingIdToSpanContextMap.get(processingId);
+                                        var pair = spanContextMap.get(processingId);
                                         if (Objects.nonNull(pair)) {
                                             var spanContext = pair.getKey();
                                             if (nonNull(spanContext) && nonNull(spanContext.operation)) {

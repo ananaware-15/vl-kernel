@@ -88,6 +88,7 @@ import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.shouldFailImmediately;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSpanOperationInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.endSpan;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.initiateSpan;
@@ -1515,40 +1516,6 @@ public class MPFController {
                 messageAdapter.getMessageLogger(), opInfo, message.getContext().getHeaders())
                 .onSuccess(opRef::set)
                 .map(ign -> new SendSpanContext(opInfo, opRef.get()));
-    }
-
-
-    /**
-     * Builds the operation information needed for the OpenTelemetry span.
-     * @param message           MPF Message
-     * @param moduleContext     module context
-     * @param spanOperationType Span Operation Type
-     * @return Operation information for message tracing
-     */
-    private static TraceMessageOperationInformation buildSpanOperationInfo(
-            Message message,
-            ModuleContext moduleContext,
-            OperationInformation.SpanOperationType spanOperationType) {
-
-        HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
-        String messageService = message.getMessageService();
-        String messageType = message.getMessageType();
-        var processingId = message.getMessageProcessingId();
-        return new TraceMessageOperationInformation()
-                .withSpanOperationType(spanOperationType)
-                .withOperationIdentifier(messageType)
-                .withMsgProcessingIdentifier(processingId)
-                .withModuleName(moduleContext.getModuleName())
-                .withApplicationName(moduleContext.getApplicationName())
-                .withApplicationId(moduleContext.getApplicationId())
-                .withDeploymentId(moduleContext.getDeploymentName())
-                .withManifestId(moduleContext.getManifestId())
-                .withOwnerId(headers != null && headers.getContext() != null ? headers.getContext().getOwnerId() : null)
-                .withContextualOwnerId(headers != null ? headers.getContextualOwner() : null)
-                .withLicensePlate(headers != null ? headers.getLicensePlate() : null)
-                .withMessageService(messageService)
-                .withMessageType(messageType)
-                .withInternalRequestHeaders(headers);
     }
 
     private static final class SendSpanContext {

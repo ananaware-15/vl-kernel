@@ -1325,20 +1325,19 @@ public class MessageUtils {
     /**
      * Builds the operation information needed for the OpenTelemetry span.
      * @param message           MPF Message
-     * @param processingId      processing Id of message
      * @param moduleContext     module context
      * @param spanOperationType Span Operation Type
      * @return Operation information for message tracing
      */
     public static TraceMessageOperationInformation buildSpanOperationInfo(
             Message message,
-            String processingId,
             ModuleContext moduleContext,
             OperationInformation.SpanOperationType spanOperationType) {
 
         HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
         String messageService = message.getMessageService();
         String messageType = message.getMessageType();
+        var processingId = message.getMessageProcessingId();
 
         return new TraceMessageOperationInformation()
                 .withSpanOperationType(spanOperationType)

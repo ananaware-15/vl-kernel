@@ -465,8 +465,7 @@ public class MessageClientBase {
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
                         .map(message -> {
-                            operationInfoRef.set(buildSpanOperationInfo(message,
-                                    message.getMessageProcessingId(), moduleContext, SEND_MESSAGE));
+                            operationInfoRef.set(buildSpanOperationInfo(message, moduleContext, SEND_MESSAGE));
                             initiateSpan(openTelemetryClient, logger, operationInfoRef.get(), header)
                                     .onSuccess(operationRef::set);
                             return message;
@@ -974,7 +973,7 @@ public class MessageClientBase {
         AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
         operationInfoRef.set(
-                buildSpanOperationInfo(message, message.getMessageProcessingId(), moduleContext, SEND_MESSAGE));
+                buildSpanOperationInfo(message, moduleContext, SEND_MESSAGE));
         return initiateSpan(openTelemetryClient, logger, operationInfoRef.get(), header)
                 .onSuccess(operationRef::set)
                 .toCompletable()

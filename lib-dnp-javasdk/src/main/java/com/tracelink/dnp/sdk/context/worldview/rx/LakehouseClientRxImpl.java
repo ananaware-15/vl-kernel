@@ -544,14 +544,6 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                                                   WriteContext context) {
         LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
         return LakehouseModelMetaHelper.getModel(lakehouseModelMeta.getModelName())
-                .onErrorResumeNext(throwable -> {
-                    logger.error("Failed to get prior model", throwable);
-                    if (throwable instanceof NoSuchElementException) {
-                        return Maybe.empty();
-                    }
-                    //If any other while fetching the prior model !!
-                    return Maybe.error(throwable);
-                })
                 .flatMapSingle(priorModelMeta -> {
                     logger.info("prior model for : {} is : {}", lakehouseModelMeta.getModelName(), priorModelMeta);
                     if (priorModelMeta == null) {

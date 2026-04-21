@@ -533,7 +533,7 @@ public class DnpContextRxImpl implements DnpContextRx {
 
         return lakehouseClientRx.createTableIfNotExists(schema, dbName, tableName, new WriteContext())
                 .doOnError(e -> dnpContextRx.log().error("tableExists failed for tableName:" + tableName
-                        + "dbName" + dbName, e))
+                        + " dbName:" + dbName, e))
                 .doOnSuccess(result -> {
                     if (dnpContextRx.log().isDebugEnabled()) {
                         dnpContextRx.log().debug("created table:{} for db :{}", tableName, dbName);

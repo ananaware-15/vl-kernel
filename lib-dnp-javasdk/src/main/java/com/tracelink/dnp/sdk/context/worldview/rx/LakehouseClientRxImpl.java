@@ -542,6 +542,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     public Single<Boolean> createTableIfNotExists(Schema schema, String dbName, String tableName,
                                                   WriteContext context) {
         LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
+        LakehouseModelMetaHelper.instantiateSchema().blockingGet(); //TODO testing only, remove after testing
 
         return LakehouseModelMetaHelper.getModel(lakehouseModelMeta.getModelName())
                 .onErrorResumeNext(throwable -> {

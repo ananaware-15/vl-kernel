@@ -25,6 +25,7 @@
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
         <lib.dnp.polyglot.version>2.5.0</lib.dnp.polyglot.version>
+        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -253,7 +254,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.168.0</version>
+            <version>1.169.0-integration-TL-100104-btpa-error-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

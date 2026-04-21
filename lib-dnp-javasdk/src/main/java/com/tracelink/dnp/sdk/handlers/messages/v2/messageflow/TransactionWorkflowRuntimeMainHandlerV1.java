@@ -1250,6 +1250,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      *         execution of the error decider request
      */
     public Single<TLDeciderReturnV2> sendErrorDeciderRequest(DnpContextRx context, JsonObject workflowObject) {
+        context.log().info("sendErrorDeciderRequest is called inside mainHandler");
         TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
         Map<String, Object> map = transaction.getMap();
         Object dataObject = map.get(JsonAttributes.DATA);

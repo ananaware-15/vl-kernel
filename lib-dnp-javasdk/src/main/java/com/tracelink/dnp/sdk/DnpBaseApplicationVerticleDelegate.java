@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.documenttype.WorldviewDocumentObjectTypeHandlerV1;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TWRErrorRoutingHandler;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
@@ -69,6 +70,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_TRANSACTION_SERVICE;
@@ -304,7 +306,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), messageProcessors.size()))
                 .ignoreElements()
                 .andThen(Completable.defer(() -> registerTransactionWorkflowHandlers(config)))
-                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(config, scanRecords)));
+                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(config, scanRecords)))
+                .andThen(Completable.defer(() -> registerTwrErrorRoutingHandler(config)));
     }
 
     /**
@@ -564,6 +567,33 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
                 .doOnComplete(() -> defaultLogger.info("Registered Transaction Runtime Transition Handler"));
+    }
+
+    private Completable registerTwrErrorRoutingHandler(JsonObject config) {
+        defaultLogger.info("Registering Twr error routing Handler");
+        MessageHandler messageHandler = new MessageHandler();
+        messageHandler.setHandlerType("decider");
+        messageHandler.setMessageType(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE);
+        messageHandler.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
+        messageHandler.setHandlerStyle(HandlerStyle.RX);
+        messageHandler.setHandlerVersion(2);
+        messageHandler.setDisableTranslation(false);
+        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
+                        new TWRErrorRoutingHandler())
+                .withVertx(getVertex())
+                .withModuleConfig(config)
+                .withModuleContext(parent.moduleContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
+                .withScanRecord(new MessageScanRecord(messageHandler))
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withIsDefaultHandler(true)
+                .withPipelineManager(parent.getPipelineManagerRegistry()
+                        .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
+                .buildRx()
+                .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                        .doOnComplete(() -> messageProcessors.add(proc)))
+                .doOnComplete(() -> defaultLogger.info("Registered TWRErrorRouting handler Handler"));
     }
 
     protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);

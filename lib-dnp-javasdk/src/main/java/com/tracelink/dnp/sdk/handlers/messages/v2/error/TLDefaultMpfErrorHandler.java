@@ -157,6 +157,7 @@ public class TLDefaultMpfErrorHandler implements
                     return Single.just(response.withRequest(deciderMessage));
                 })
                 .onErrorResumeNext(err -> {
+                    dnpContextRx.log().info("error message is " + err.getMessage(), err);
                     dnpContextRx.log().error(errorMessage);
                     return Single.error(getMPFException(dnpContextRx, message.getPayload()));
                 });

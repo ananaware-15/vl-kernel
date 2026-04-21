@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.lakehouse.BulkItemResponse;
 import com.tracelink.dnp.api.context.worldview.lakehouse.BulkResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
@@ -544,27 +545,32 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                                                   WriteContext context) {
         LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
         return LakehouseModelMetaHelper.getModel(lakehouseModelMeta.getModelName())
-                .toSingle(null)
-                .flatMap(priorModelMeta -> {
+                .flatMapSingle(priorModelMeta -> {
                     logger.info("prior model for : {} is : {}", lakehouseModelMeta.getModelName(), priorModelMeta);
-                    if (priorModelMeta == null) {
-                        // #TODO
-                        //Here need to check if the table exists or not !!
-                        //This is the edge case we want to handle carefully where table exists but meta does not exist !
-                        boolean tableExists = false;
-                        if (tableExists) {
-                            //check what columns and dataTypes the actual table has
-                            //And does it match lakehouseModelMeta defined columns ?
-                            //If yes create an entry in the model_meta table --MAY BE !
-                        }
-                        //if table does not exist then
-                        //do nothing ;
-                    }
                     if (Objects.equals(priorModelMeta, lakehouseModelMeta)) {
                         logger.info("No changes in the model/schema, table creation not required");
                         return Single.just(true);
                     }
                     return acquireLockAndApplyDdl(lakehouseModelMeta, priorModelMeta);
+                })
+                .onErrorResumeNext(throwable -> {
+                    // #TODO
+                    //Here need to check if the table exists or not !!
+                    //This is the edge case we want to handle carefully where table exists but meta does not exist !
+                    boolean tableExists = false;
+                    if (tableExists) {
+                        //check what columns and dataTypes the actual table has
+                        //And does it match lakehouseModelMeta defined columns ?
+                        //If yes create an entry in the model_meta table --MAY BE !
+                    }
+                    //if table does not exist then
+                    //do nothing ;
+                    if (throwable instanceof NotFoundException) {
+                        logger.warn("Failed to fetch prior model meta for {}, proceeding with ddl apply",
+                                lakehouseModelMeta.getModelName(), throwable);
+                        return acquireLockAndApplyDdl(lakehouseModelMeta, null);
+                    }
+                    return Single.error(throwable);
                 });
     }
 

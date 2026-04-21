@@ -12,9 +12,7 @@ import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.mysqlclient.MySQLPool;
@@ -27,7 +25,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -544,7 +541,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     public Single<Boolean> createTableIfNotExists(Schema schema, String dbName, String tableName,
                                                   WriteContext context) {
         LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
-        return LakehouseModelMetaHelper.getModel(lakehouseModelMeta.getModelName())
+        return LakehouseModelMetaHelper.getModel(lakehouseModelMeta.getModelName(), logger)
                 .flatMapSingle(priorModelMeta -> {
                     logger.info("prior model for : {} is : {}", lakehouseModelMeta.getModelName(), priorModelMeta);
                     if (Objects.equals(priorModelMeta, lakehouseModelMeta)) {
@@ -562,9 +559,8 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                         //check what columns and dataTypes the actual table has
                         //And does it match lakehouseModelMeta defined columns ?
                         //If yes create an entry in the model_meta table --MAY BE !
+                        //BUT NOT POSSIBLE TO GENERATE META FROM PHYSICAL TABLE !!!!!
                     }
-                    //if table does not exist then
-                    //do nothing ;
                     if (throwable instanceof NotFoundException) {
                         logger.warn("Failed to fetch prior model meta for {}, proceeding with ddl apply",
                                 lakehouseModelMeta.getModelName(), throwable);

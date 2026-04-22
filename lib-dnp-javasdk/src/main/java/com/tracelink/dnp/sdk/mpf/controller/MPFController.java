@@ -74,6 +74,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
@@ -1133,6 +1134,16 @@ public class MPFController {
                         return Single.just(map);
                     });
         } else if (StringUtils.equals(messageType, GlobalConstants.MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE)) {
+            return getFqnForDefaultHandler(messageAdapter)
+                    .flatMap(pair -> {
+                        pipelineManager.getContextLogger().debug(() ->
+                                String.format("document object routing: pair.left: %s, "
+                                        + "pair.right: %s", pair.getLeft(), pair.getRight()));
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
+        } else if (StringUtils.equals(messageType, MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)) {
             return getFqnForDefaultHandler(messageAdapter)
                     .flatMap(pair -> {
                         pipelineManager.getContextLogger().debug(() ->

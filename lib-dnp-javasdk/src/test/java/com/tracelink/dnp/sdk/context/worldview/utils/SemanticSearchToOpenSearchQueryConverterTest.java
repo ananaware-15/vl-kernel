@@ -682,7 +682,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: long");
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: long and fieldName: index-extractedTerms");
     }
 
     /**
@@ -701,7 +701,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: integer");
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: integer and fieldName: index-vectorsf-tlqeESAddress-tlqeESZipCode");
     }
 
     /**
@@ -720,7 +720,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
                 mockRedisClient, dnpContextRx, contextLogger).test();
 
         queryObjectObserver.assertError(BadRequestException.class);
-        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: long");
+        queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: long and fieldName: index-vectorkw-lastUpdatedDateTime");
     }
 
 }

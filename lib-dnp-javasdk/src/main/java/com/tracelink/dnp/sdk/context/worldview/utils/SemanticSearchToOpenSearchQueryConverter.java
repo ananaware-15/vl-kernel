@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -57,8 +56,6 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                                            TLRedisClient tlRedisClient,
                                                            DnpContextRx dnpContextRx,
                                                            ContextLogger contextLogger) {
-        AtomicReference<Schema> schema = new AtomicReference<>();
-
         return Single.fromCallable(() -> {
             ESQueryConverterUtils.validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient);
             contextLogger.debug("SemanticSearchToOpenSearchQueryConverter.convertToQueryObject query : {}", query);
@@ -80,10 +77,10 @@ public class SemanticSearchToOpenSearchQueryConverter {
                         .identifySubTypeValuesFromQuery(queryStringQueryValue);
             }
 
-            schema.set(ESQueryConverterUtils.getSchema(clientSchemaManager, tlCustomizationCache, solutionId,
-                    tlRedisClient, schemaId, indexSubTypeValues, contextLogger));
+            Schema schema = ESQueryConverterUtils.getSchema(clientSchemaManager, tlCustomizationCache, solutionId,
+                    tlRedisClient, schemaId, indexSubTypeValues, contextLogger);
 
-            Map<String, IndexDef> indexMap = Objects.requireNonNull(schema.get().getIndexMap(),
+            Map<String, IndexDef> indexMap = Objects.requireNonNull(schema.getIndexMap(),
                     "indexMap must not be null"
             );
 
@@ -124,6 +121,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
             return new QueryContext(
                     schemaId,
+                    schema,
                     indexMap,
                     finalESQueryStringQuery,
                     vectorQuery,
@@ -168,7 +166,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                     ctx.indexMap,
                                     ctx.schemaId,
                                     contextLogger,
-                                    schema.get()
+                                    ctx.schema
                             );
                             ctx.rerank.setQuery(finalRerankQuery);
                         }
@@ -414,6 +412,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
     private static class QueryContext {
         final String schemaId;
+        final Schema schema;
         final Map<String, IndexDef> indexMap;
         final String finalESQueryStringQuery;
         final String vectorQuery;
@@ -421,12 +420,14 @@ public class SemanticSearchToOpenSearchQueryConverter {
         final SemanticSearchQuery.Rerank rerank;
 
         QueryContext(String schemaId,
+                     Schema schema,
                      Map<String, IndexDef> indexMap,
                      String finalESQueryStringQuery,
                      String vectorQuery,
                      SemanticSearchQuery.Rerank rerank,
                      String[] includeFields) {
             this.schemaId = schemaId;
+            this.schema = schema;
             this.indexMap = indexMap;
             this.finalESQueryStringQuery = finalESQueryStringQuery;
             this.vectorQuery = vectorQuery;

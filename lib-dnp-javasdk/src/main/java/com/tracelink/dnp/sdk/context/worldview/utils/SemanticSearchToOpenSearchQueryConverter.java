@@ -313,13 +313,13 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
                 }
 
-                contextLogger.info("rerankQuery field type: {}", type);
+                contextLogger.debug("rerankQuery field type: {}", type);
                 if (!StringUtils.isBlank(type)) {
                     if (!ALLOWED_TYPES.contains(type)) {
                         throw new BadRequestException("Rerank query not supported for type: " + type);
                     } else {
-                        contextLogger.info("SemanticSearchToOpenSearchQueryConverter. "
-                                + "prepareFinalVectorQuery rerankQuery field is not a numeric field "
+                        contextLogger.debug("SemanticSearchToOpenSearchQueryConverter. "
+                                + "prepareFinalVectorQuery rerankQuery field is valid field "
                                 + "type: {}", type);
                     }
                 }

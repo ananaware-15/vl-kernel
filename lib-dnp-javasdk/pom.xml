@@ -277,7 +277,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-ai-utils</artifactId>
-            <version>1.2.0-integration-TL-101447-reranking-enhancement-SNAPSHOT</version>
+            <version>1.2.0-CB-PR-7-DRAFT-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -1018,7 +1018,7 @@
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>
                         <argLine>
-                            -Djava.security.manager=allow
+<!--                            -Djava.security.manager=allow-->
                             --add-opens=java.base/java.lang=ALL-UNNAMED
                             --add-opens=java.base/java.lang.reflect=ALL-UNNAMED
                             --add-opens=java.base/java.io=ALL-UNNAMED

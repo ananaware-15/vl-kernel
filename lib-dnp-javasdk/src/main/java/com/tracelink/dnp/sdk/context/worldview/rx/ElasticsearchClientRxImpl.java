@@ -101,7 +101,6 @@ import org.opensearch.index.query.QueryStringQueryBuilder;
 import org.opensearch.index.query.RangeQueryBuilder;
 import org.opensearch.index.reindex.BulkByScrollResponse;
 import org.opensearch.index.reindex.DeleteByQueryRequest;
-import org.opensearch.search.SearchHit;
 import org.opensearch.search.builder.SearchSourceBuilder;
 import org.opensearch.search.fetch.subphase.FetchSourceContext;
 
@@ -809,7 +808,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * from the search response, calls the reranking API, and then reorders the search results based
      * on the rerank scores.
      *
-     * Reranking is skipped and the original search response is returned if:
+     * Reranking is skipped and the original semantic-search response is returned if:
      *   The rerankQuery is empty or null
      *   The retrieval size (resultSize) is 1 or less
      *   No documents are found in the search response
@@ -861,8 +860,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         dnpContextRx.log().debug("Calling rerank api with input: documents: {}, rerankK: {}, rerankQuery: {}",
                 documents, rerankK, rerankQuery);
 
-        return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, rerankK, documents,
-                        dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class))
+        return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, rerankK, documents)
                 .doOnError(err -> dnpContextRx.log().error(
                         "Error calling rerank model: {}", err.getCause()))
                 .flatMap(rerankResponse ->

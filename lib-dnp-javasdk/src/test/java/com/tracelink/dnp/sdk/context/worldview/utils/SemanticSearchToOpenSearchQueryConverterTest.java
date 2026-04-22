@@ -10,14 +10,12 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.SemanticSearchQuery
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.ode.utils.RedisManager;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
-import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.junit.Assert;
@@ -611,7 +609,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
     @Test
     public void testConvertToVectorQueryRerankQueryFieldTypeIsLong() {
         // Read json file and create JsonObject and then create Query object
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryLongField.json");
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/RerankQueryLongField.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
 
@@ -627,7 +625,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
     @Test
     public void testConvertToVectorQueryRerankQueryFieldTypeIsInteger() {
         // Read json file and create JsonObject and then create Query object
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryIntField.json");
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/RerankQueryIntField.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
 
@@ -643,7 +641,7 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
     @Test
     public void testConvertToVectorQueryRerankQueryFieldTypeIsIntegerTopLevelField() {
         // Read json file and create JsonObject and then create Query object
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryTopLevelRerank.json");
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/RerankQueryTopLevelRerank.json");
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
         SemanticSearchQuery query = toVQuery(jsonObject).blockingGet();
 

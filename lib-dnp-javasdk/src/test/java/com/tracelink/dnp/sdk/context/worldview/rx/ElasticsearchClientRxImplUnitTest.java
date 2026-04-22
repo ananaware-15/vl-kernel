@@ -1192,6 +1192,12 @@ public class ElasticsearchClientRxImplUnitTest {
         RerankingUtils.getRerankResult(any(), eq(rerank.getQuery()), eq(rerank.getRerankK()), any());
     }
 
+    /**
+     * Unit test for the scenario where the rerank query contains a nested field value with colons,
+     * and reranking is invoked successfully for repeated calls.
+     *
+     * @throws IOException if the mocked search response cannot be loaded
+     */
     @Test
     public void testCallRerankValidScenarioColonInValue() throws IOException {
         String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
@@ -1227,6 +1233,12 @@ public class ElasticsearchClientRxImplUnitTest {
         RerankingUtils.getRerankResult(any(), eq(rerank.getQuery()), eq(rerank.getRerankK()), any());
     }
 
+    /**
+     * Unit test for the scenario where the rerank query targets a top-level field,
+     * and the rerank model response is used to trim the search results.
+     *
+     * @throws IOException if the mocked search response cannot be loaded
+     */
     @Test
     public void testCallRerankValidScenarioTopLevelField() throws IOException {
         String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
@@ -1260,6 +1272,12 @@ public class ElasticsearchClientRxImplUnitTest {
         observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
     }
 
+    /**
+     * Unit test for the scenario where the rerank query targets a top-level field whose value contains colons,
+     * and reranking still succeeds with the parsed query.
+     *
+     * @throws IOException if the mocked search response cannot be loaded
+     */
     @Test
     public void testCallRerankValidScenarioTopLevelFieldWithColonInValue() throws IOException {
         String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");

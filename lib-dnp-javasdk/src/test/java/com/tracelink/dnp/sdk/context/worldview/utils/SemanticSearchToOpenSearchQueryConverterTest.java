@@ -251,6 +251,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         Assert.assertNotNull(queryObject.getVectorQuery());
     }
 
+    /**
+     * Verifies that translation fails when the schema id is null.
+     */
     @Test
     public void testConvertToQueryObject_NullSchemaId() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -268,6 +271,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Schema ID cannot be null or empty.");
     }
 
+    /**
+     * Verifies that translation fails when the schema id is empty.
+     */
     @Test
     public void testConvertToQueryObject_EmptySchemaId() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -285,6 +291,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Schema ID cannot be null or empty.");
     }
 
+    /**
+     * Verifies that translation succeeds when the retrieval filter is null.
+     */
     @Test
     public void testConvertToQueryObject_NullQueryStringValue() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -311,6 +320,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         Assert.assertNotNull(queryObject.getVectorQuery());
     }
 
+    /**
+     * Verifies that translation succeeds when the retrieval filter is empty.
+     */
     @Test
     public void testConvertToQueryObject_EmptyQueryStringValue() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -337,6 +349,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         Assert.assertNotNull(queryObject.getVectorQuery());
     }
 
+    /**
+     * Verifies that translation fails when the vector query is null.
+     */
     @Test
     public void testConvertToQueryObject_NullVectorQuery() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -354,6 +369,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: vectorQuery cannot be null or empty.");
     }
 
+    /**
+     * Verifies that translation fails when the vector query is empty.
+     */
     @Test
     public void testConvertToQueryObject_EmptyVectorQuery() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -371,6 +389,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: vectorQuery cannot be null or empty.");
     }
 
+    /**
+     * Verifies that embedding lookup failures are surfaced as internal-server errors.
+     */
     @Test
     public void testConvertToQueryObject_EmbeddingUtilsFailure() throws BadRequestException {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -389,6 +410,10 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Unexpected error during Semantic Search query translation: Embedding service unavailable");
     }
 
+    /**
+     * Verifies that the private embedding helper delegates to the embedding utility and returns
+     * the expected embedding payload.
+     */
     @Test
     public void testGetEmbeddings_Success() {
         try {
@@ -414,6 +439,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         }
     }
 
+    /**
+     * Verifies that translation fails when retrieval K is zero.
+     */
     @Test
     public void testConvertToQueryObject_RetrievalKZero() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -429,6 +457,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RetrievalK must be greater than 0.");
     }
 
+    /**
+     * Verifies that translation fails when retrieval K is negative.
+     */
     @Test
     public void testConvertToQueryObject_RetrievalKNegative() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -444,6 +475,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RetrievalK must be greater than 0.");
     }
 
+    /**
+     * Verifies that translation succeeds when retrieval K is a valid positive value.
+     */
     @Test
     public void testConvertToQueryObject_RetrievalKValid() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -465,6 +499,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         Assert.assertEquals(query.getRetrieval().getRetrievalK(), queryObject.getResultSize());
     }
 
+    /**
+     * Verifies that translation fails when the query references an unsupported or missing index field.
+     */
     @Test
     public void testConvertToQueryObject_IndexModeisInValid() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryIncorrectIndexMode.json");
@@ -479,6 +516,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Index field is not found. Index field name: index-transitionPostActionStatus");
     }
 
+    /**
+     * Verifies that stored-field indexes are rejected for vector-query translation.
+     */
     @Test
     public void testConvertToVectorQueryStoredField() {
         // Read json file and create JsonObject and then create Query object
@@ -495,6 +535,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Error in QueryStringQuery: VECTORDB_STORED_FIELDS index type is not supported. Index-field: index-essf-transactionDetails-errorMessage");
     }
 
+    /**
+     * Verifies that translation succeeds when rerank configuration is absent.
+     */
     @Test
     public void testConvertToQueryObject_NullRerank() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQuery.json");
@@ -512,6 +555,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertComplete();
     }
 
+    /**
+     * Verifies that translation succeeds when rerank configuration exists but contains no usable values.
+     */
     @Test
     public void testConvertToQueryObject_EmptyRerank() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
@@ -530,6 +576,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertComplete();
     }
 
+    /**
+     * Verifies that translation fails when rerank K is greater than retrieval K.
+     */
     @Test
     public void testConvertToQueryObject_RerankKGreaterThanRetrievalK() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
@@ -545,6 +594,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RerankK must be less than or equal to retrieval K");
     }
 
+    /**
+     * Verifies that translation fails when rerank K is negative.
+     */
     @Test
     public void testConvertToQueryObject_RerankKNegative() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
@@ -560,6 +612,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RerankK can't be negative");
     }
 
+    /**
+     * Verifies that translation fails when a rerank query is present but rerank K is missing or zero.
+     */
     @Test
     public void testConvertToQueryObject_RerankKIsMissingForRerankQuery() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
@@ -575,7 +630,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: RerankK is mandatory and must be a non-zero positive integer");
     }
 
-
+    /**
+     * Verifies that translation fails when the rerank query references an invalid index field.
+     */
     @Test
     public void testConvertToQueryObject_IndexModeisInValidForRerankQuery() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
@@ -591,6 +648,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Index field mentioned in rerank query is not found. Index field name: index-transitionPostActionStatus");
     }
 
+    /**
+     * Verifies that translation fails when the rerank query does not match the expected `index:value` format.
+     */
     @Test
     public void testConvertToQueryObject_InvalidIndexFormatForRerankQuery() {
         String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/VectorQueryRerank.json");
@@ -606,6 +666,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Invalid rerank query format. Expected indexName:value");
     }
 
+    /**
+     * Verifies that rerank queries are rejected for fields of type `long`.
+     */
     @Test
     public void testConvertToVectorQueryRerankQueryFieldTypeIsLong() {
         // Read json file and create JsonObject and then create Query object
@@ -622,6 +685,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: long");
     }
 
+    /**
+     * Verifies that rerank queries are rejected for fields of type `integer`.
+     */
     @Test
     public void testConvertToVectorQueryRerankQueryFieldTypeIsInteger() {
         // Read json file and create JsonObject and then create Query object
@@ -638,6 +704,9 @@ public class SemanticSearchToOpenSearchQueryConverterTest {
         queryObjectObserver.assertErrorMessage("Error during Semantic Search query translation: Rerank query not supported for type: integer");
     }
 
+    /**
+     * Verifies that rerank queries are rejected for unsupported numeric top-level fields as well.
+     */
     @Test
     public void testConvertToVectorQueryRerankQueryFieldTypeIsIntegerTopLevelField() {
         // Read json file and create JsonObject and then create Query object

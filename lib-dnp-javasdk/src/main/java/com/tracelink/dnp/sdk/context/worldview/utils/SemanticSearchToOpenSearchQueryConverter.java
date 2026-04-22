@@ -316,7 +316,8 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 contextLogger.debug("rerankQuery field type: {}", type);
                 if (!StringUtils.isBlank(type)) {
                     if (!ALLOWED_TYPES.contains(type)) {
-                        throw new BadRequestException("Rerank query not supported for type: " + type);
+                        throw new BadRequestException("Rerank query not supported for type: " + type
+                                + " and fieldName: " + fieldName);
                     } else {
                         contextLogger.debug("SemanticSearchToOpenSearchQueryConverter. "
                                 + "prepareFinalVectorQuery rerankQuery field is valid field "

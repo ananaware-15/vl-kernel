@@ -39,23 +39,31 @@ public class FeatureFlagClientProviderImpl implements FeatureFlagClientProvider 
     }
 
     @Override
-    public Single<FeatureFlagClient> createRx(DnpContextRx context) {
+    public Single<FeatureFlagClient> createRx() {
         if (provider == null) {
             throw new IllegalStateException("FeatureFlagClientProvider not initialized");
         }
 
-        context.log().info("FeatureToggleClient: creating client using rx context");
-        return provider.createRx(context);
+        return provider.createRx();
+    }
+
+    @Override
+    public Single<FeatureFlagClient> createRx(DnpContextRx context) {
+        return createRx();
+    }
+
+    @Override
+    public Try<FeatureFlagClient> create() {
+        if (provider == null) {
+            throw new IllegalStateException("FeatureFlagClientProvider not initialized");
+        }
+
+        return provider.create();
     }
 
     @Override
     public Try<FeatureFlagClient> create(DnpContext context) {
-        if (provider == null) {
-            throw new IllegalStateException("FeatureFlagClientProvider not initialized");
-        }
-
-        context.log().info("FeatureToggleClient: creating client using non-rx context");
-        return provider.create(context);
+        return create();
     }
 
     @VisibleForTesting

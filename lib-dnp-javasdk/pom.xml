@@ -24,7 +24,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <lib.dnp.polyglot.version>2.5.0</lib.dnp.polyglot.version>
+        <lib.dnp.polyglot.version>2.6.0-integration-TL-106166-SNAPSHOT</lib.dnp.polyglot.version>
     </properties>
 
     <reporting>
@@ -195,7 +195,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-feature-toggle</artifactId>
-            <version>1.12.0</version>
+            <version>1.13.0</version>
         </dependency>
 
         <dependency>
@@ -579,7 +579,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-test-utils</artifactId>
-            <version>2.12.0</version>
+            <version>2.14.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>

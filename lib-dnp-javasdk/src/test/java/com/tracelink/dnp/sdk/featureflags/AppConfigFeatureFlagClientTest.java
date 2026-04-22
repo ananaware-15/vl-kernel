@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.featureflags;
 
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
@@ -48,24 +46,18 @@ public class AppConfigFeatureFlagClientTest {
     private HttpClient httpClient;
     private FeatureFlagClient featureFlagClient;
     private ContextLogger logger;
-    private DnpContextRx contextRx;
-    private DnpContext context;
 
     @Before
     public void beforeEach() {
         httpClient = Mockito.mock(HttpClient.class);
-        featureFlagClient = new AppConfigFeatureFlagClient(httpClient);
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
-        contextRx = Mockito.mock(DnpContextRx.class);
-        context = Mockito.mock(DnpContext.class);
-        Mockito.when(contextRx.log()).thenReturn(logger);
-        Mockito.when(context.log()).thenReturn(logger);
+        featureFlagClient = new AppConfigFeatureFlagClient(httpClient, logger);
     }
 
     @Test
     public void testCheckRxSuccess() throws IOException {
         mockHttpClientExecuteSuccess();
-        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE, contextRx)
+        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -75,7 +67,7 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testCheckRxFailureNotFound() throws IOException {
         mockHttpClientExecuteNotFound();
-        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE, contextRx)
+        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -85,7 +77,7 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testCheckRxFailureForbidden() throws IOException {
         mockHttpClientExecuteForbidden();
-        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE, contextRx)
+        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -106,7 +98,7 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testCheckRxBadResponse() throws IOException {
         mockHttpClientExecuteBadResponse();
-        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE, contextRx)
+        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -123,21 +115,21 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testCheckSuccess() throws IOException {
         mockHttpClientExecuteSuccess();
-        boolean result = featureFlagClient.check(FLAG, DEFAULT_VALUE, contextRx);
+        boolean result = featureFlagClient.check(FLAG, DEFAULT_VALUE);
         assertThat(result, is(!DEFAULT_VALUE));
     }
 
     @Test
     public void testCheckNonRxSuccess() throws IOException {
         mockHttpClientExecuteSuccess();
-        boolean result = featureFlagClient.check(FLAG, DEFAULT_VALUE, context);
+        boolean result = featureFlagClient.check(FLAG, DEFAULT_VALUE);
         assertThat(result, is(!DEFAULT_VALUE));
     }
 
     @Test
     public void testIsExistRxFound() throws IOException {
         mockHttpClientExecuteSuccess();
-        featureFlagClient.isExistRx(contextRx, FLAG)
+        featureFlagClient.isExistRx(FLAG)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -147,7 +139,7 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testIsExistRxNotFound() throws IOException {
         mockHttpClientExecuteNotFound();
-        featureFlagClient.isExistRx(contextRx, FLAG)
+        featureFlagClient.isExistRx(FLAG)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -157,14 +149,14 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testIsExistFound() throws IOException {
         mockHttpClientExecuteSuccess();
-        boolean result = featureFlagClient.isExist(contextRx, FLAG);
+        boolean result = featureFlagClient.isExist(FLAG);
         assertThat(result, is(true));
     }
 
     @Test
     public void testIsExistNotFound() throws IOException {
         mockHttpClientExecuteNotFound();
-        boolean result = featureFlagClient.isExist(contextRx, FLAG);
+        boolean result = featureFlagClient.isExist(FLAG);
         assertThat(result, is(false));
     }
 

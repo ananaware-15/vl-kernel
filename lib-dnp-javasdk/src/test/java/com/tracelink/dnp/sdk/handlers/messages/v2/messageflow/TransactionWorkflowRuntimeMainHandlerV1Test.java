@@ -178,7 +178,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(messageClient.getMpfVersion()).thenReturn(MPFVersion.V2);
         metrics = mock(MetricClient.class);
         when(context.metric()).thenReturn(metrics);
-        when(metrics.timer(any(), anyString(), anyList())).thenReturn(timer);
+        when(metrics.timer(any(), anyString(), anyList(), anyBoolean())).thenReturn(timer);
         counter = mock(Counter.class);
         when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
         when(headers.message()).thenReturn(messageHeaders);

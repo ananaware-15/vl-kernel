@@ -1162,28 +1162,28 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             List.of(Pair.of("applicationName", applicationName),
                                     Pair.of("baseObjectType", baseObjectType),
                                     Pair.of("subType", subType),
-                                    Pair.of("processStatus", processStatus)))
+                                    Pair.of("processStatus", processStatus)), true)
                     .record(transactionPausedDuration, TimeUnit.MILLISECONDS);
 
             context.metric().timer(TransactionWorkflowRuntimeMainHandlerV1.class, "transactionProcessingDuration",
                             List.of(Pair.of("applicationName", applicationName),
                                     Pair.of("baseObjectType", baseObjectType),
                                     Pair.of("subType", subType),
-                                    Pair.of("processStatus", processStatus)))
+                                    Pair.of("processStatus", processStatus)), true)
                     .record(transactionProcessingDuration, TimeUnit.MILLISECONDS);
 
             context.metric().timer(TransactionWorkflowRuntimeMainHandlerV1.class, "transactionPausedStartTime",
                             List.of(Pair.of("applicationName", applicationName),
                                     Pair.of("baseObjectType", baseObjectType),
                                     Pair.of("subType", subType),
-                                    Pair.of("processStatus", processStatus)))
+                                    Pair.of("processStatus", processStatus)), true)
                     .record(transactionPausedStartTime, TimeUnit.MILLISECONDS);
 
             context.metric().timer(TransactionWorkflowRuntimeMainHandlerV1.class, "transactionProcessingStartTime",
                             List.of(Pair.of("applicationName", applicationName),
                                     Pair.of("baseObjectType", baseObjectType),
                                     Pair.of("subType", subType),
-                                    Pair.of("processStatus", processStatus)))
+                                    Pair.of("processStatus", processStatus)), true)
                     .record(transactionProcessingStartTime, TimeUnit.MILLISECONDS);
 
             context.log().debug("TWR transaction metrics published for the Transaction ID: " + twrTransactionId + " "

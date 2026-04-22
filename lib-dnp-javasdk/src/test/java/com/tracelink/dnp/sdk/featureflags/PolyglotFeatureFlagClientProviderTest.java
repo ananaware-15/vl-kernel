@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.featureflags;
 
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.featureflags.FeatureFlagClientProvider;
@@ -16,7 +15,6 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 
@@ -37,14 +35,14 @@ public class PolyglotFeatureFlagClientProviderTest extends JsTestBase {
         super.beforeEach();
 
         FeatureFlagClient featureFlagClient = Mockito.mock(FeatureFlagClient.class);
-        Mockito.when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenAnswer(inv -> {
+        Mockito.when(featureFlagClient.check(anyString(), anyBoolean())).thenAnswer(inv -> {
             boolean value = inv.getArgument(1);
             return !value;
         });
-        Mockito.when(featureFlagClient.isExist(any(DnpContextRx.class), anyString())).thenReturn(IS_EXIST);
+        Mockito.when(featureFlagClient.isExist(anyString())).thenReturn(IS_EXIST);
 
         featureFlagClientProvider = Mockito.mock(FeatureFlagClientProvider.class);
-        Mockito.when(featureFlagClientProvider.createRx(any())).thenReturn(Single.just(featureFlagClient));
+        Mockito.when(featureFlagClientProvider.createRx()).thenReturn(Single.just(featureFlagClient));
         PolyglotFeatureFlagClientProvider.setFeatureFlagClientProvider(featureFlagClientProvider);
 
         jsEntity = createEntity();
@@ -72,7 +70,7 @@ public class PolyglotFeatureFlagClientProviderTest extends JsTestBase {
     @Test
     public void testInitializeFailure() throws NoSuchFieldException, IllegalAccessException{
         var ex = new InternalServerErrorException("Expected");
-        Mockito.when(featureFlagClientProvider.createRx(any())).thenReturn(Single.error(ex));
+        Mockito.when(featureFlagClientProvider.createRx()).thenReturn(Single.error(ex));
 
         String testName = "initialize";
         asyncExecute(testName)

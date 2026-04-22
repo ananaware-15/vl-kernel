@@ -175,8 +175,8 @@ public final class LakehouseQueryUtils {
         if (field == null) {
             return;
         }
-        if (field.getFieldName() != null && field.getModelDataType() != null) {
-            output.put(field.getFieldName(), field.getModelDataType());
+        if (field.getColumnName() != null && field.getLakehouseDataType() != null) {
+            output.put(field.getColumnName(), field.getLakehouseDataType());
         }
         if (field.getSubFields() != null) {
             for (LakehouseField subField : field.getSubFields()) {

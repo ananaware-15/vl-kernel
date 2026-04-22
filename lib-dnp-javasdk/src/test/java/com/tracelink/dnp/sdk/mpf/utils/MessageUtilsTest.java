@@ -1152,6 +1152,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         Message message = new Message()
                 .withMessageType("test-message-type")
                 .withMessageService("test-message-service")
+                .withMessageProcessingId(processingId)
                 .withContext(new MessageContext().withHeaders(mockHeaders));
 
         when(moduleContext.getModuleName()).thenReturn("test-module");

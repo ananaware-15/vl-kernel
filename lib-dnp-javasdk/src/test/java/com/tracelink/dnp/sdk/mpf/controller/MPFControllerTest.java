@@ -582,7 +582,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.spy(MessageUtils.class);
         TraceMessageOperationInformation mockOpInfo = new TraceMessageOperationInformation();
         PowerMockito.doReturn(mockOpInfo).when(MessageUtils.class, "buildSpanOperationInfo",
-                any(Message.class), anyString(), any(ModuleContext.class), any());
+                any(Message.class), any(ModuleContext.class), any());
         TLOperation mockOperation = mock(TLOperation.class);
         PowerMockito.doReturn(Try.success(mockOperation)).when(MessageUtils.class, "initiateSpan",
                 any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),

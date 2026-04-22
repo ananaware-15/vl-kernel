@@ -50,6 +50,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
@@ -88,6 +89,7 @@ import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.shouldFailImmediately;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSendSpanContextByMessageProcessingIdMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSpanOperationInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.endSpan;
@@ -871,8 +873,8 @@ public class MPFController {
                                                  KafkaConsumerRecord<String, String> consumerRecord,
                                                  boolean isFirstCall, Timer.Sample sample) {
         MessageAdapter adapter = holder.getMessageAdapter();
-        Map<String, Pair<SendSpanContext, Message>> procesingIdToSpanContextMap =
-                buildSendSpanContextByMessageProcessingIdMap(adapter, messages);
+        Map<String, Pair<MessageUtils.SendSpanContext, Message>> procesingIdToSpanContextMap =
+                buildSendSpanContextByMessageProcessingIdMap(adapter, messages, openTelemetryClient);
         return adapter.uploadMessagesToS3(messages)
                 .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList)
                         .map(outboundKafkaList -> Pair.of(kafkaMessageList, outboundKafkaList)))
@@ -998,7 +1000,7 @@ public class MPFController {
     private Completable processOutgoingMessages(MessageAdapter messageAdapter,
                                                 Map<String, MPFPayloadBase> kafkaMessageList,
                                                 List<KafkaOutboundMessageWrapper> outputMessages,
-                                                Map<String, Pair<SendSpanContext, Message>> spanContextMap,
+                                                Map<String, Pair<MessageUtils.SendSpanContext, Message>> spanContextMap,
                                                 KafkaConsumerRecord<String, String> consumerRecord) {
         var messageLogger = messageAdapter.getMessageLogger();
         if (outputMessages.isEmpty()) {
@@ -1029,9 +1031,9 @@ public class MPFController {
                                         var pair = spanContextMap.get(processingId);
                                         if (Objects.nonNull(pair)) {
                                             var spanContext = pair.getKey();
-                                            if (nonNull(spanContext) && nonNull(spanContext.operation)) {
+                                            if (nonNull(spanContext) && nonNull(spanContext.getOperation())) {
                                                 endSpan(openTelemetryClient, messageLogger,
-                                                        spanContext.operation, spanContext.opInfo, ex);
+                                                        spanContext.getOperation(), spanContext.getOpInfo(), ex);
                                             }
                                         }
                                     }
@@ -1041,18 +1043,6 @@ public class MPFController {
                     var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
                     LocalOTelContextMap.remove(lp);
                 }));
-    }
-
-    private Map<String, Pair<SendSpanContext, Message>> buildSendSpanContextByMessageProcessingIdMap(
-            MessageAdapter adapter, List<MPFPayloadBase> messages) {
-        Map<String, Pair<SendSpanContext, Message>> msgProcesingIdToSpanContext = new HashMap<>();
-        messages.forEach(payloadBase -> {
-            Message message = (Message) payloadBase;
-            startSendSpan(message, adapter)
-                    .map(spanContext -> msgProcesingIdToSpanContext.put(
-                            message.getMessageProcessingId(), Pair.<SendSpanContext, Message>of(spanContext, message)));
-        });
-        return msgProcesingIdToSpanContext;
     }
 
     /**
@@ -1504,29 +1494,6 @@ public class MPFController {
      */
     public void updateAllowPrometheusFallback() {
         this.allowPrometheusFallback = allowPrometheusFallback();
-    }
-
-    private Try<SendSpanContext> startSendSpan(Message message,
-                                               MessageAdapter messageAdapter) {
-        ModuleContext moduleContext = messageAdapter.getModuleContext();
-        TraceMessageOperationInformation opInfo = buildSpanOperationInfo(message, moduleContext, SEND_MESSAGE);
-
-        AtomicReference<TLOperation> opRef = new AtomicReference<>();
-        return initiateSpan(openTelemetryClient,
-                messageAdapter.getMessageLogger(), opInfo, message.getContext().getHeaders())
-                .onSuccess(opRef::set)
-                .map(ign -> new SendSpanContext(opInfo, opRef.get()));
-    }
-
-    private static final class SendSpanContext {
-        private final TraceMessageOperationInformation opInfo;
-        private final TLOperation operation;
-
-        SendSpanContext(TraceMessageOperationInformation opInfo,
-                            TLOperation operation) {
-            this.opInfo = opInfo;
-            this.operation = operation;
-        }
     }
 
 }

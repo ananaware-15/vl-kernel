@@ -43,6 +43,8 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.MPFIllegalArgumentException;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
+import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
@@ -77,11 +79,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
+import static com.tracelink.dnp.sdk.tracing.operation.OperationInformation.SpanOperationType.SEND_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 
@@ -1322,6 +1326,19 @@ public class MessageUtils {
         return pattern.matcher(input).find();
     }
 
+
+    public static Map<String, Pair<SendSpanContext, Message>> buildSendSpanContextByMessageProcessingIdMap(
+            MessageAdapter adapter, List<MPFPayloadBase> messages, TLOpenTelemetryClientVertxImpl openTelemetryClient) {
+        Map<String, Pair<SendSpanContext, Message>> msgProcesingIdToSpanContext = new HashMap<>();
+        messages.forEach(payloadBase -> {
+            Message message = (Message) payloadBase;
+            startSendSpan(message, adapter, openTelemetryClient)
+                    .map(spanContext -> msgProcesingIdToSpanContext.put(
+                            message.getMessageProcessingId(), Pair.<SendSpanContext, Message>of(spanContext, message)));
+        });
+        return msgProcesingIdToSpanContext;
+    }
+
     /**
      * Builds the operation information needed for the OpenTelemetry span.
      * @param message           MPF Message
@@ -1381,5 +1398,37 @@ public class MessageUtils {
                     logger.warn("Failed to end span. Proceeding with sending message.", ex);
                     return null;
                 });
+    }
+
+    private static Try<SendSpanContext> startSendSpan(Message message,
+                                               MessageAdapter messageAdapter,
+                                               TLOpenTelemetryClientVertxImpl openTelemetryClient) {
+        ModuleContext moduleContext = messageAdapter.getModuleContext();
+        TraceMessageOperationInformation opInfo = buildSpanOperationInfo(message, moduleContext, SEND_MESSAGE);
+
+        AtomicReference<TLOperation> opRef = new AtomicReference<>();
+        return initiateSpan(openTelemetryClient,
+                messageAdapter.getMessageLogger(), opInfo, message.getContext().getHeaders())
+                .onSuccess(opRef::set)
+                .map(ign -> new SendSpanContext(opInfo, opRef.get()));
+    }
+
+    public static final class SendSpanContext {
+        private final TraceMessageOperationInformation opInfo;
+        private final TLOperation operation;
+
+        SendSpanContext(TraceMessageOperationInformation opInfo,
+                        TLOperation operation) {
+            this.opInfo = opInfo;
+            this.operation = operation;
+        }
+
+        public TraceMessageOperationInformation getOpInfo() {
+            return opInfo;
+        }
+
+        public TLOperation getOperation() {
+            return operation;
+        }
     }
 }

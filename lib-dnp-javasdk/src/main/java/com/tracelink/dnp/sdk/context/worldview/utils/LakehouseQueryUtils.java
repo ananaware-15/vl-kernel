@@ -52,7 +52,8 @@ public final class LakehouseQueryUtils {
 
     public static String extractLuceneFilter(Query query) {
         Term term = extractSingleLuceneFtsTerm(query);
-        if (term.getFtsInfo() == null || term.getFtsInfo().getValue() == null || term.getFtsInfo().getValue().isBlank()) {
+        if (term.getFtsInfo() == null || term.getFtsInfo().getValue() == null
+                || term.getFtsInfo().getValue().isBlank()) {
             throw new IllegalArgumentException("LUCENE_FTS query must include ftsInfo.value");
         }
         return term.getFtsInfo().getValue();
@@ -77,7 +78,8 @@ public final class LakehouseQueryUtils {
 
             String modelDataType = availableFields.get(fieldName);
             if (modelDataType == null) {
-                throw new IllegalArgumentException("Field in lucene filter not found in lakehouse fields: " + fieldName);
+                throw new IllegalArgumentException("Field in lucene filter not found in lakehouse fields: "
+                        + fieldName);
             }
             result.put(fieldName, modelDataType);
         }
@@ -138,7 +140,8 @@ public final class LakehouseQueryUtils {
                 metadata.getLakehouseDefinition().getFields()
         );
         String whereClause = new LuceneFilterConversion(luceneFilter, fieldTypes).getSqlClause();
-        Set<String> availableFields = new LinkedHashSet<>(flattenFieldMap(metadata.getLakehouseDefinition().getFields()).keySet());
+        Set<String> availableFields = new LinkedHashSet<>(
+                flattenFieldMap(metadata.getLakehouseDefinition().getFields()).keySet());
         String selectClause = buildSelectClause(query, availableFields);
         String orderByClause = buildOrderByClause(query, availableFields);
 

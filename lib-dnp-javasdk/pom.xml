@@ -183,7 +183,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.119.0-integration-TL-104173-lakehouse-query-api-SNAPSHOT</version>
+            <version>4.120.0-integration-TL-104173-lakehouse-query-api-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>

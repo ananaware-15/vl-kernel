@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.NotUniqueException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
@@ -78,6 +79,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import com.tracelink.wvcache.CacheException;
+import com.tracelink.wvcache.LockAcquisitionException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
@@ -1066,6 +1068,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
             dnpException = (DnpException) th;
         } else if (th instanceof CacheException) {
             dnpException = cacheExceptionToDnpException((CacheException) th);
+        } else if (th instanceof LockAcquisitionException) {
+            dnpException = new TLDBServerBusyException(CacheException.Code.SERVER_BUSY.name(), th);
         } else if (th instanceof WvDbException) {
             dnpException = dbExceptionToDnpException((WvDbException) th);
         } else if (th instanceof WvWriteException) {

@@ -10,6 +10,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.worldview.utils.LakehouseQueryUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.LakehouseViewRewrite;
 import com.tracelink.dnp.sdk.context.worldview.utils.LuceneFilterConversion;
 import com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils;
 import com.tracelink.wv.utils.common.schema.Schema;
@@ -33,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseQueryUtils.buildFieldTypeMapFromLuceneFilter;
 import static com.tracelink.wv.utils.common.lakehouse.LakehouseUtils.executeDirect;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDDLForDb;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getObjectTypeMetadata;
@@ -45,6 +46,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     private static final String OP_UPDATE = "update";
     private static final String OP_DELETE = "delete";
     private static final String OP_GET = "get";
+    private static final String OP_QUERY = "query";
 
     /* ===== Lakehouse safe limits ===== */
     private static final int MAX_BATCH_ROWS = 10_000;
@@ -402,77 +404,68 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     @Override
     public Single<BulkResponse> queryRecords(Query query, ReadContext context) {
         long start = System.currentTimeMillis();
-        Term luceneTerm;
-        try {
-            luceneTerm = extractTerm(query);
-        } catch (BadRequestException e) {
-            throw new RuntimeException(e);
-        }
-
-        String luceneFilter = luceneTerm.getFtsInfo().getValue();
-
         List<BulkItemResponse> items = new ArrayList<>();
-        String schemaId = "demo-motd:tlqeObservabilityCounter";
 
-        //Single<LakehouseModelMeta> lakehouseModelMetaSingle = getObjectTypeMetadata(schemaId);
-        Map<String, String> fieldTypesTemp = Map.of(
-                "company", "string",
-                "event_time", "string",
-                "agent_id", "string"
-        );
+        try {
+            String schemaId = LakehouseQueryUtils.extractSingleLuceneFtsTerm(query).getSchemaId();
+            if (schemaId == null || schemaId.isBlank()) {
+                return Single.just(failedQueryResponse(items, start, "query", "Missing schemaId in query term"));
+            }
 
-//        Single<String> sqlQuerySingle = lakehouseModelMetaSingle
-//                .map(metadata -> {
-//                    Map<String, String> fieldTypes = buildFieldTypeMapFromLuceneFilter(
-//                            luceneFilter,
-//                            metadata.getLakehouseDefinition().getFields()
-//                    );
-//                    String sqlClause = new LuceneFilterConversion(luceneFilter, fieldTypesTemp).getSqlClause();
-//
-//                    return "SELECT * FROM " +  "sample_db_name.raw_token_usage"
-//                            + " WHERE " + sqlClause;
-//                }); // will update this later once start using lakehouse metadata.
+            return getObjectTypeMetadata(schemaId)
+                    .map(metadata -> {
+                        String luceneFilter = LakehouseQueryUtils.extractLuceneFilter(query);
+                        if (LakehouseQueryUtils.containsSubtypeFilter(luceneFilter)) {
+                            return new LakehouseViewRewrite(metadata).getSelectStatement(query);
+                        }
+                        return LakehouseQueryUtils.buildSelectStatement(metadata, query);
+                    })
+                    .flatMap(sql -> {
+                        logger.info("Lakehouse query SQL -> {}", sql);
+                        return executeDirect(sql, false);
+                    })
+                    .map(rowSet -> {
+                        List<Map<String, Object>> results = rowSetToList(rowSet);
 
-        Single<String> sqlQuerySingle = Single.fromCallable(() -> {
-            String sqlClause = new LuceneFilterConversion(luceneFilter, fieldTypesTemp).getSqlClause();
+                        items.add(
+                                BulkItemResponse.builder()
+                                        .id(schemaId)
+                                        .operation(OP_QUERY)
+                                        .affectedRows(results.size())
+                                        .returnedResults(results)
+                                        .build()
+                        );
 
-            return "SELECT * FROM sample_db_name.raw_token_usage WHERE " + sqlClause;
-        });
+                        return new BulkResponse(items, System.currentTimeMillis() - start);
+                    })
+                    .onErrorReturn(ex -> failedQueryResponse(items, start, schemaId, ex.getMessage()));
 
-        return sqlQuerySingle.flatMap(sql -> executeDirect(sql, false)
-                .map(rowSet -> {
-                    List<Map<String, Object>> results = rowSetToList(rowSet);
-
-                    items.add(
-                            BulkItemResponse.builder()
-                                    .id("query")
-                                    .operation("query")
-                                    .affectedRows(results.size())
-                                    .returnedResults(results)
-                                    .build()
-                    );
-
-                    return new BulkResponse(items, System.currentTimeMillis() - start);
-                })
-                .onErrorReturn(ex -> {
-                    items.add(
-                            BulkItemResponse.builder()
-                                    .id("query")
-                                    .operation("query")
-                                    .failureMessage(ex.getMessage())
-                                    .build()
-                    );
-
-                    return new BulkResponse(items, System.currentTimeMillis() - start);
-                }));
+        } catch (Exception ex) {
+            items.add(
+                    BulkItemResponse.builder()
+                            .id("query")
+                            .operation(OP_QUERY)
+                            .failureMessage(ex.getMessage())
+                            .build()
+            );
+            return Single.just(new BulkResponse(items, System.currentTimeMillis() - start));
+        }
     }
 
-    private static Term extractTerm(Query query) throws BadRequestException {
-        try {
-            return (Term) query.getPredicates().get(0).getClauses().get(0);
-        } catch (Exception e) {
-            throw new BadRequestException("Invalid query structure. Failed to extract term from query.", e);
-        }
+    private BulkResponse failedQueryResponse(
+            List<BulkItemResponse> items,
+            long start,
+            String id,
+            String message) {
+
+        items.add(
+                BulkItemResponse.builder()
+                        .id(id)
+                        .operation(OP_QUERY)
+                        .failureMessage(message)
+                        .build()
+        );
+        return new BulkResponse(items, System.currentTimeMillis() - start);
     }
 
     private Single<BulkResponse> modify(

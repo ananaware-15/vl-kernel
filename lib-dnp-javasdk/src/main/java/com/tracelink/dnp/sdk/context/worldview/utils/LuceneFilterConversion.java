@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class LuceneFilterConversion {
-    private static final String INDEX_LUCENE_SUBTYPE = "indexLuceneSubType";
+    public static final String INDEX_LUCENE_SUBTYPE = "indexLuceneSubType";
 
     private final String luceneFilter;
     private final Map<String, String> fieldTypes;

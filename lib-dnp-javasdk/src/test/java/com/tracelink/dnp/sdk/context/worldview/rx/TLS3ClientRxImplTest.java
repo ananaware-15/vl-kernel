@@ -607,6 +607,17 @@ public class TLS3ClientRxImplTest {
                 .build();
     }
 
+    private Single<Pair<Map<String, String>, JsonObject>> createMockModeledObjectAndMetadataResponse(
+            String status, String s3FileReference) {
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "1");
+        metadata.put("dataVersion", "123");
+
+        JsonObject objectFromStore = createGetObjectResponse(status, s3FileReference);
+        return Single.just(Pair.of(metadata, objectFromStore));
+    }
+
     /**
      * Unit test for upserting a modeled object to S3 and OpenSearch using TLS3.
      * <p>
@@ -829,8 +840,8 @@ public class TLS3ClientRxImplTest {
                         )
                 );
 
-        PowerMockito.doReturn(Single.just(createGetObjectResponse("IN_PROGRESS", "/test/1"))).when(tls3ClientRxImpl,
-                "getModeledObjectInternal", any(), anyString());
+        PowerMockito.doReturn(createMockModeledObjectAndMetadataResponse("COMPLETED", "/test/2"))
+                .when(tls3ClientRxImpl, "getModeledObjectAndMetadataInternal", any(), anyString());
 
         TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
                 .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
@@ -905,8 +916,8 @@ public class TLS3ClientRxImplTest {
         S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
         String keyRelative = "keyRelative";
 
-        PowerMockito.doReturn(Single.just(createGetObjectResponse("COMPLETED", "/test/2"))).when(tls3ClientRxImpl,
-                "getModeledObjectInternal", any(), anyString());
+        PowerMockito.doReturn(createMockModeledObjectAndMetadataResponse("COMPLETED", "/test/2"))
+                .when(tls3ClientRxImpl, "getModeledObjectAndMetadataInternal", any(), anyString());
 
         TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
                 .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
@@ -973,8 +984,8 @@ public class TLS3ClientRxImplTest {
                         )
                 );
 
-        PowerMockito.doReturn(Single.just(createGetObjectResponse("FAILED", "test2"))).when(tls3ClientRxImpl,
-                "getModeledObjectInternal", any(), anyString());
+        PowerMockito.doReturn(createMockModeledObjectAndMetadataResponse("FAILED", "/test/2"))
+                .when(tls3ClientRxImpl, "getModeledObjectAndMetadataInternal", any(), anyString());
 
         TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
                 .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
@@ -1039,8 +1050,8 @@ public class TLS3ClientRxImplTest {
                                 .put("zip", 12345)
                         )
                 );
-        PowerMockito.doReturn(Single.just(createGetObjectResponse("COMPLETED", "/test/2"))).when(tls3ClientRxImpl,
-                "getModeledObjectInternal", any(), anyString());
+        PowerMockito.doReturn(createMockModeledObjectAndMetadataResponse("COMPLETED", "/test/2"))
+                .when(tls3ClientRxImpl, "getModeledObjectAndMetadataInternal", any(), anyString());
 
         TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
                 .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
@@ -1106,8 +1117,8 @@ public class TLS3ClientRxImplTest {
                                 .put("zip", 12345)
                         )
                 );
-        PowerMockito.doReturn(Single.just(createGetObjectResponse("FAILED", "/test/2"))).when(tls3ClientRxImpl,
-                "getModeledObjectInternal", any(), anyString());
+        PowerMockito.doReturn(createMockModeledObjectAndMetadataResponse("FAILED", "/test/2"))
+                .when(tls3ClientRxImpl, "getModeledObjectAndMetadataInternal", any(), anyString());
 
         TestObserver<PutObjectResponse> testObserver =tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)
                 .doOnSuccess(resp -> contextLogger.info("Success response: " + resp))
@@ -1170,8 +1181,8 @@ public class TLS3ClientRxImplTest {
                         )
                 );
 
-        PowerMockito.doReturn(Single.just(createGetObjectResponse("COMPLETED", "/test/2")))
-                .when(tls3ClientRxImpl, "getModeledObjectInternal", any(), anyString());
+        PowerMockito.doReturn(createMockModeledObjectAndMetadataResponse("COMPLETED", "/test/2"))
+                .when(tls3ClientRxImpl, "getModeledObjectAndMetadataInternal", any(), anyString());
 
         // Act
         TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl

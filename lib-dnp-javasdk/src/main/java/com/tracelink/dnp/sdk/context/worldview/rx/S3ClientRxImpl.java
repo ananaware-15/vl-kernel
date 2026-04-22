@@ -960,8 +960,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Single<PutObjectResponse> updateModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                 JsonObject jsonObject, S3Options s3Options) {
         String s3ETag = s3Options != null ? s3Options.getETag() : null;
-        return getObjectMetadata(s3TypeEnum, keyRelative)
-                .map(metadata -> {
+        return getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative)
+                .flatMap(result -> {
+                    Map<String, String> metadata = result.getLeft();
+                    JsonObject objectFromStore = result.getRight();
                     boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
                     if (!hasAccess) {
                         throw accessDeniedException();
@@ -971,27 +973,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {
-                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject,
-                                metadata);
+                        validateDataVersionForOptimisticLocking(keyRelative, jsonObject, metadata);
                     }
-                    return metadata;
+                    return authorizeByS3ClientOwner(jsonObject, objectFromStore,
+                            WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                            .flatMap(authorizedJsonObject ->
+                                    putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                            true, objectFromStore, s3ETag));
                 })
-                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
-                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
-                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
-                        .flatMap(authorizedJsonObject ->
-                                putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                true, objectFromStore, s3ETag)))
-                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
-                        () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
-                        () -> {
-                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                                return Single.error(keyRelativeNotFoundException(keyRelative));
-                            }
-                            contextLogger.error("Error in putModeledObject: {}", ex);
-                            return Single.error(ex);
-                        },
-                        Single.class));
+                .onErrorResumeNext(ex -> {
+                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
+                    }
+                    contextLogger.error("Error in putModeledObject: {}", ex);
+                    return Single.error(ex);
+                });
     }
 
     /**
@@ -2165,30 +2161,32 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     private Single<PutObjectResponse> upsertModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                 JsonObject jsonObject, S3Options s3Options) {
-        return getObjectMetadataInternal(s3TypeEnum, keyRelative)
-                .map(metadata -> {
+        return getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative)
+                .flatMap(result -> {
+                    Map<String, String> metadata = result.getLeft();
+                    JsonObject objectFromStore = result.getRight();
+
                     boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
                     if (!hasAccess) {
                         throw accessDeniedException();
                     }
+
                     String schemaId = getSchemaIdFromJsonObject(jsonObject);
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
                     isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
-                    if (s3Options != null
-                            && s3Options.getEnableOptimisticLocking()) {
-                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject, metadata);
+
+                    if (s3Options != null && s3Options.getEnableOptimisticLocking()) {
+                        validateDataVersionForOptimisticLocking(keyRelative, jsonObject, metadata);
                     }
-                    return metadata;
+
+                    return authorizeByS3ClientOwner(jsonObject, objectFromStore,
+                            WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                            .flatMap(authorizedJsonObject ->
+                                    putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                            true, objectFromStore, null));
                 })
-                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
-                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
-                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
-                        .flatMap(authorizedJsonObject ->
-                                putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                        true, objectFromStore, null)))
                 .onErrorResumeNext(ex -> {
-                    if (ex instanceof NoSuchKeyException
-                            || (ex.getMessage() != null
+                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
                             && (ex.getMessage().contains("NoSuchKeyException")
                             || ex.getMessage().contains("The specified version does not exist")
                             || ex.getMessage().contains("Invalid version id specified")))) {

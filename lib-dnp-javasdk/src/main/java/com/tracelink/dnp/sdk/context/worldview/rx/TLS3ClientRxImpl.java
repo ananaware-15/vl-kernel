@@ -40,6 +40,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -215,8 +216,11 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                                                 JsonObject jsonObject, S3Options s3Options,
                                                                 ElasticsearchClientRx elasticsearchClientRx,
                                                                 ESIndexTypeEnum esIndexTypeEnum) {
-        return getObjectMetadataInternal(s3TypeEnum, keyRelative)
-                .map(metadata -> {
+        return getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative)
+                .flatMap(result -> {
+                    Map<String, String> metadata = result.getLeft();
+                    JsonObject objectFromStore = result.getRight();
+
                     boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
                     if (!hasAccess) {
                         throw accessDeniedException();
@@ -226,14 +230,12 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                     isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {
-                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject, metadata);
+                        validateDataVersionForOptimisticLocking(keyRelative, jsonObject, metadata);
                     }
-                    return metadata;
+                    return upsertModeledObjectInternal(s3TypeEnum, keyRelative,
+                            jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum,
+                            objectFromStore, true);
                 })
-                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
-                .flatMap(objectFromStore -> upsertModeledObjectInternal(s3TypeEnum, keyRelative,
-                        jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum,
-                        objectFromStore, true))
                 .onErrorResumeNext(ex -> {
                     if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
                             && (ex.getMessage().contains("NoSuchKeyException")

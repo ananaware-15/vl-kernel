@@ -843,7 +843,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             fieldName = rerankQueryParts[0];
         }
 
-        if (StringUtils.isEmpty(prompt) || retrievalK <= 1) {
+        if (StringUtils.isEmpty(prompt)) {
             dnpContextRx.log().debug("Not calling rerank api returning original response for rerank query: {}",
                     rerankQuery);
             return Single.just(searchResponse);

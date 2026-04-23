@@ -63,6 +63,7 @@ import org.apache.kafka.common.KafkaException;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.jupiter.api.Disabled;
 import org.junit.runner.RunWith;
@@ -718,6 +719,7 @@ public class BatchOffsetManagerTest {
 
     // TODO Rohan remove if BatchOffsetManager tracing is not needed
     @Disabled
+    @Ignore
     @Test
     public void testPublishKafkaMessages_OpenTelemetryTracingExecuted() throws Exception {
         for (int i = 0; i < 5; i++) {

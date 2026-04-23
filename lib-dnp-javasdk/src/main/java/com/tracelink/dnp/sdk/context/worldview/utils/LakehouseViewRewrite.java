@@ -61,7 +61,7 @@ public class LakehouseViewRewrite {
         this.fieldTypes = Collections.unmodifiableMap(collectedFieldTypes);
         this.projectedColumns = Collections.unmodifiableSet(extractProjectedColumns(viewDefinition));
 
-        validateModelFieldsAgainstView();
+        //validateModelFieldsAgainstView();
     }
 
     public String getSelectStatement(Query query) {

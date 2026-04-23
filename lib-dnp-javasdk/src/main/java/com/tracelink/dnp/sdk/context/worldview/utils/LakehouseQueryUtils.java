@@ -215,10 +215,10 @@ public final class LakehouseQueryUtils {
         String raw = sortOrderValue.toString().toUpperCase(Locale.ROOT);
 
         if ("ASCENDING".equals(raw) || "TRUE".equals(raw)) {
-            return "DESC";
+            return "ASC";
         }
         if ("DESCENDING".equals(raw) || "FALSE".equals(raw)) {
-            return "ASC";
+            return "DESC";
         }
 
         throw new IllegalArgumentException("Unsupported sort order: " + sortOrderValue);

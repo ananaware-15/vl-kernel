@@ -981,10 +981,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             true, objectFromStore, s3ETag));
                 })
                 .onErrorResumeNext(ex -> {
+                    contextLogger.error("Error in putModeledObject: {}", ex);
                     if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
                         return Single.error(keyRelativeNotFoundException(keyRelative));
                     }
-                    contextLogger.error("Error in putModeledObject: {}", ex);
                     return Single.error(ex);
                 });
     }

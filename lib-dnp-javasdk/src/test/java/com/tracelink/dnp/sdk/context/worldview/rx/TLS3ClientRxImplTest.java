@@ -840,7 +840,7 @@ public class TLS3ClientRxImplTest {
                         )
                 );
 
-        PowerMockito.doReturn(createMockModeledObjectAndMetadataResponse("COMPLETED", "/test/2"))
+        PowerMockito.doReturn(createMockModeledObjectAndMetadataResponse("IN_PROGRESS", "/test/1"))
                 .when(tls3ClientRxImpl, "getModeledObjectAndMetadataInternal", any(), anyString());
 
         TestObserver<PutObjectResponse> testObserver = tls3ClientRxImpl.upsertModeledObjectTLS3(s3TypeEnum, keyRelative, jsonObject, null, elasticsearchClientRx, ESIndexTypeEnum.MUTABLE)

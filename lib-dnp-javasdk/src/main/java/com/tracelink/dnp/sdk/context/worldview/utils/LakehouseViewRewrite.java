@@ -40,11 +40,11 @@ public class LakehouseViewRewrite {
         );
 
         this.viewDefinition = requireNonBlank(
-                "SELECT unix_timestamp(date_trunc('day', to_datetime(eventtime))) AS `data.eventTime`,\n"
-                        + "       applicationname AS `data.applicationName`,\n"
-                        + "       agentid AS `data.agentId`,\n"
-                        + "       sum(metricvalue) AS `data.metricValue`\n"
-                        + " FROM tlqeobservabilitycounter\n"
+                "SELECT unix_timestamp(date_trunc('day', to_datetime(eventtime))) AS `data.eventTime`,"
+                        + "       applicationname AS `data.applicationName`,"
+                        + "       agentid AS `data.agentId`,"
+                        + "       sum(metricvalue) AS `data.metricValue`"
+                        + " FROM sampledbname.tlqeobservabilitycounter"
                         + " GROUP BY 1, 2, 3",
                 "Lakehouse viewDefinition cannot be empty"
         );
@@ -73,16 +73,16 @@ public class LakehouseViewRewrite {
         StringBuilder sql = new StringBuilder()
                 .append("SELECT ")
                 .append(selectClause)
-                .append("\nFROM (\n")
+                .append(" FROM (")
                 .append(viewDefinition)
-                .append("\n) lakehouse_view");
+                .append(") lakehouse_view");
 
         if (!whereClause.isBlank()) {
-            sql.append("\nWHERE ").append(whereClause);
+            sql.append(" WHERE ").append(whereClause);
         }
 
         if (!orderByClause.isBlank()) {
-            sql.append("\nORDER BY ").append(orderByClause);
+            sql.append(" ORDER BY ").append(orderByClause);
         }
 
         return sql.toString();

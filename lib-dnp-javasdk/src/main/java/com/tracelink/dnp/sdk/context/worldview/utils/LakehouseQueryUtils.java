@@ -160,7 +160,7 @@ public final class LakehouseQueryUtils {
                 .append("\nFROM ")
                 .append(metadata.getDbName())
                 .append(".")
-                .append(metadata.getTableName());
+                .append(metadata.getDbName() + "." + metadata.getTableName());
 
         if (!whereClause.isBlank()) {
             sql.append("\nWHERE ").append(whereClause);

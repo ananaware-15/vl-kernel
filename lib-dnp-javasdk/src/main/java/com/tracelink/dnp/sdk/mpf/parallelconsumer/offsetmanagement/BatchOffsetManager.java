@@ -216,7 +216,9 @@ public class BatchOffsetManager extends OffsetManager {
                         .toSingleDefault(recordListHandlerMapPair.getKey()))
         // Send any s3-throttled messages to SQS
         .flatMap(messageHolders -> sendFailedMessagesToSqs(vertx, messageHolders)
-                .andThen(Completable.defer(() -> publishCoupledRequestMessages(vertx, messageHolders)))
+                .andThen(Completable.defer(() -> {
+                    return publishCoupledRequestMessages(vertx, messageHolders);
+                }))
                 .toSingleDefault(messageHolders))
         .flatMapCompletable(messageHolders -> Observable.fromIterable(messageHolders)
                 // Set message state in memcached and mark as ready to commit
@@ -366,15 +368,17 @@ public class BatchOffsetManager extends OffsetManager {
      */
     private Completable publishKafkaMessages(Vertx vertx, MessageHolder holder) {
         var messageAdapter = holder.getMessageAdapter();
-        var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx,
+        // TODO Rohan: Dont think tracing is required here, will check with MPF and remove if not needed
+        /*var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx,
                 messageAdapter.getMessageLogger());
         messageAdapter.getMessageLogger()
                 .info("Tracing publishKafkaMessages, outputMessages: {}, service: {}, type: {}",
                         holder.getOutgoingMessages().size(),
                         messageAdapter.getMessageService(), messageAdapter.getMessageType());
+         */
         return Observable.fromIterable(holder.getOutgoingMessages())
                 .flatMapCompletable(kakfaMsgWrapper -> {
-                    AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
+                   /* AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
                     AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
                     var message = (Message) messageAdapter.getMessage();
@@ -387,13 +391,16 @@ public class BatchOffsetManager extends OffsetManager {
                             operationInfoRef.get(), message.getContext().getHeaders())
                             .onSuccess(operationRef::set);
 
+                    */
+
                     return MPFKafkaProducer.getInstance().publishKafkaMessage(kakfaMsgWrapper)
-                            .doOnEvent(ex -> {
+                            /*.doOnEvent(ex -> {
                                 if (operationRef.get() != null) {
                                     endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
                                             operationRef.get(), operationInfoRef.get(), ex);
                                 }
                             })
+                             */
                             .andThen(Completable.defer(() ->
                                     MPFController.tagFileIfNeeded(holder.getMessageAdapter(), kakfaMsgWrapper)));
                 });

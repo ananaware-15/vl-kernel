@@ -64,6 +64,7 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
@@ -715,6 +716,8 @@ public class BatchOffsetManagerTest {
         assertEquals(0, messagesReadyToCommit.get());
     }
 
+    // TODO Rohan remove if BatchOffsetManager tracing is not needed
+    @Disabled
     @Test
     public void testPublishKafkaMessages_OpenTelemetryTracingExecuted() throws Exception {
         for (int i = 0; i < 5; i++) {

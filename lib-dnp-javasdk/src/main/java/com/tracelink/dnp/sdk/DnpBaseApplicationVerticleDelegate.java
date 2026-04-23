@@ -457,7 +457,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         MessageHandler messageHandler = new MessageHandler();
         messageHandler.setHandlerType("error");
         messageHandler.setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
-        messageHandler.setMessageService(TRANSACTION_WORKFLOW_MESSAGE_SERVICE);
+        messageHandler.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);

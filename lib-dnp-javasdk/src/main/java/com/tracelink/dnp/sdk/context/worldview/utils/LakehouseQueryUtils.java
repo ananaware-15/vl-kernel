@@ -112,7 +112,9 @@ public final class LakehouseQueryUtils {
             }
             selected.add(normalized);
         }
-        return String.join(", ", selected);
+        return selected.stream()
+                .map(LakehouseQueryUtils::quoteIdentifier)
+                .collect(Collectors.joining(", "));
     }
 
     public static String buildOrderByClause(Query query, Set<String> availableFields) {
@@ -128,9 +130,16 @@ public final class LakehouseQueryUtils {
                     if (availableFields != null && !availableFields.isEmpty() && !availableFields.contains(field)) {
                         throw new IllegalArgumentException("sort field is not available: " + entry.getKey());
                     }
-                    return field + " " + toSqlSortDirection(entry.getValue());
+                    return quoteIdentifier(field) + " " + toSqlSortDirection(entry.getValue());
                 })
                 .collect(Collectors.joining(", "));
+    }
+
+    public static String quoteIdentifier(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new IllegalArgumentException("Identifier cannot be blank");
+        }
+        return "`" + identifier.replace("`", "``") + "`";
     }
 
     public static String buildSelectStatement(LakehouseModelMeta metadata, Query query) {

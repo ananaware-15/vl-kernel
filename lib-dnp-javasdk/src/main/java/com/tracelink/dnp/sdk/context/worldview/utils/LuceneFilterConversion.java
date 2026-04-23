@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseQueryUtils.quoteIdentifier;
+
 public class LuceneFilterConversion {
     public static final String INDEX_LUCENE_SUBTYPE = "indexLuceneSubType";
 
@@ -138,7 +140,7 @@ public class LuceneFilterConversion {
 
             switch (operator) {
                 case "=":
-                    return field + " = " + formatValue(value, fieldType);
+                    return quoteIdentifier(field) + " = " + formatValue(value, fieldType);
                 case "!=":
                     return field + " <> " + formatValue(value, fieldType);
                 case ">":

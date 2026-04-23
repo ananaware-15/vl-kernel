@@ -40,12 +40,12 @@ public class LakehouseViewRewrite {
         );
 
         this.viewDefinition = requireNonBlank(
-                //definition.getViewDefinition(),
-                "SELECT unix_timestamp(date_trunc('day',to_datetime(eventtime)) AS data.eventDay,\n"
-                        + "       applicationname as data.applicationName,\n"
-                        + "       agentid AS data.agentId,\n"
-                        + "       sum(metricvalue) AS data.metricValue,\n"
-                        + "  FROM tlqeobservabilitycounter",
+                "SELECT unix_timestamp(date_trunc('day', to_datetime(eventtime))) AS `data.eventTime`,\n"
+                        + "       applicationname AS `data.applicationName`,\n"
+                        + "       agentid AS `data.agentId`,\n"
+                        + "       sum(metricvalue) AS `data.metricValue`\n"
+                        + " FROM tlqeobservabilitycounter\n"
+                        + " GROUP BY 1, 2, 3",
                 "Lakehouse viewDefinition cannot be empty"
         );
 

@@ -134,34 +134,35 @@ public class LuceneFilterConversion {
         @Override
         public String toSql(Map<String, String> fieldTypes) {
             String fieldType = fieldTypes.get(field);
+            String quotedField = quoteIdentifier(field);
             if (fieldType == null) {
                 throw new IllegalArgumentException("Unknown field in Lucene filter: " + field);
             }
 
             switch (operator) {
                 case "=":
-                    return quoteIdentifier(field) + " = " + formatValue(value, fieldType);
+                    return quotedField + " = " + formatValue(value, fieldType);
                 case "!=":
-                    return field + " <> " + formatValue(value, fieldType);
+                    return quotedField + " <> " + formatValue(value, fieldType);
                 case ">":
                 case ">=":
                 case "<":
                 case "<=":
-                    return field + " " + operator + " " + formatValue(value, fieldType);
+                    return quotedField + " " + operator + " " + formatValue(value, fieldType);
                 case "LIKE":
-                    return field + " LIKE " + formatValue(toSqlWildcard(value), fieldType);
+                    return quotedField + " LIKE " + formatValue(toSqlWildcard(value), fieldType);
                 case "RANGE_CLOSED":
-                    return "(" + field + " >= " + formatValue(value, fieldType)
-                            + " AND " + field + " <= " + formatValue(secondValue, fieldType) + ")";
+                    return "(" + quotedField + " >= " + formatValue(value, fieldType)
+                            + " AND " + quotedField + " <= " + formatValue(secondValue, fieldType) + ")";
                 case "RANGE_OPEN":
-                    return "(" + field + " > " + formatValue(value, fieldType)
-                            + " AND " + field + " < " + formatValue(secondValue, fieldType) + ")";
+                    return "(" + quotedField + " > " + formatValue(value, fieldType)
+                            + " AND " + quotedField + " < " + formatValue(secondValue, fieldType) + ")";
                 case "RANGE_OPEN_CLOSED":
-                    return "(" + field + " > " + formatValue(value, fieldType)
-                            + " AND " + field + " <= " + formatValue(secondValue, fieldType) + ")";
+                    return "(" + quotedField + " > " + formatValue(value, fieldType)
+                            + " AND " + quotedField + " <= " + formatValue(secondValue, fieldType) + ")";
                 case "RANGE_CLOSED_OPEN":
-                    return "(" + field + " >= " + formatValue(value, fieldType)
-                            + " AND " + field + " < " + formatValue(secondValue, fieldType) + ")";
+                    return "(" + quotedField + " >= " + formatValue(value, fieldType)
+                            + " AND " + quotedField + " < " + formatValue(secondValue, fieldType) + ")";
                 default:
                     throw new IllegalArgumentException("Unsupported operator: " + operator);
             }

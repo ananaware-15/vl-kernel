@@ -1326,7 +1326,15 @@ public class MessageUtils {
         return pattern.matcher(input).find();
     }
 
-
+    /**
+     * Builds a map of message processing IDs to the corresponding send-span context and message.
+     * Attempts to start a send span for each message and only stores entries for successful span initialization.
+     *
+     * @param adapter             message adapter
+     * @param messages            messages to start send spans for
+     * @param openTelemetryClient OpenTelemetry client
+     * @return map keyed by message processing ID with the send span context and message
+     */
     public static Map<String, Pair<SendSpanContext, Message>> buildSendSpanContextByMessageProcessingIdMap(
             MessageAdapter adapter, List<MPFPayloadBase> messages, TLOpenTelemetryClientVertxImpl openTelemetryClient) {
         Map<String, Pair<SendSpanContext, Message>> msgProcesingIdToSpanContext = new HashMap<>();
@@ -1373,6 +1381,15 @@ public class MessageUtils {
                 .withInternalRequestHeaders(headers);
     }
 
+    /**
+     * Initiates a span for message processing using the tracing policy derived from the message headers.
+     *
+     * @param openTelemetryClient  OpenTelemetry client
+     * @param logger               context logger
+     * @param processMessageOpInfo operation information for the span
+     * @param header               internal request header
+     * @return operation representing the started span, or {@code null} if span initialization fails
+     */
     public static Try<TLOperation> initiateSpan(TLOpenTelemetryClientVertxImpl openTelemetryClient,
                                                 ContextLogger logger,
                                                 TraceMessageOperationInformation processMessageOpInfo,
@@ -1388,6 +1405,16 @@ public class MessageUtils {
                 });
     }
 
+    /**
+     * Ends a previously started message sending span.
+     *
+     * @param openTelemetryClient  OpenTelemetry client
+     * @param logger               context logger
+     * @param operation            operation representing the span to end
+     * @param processMessageOpInfo operation information for the span
+     * @param exception            exception to associate with the span, if any
+     * @return empty result when the span end operation completes, or {@code null} if ending the span fails
+     */
     public static Try<Void> endSpan(TLOpenTelemetryClientVertxImpl openTelemetryClient,
                                     ContextLogger logger,
                                     TLOperation operation,
@@ -1400,9 +1427,17 @@ public class MessageUtils {
                 });
     }
 
+    /**
+     * Starts a send span for the given message and packages the tracing metadata needed to end it later.
+     *
+     * @param message              message being sent
+     * @param messageAdapter       message adapter
+     * @param openTelemetryClient  OpenTelemetry client
+     * @return send span context containing the operation info and started operation
+     */
     private static Try<SendSpanContext> startSendSpan(Message message,
-                                               MessageAdapter messageAdapter,
-                                               TLOpenTelemetryClientVertxImpl openTelemetryClient) {
+                                                      MessageAdapter messageAdapter,
+                                                      TLOpenTelemetryClientVertxImpl openTelemetryClient) {
         ModuleContext moduleContext = messageAdapter.getModuleContext();
         TraceMessageOperationInformation opInfo = buildSpanOperationInfo(message, moduleContext, SEND_MESSAGE);
 
@@ -1413,6 +1448,9 @@ public class MessageUtils {
                 .map(ign -> new SendSpanContext(opInfo, opRef.get()));
     }
 
+    /**
+     * Holder for the tracing data associated with a send span.
+     */
     public static final class SendSpanContext {
         private final TraceMessageOperationInformation opInfo;
         private final TLOperation operation;

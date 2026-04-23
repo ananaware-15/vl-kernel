@@ -519,11 +519,8 @@ public class RequestMessageUtils {
                             .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
                             .withSendNoResponse(isSendNoResponse);
                     if (isSendNoResponse) {
-                        //TODO Rohan verify if this is needed
-                        // if (!Boolean.TRUE.equals(header.getEnableTracing())) {
                         HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
                         headers.setLicensePlate(trimLicensePlate(logger, header.getLicensePlate()));
-                        //}
                         headers.setStack(trimStack(logger, header.getStack()));
                     }
                     return message;

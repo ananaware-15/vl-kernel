@@ -6,12 +6,12 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
-import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLS3ClientRxImpl;
+import com.tracelink.dnp.testutils.featureflags.MockFeatureFlagClient;
 import com.tracelink.dnp.testutils.featureflags.MockFeatureFlagClientProvider;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -32,18 +32,14 @@ import java.util.Map;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.eq;
 
 public class EsClientJsTest extends JsTestBase {
     private static final String SCRIPT_LOCATION = "src/test/resources/js/context/worldview/elasticsearch/esClientTest.js";
 
     @BeforeClass
     public static void beforeClass() {
-        var featureFlagClient = Mockito.mock(FeatureFlagClient.class);
-        Mockito.when(featureFlagClient.check(eq(JavaScriptOptions.USE_FAST_TO_GUEST_OBJECT.name()), anyBoolean()))
-                .thenReturn(true);
-        MockFeatureFlagClientProvider.setClient(featureFlagClient);
+        Map<String, Boolean> featureFlags = Map.of(JavaScriptOptions.USE_FAST_TO_GUEST_OBJECT.name(), true);
+        MockFeatureFlagClientProvider.setClient(new MockFeatureFlagClient(featureFlags));
     }
 
     public EsClientJsTest() {

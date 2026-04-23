@@ -949,8 +949,9 @@ public class MPFErrorHandlingUtil {
                                         .error("Error encountered getting and updating the message that triggered the "
                                                 + "initial error with s3MessageKey: "
                                                 + parentMessageEntry.getS3MessageKey(), s3Err);
+                                return getErrorHandlingException(err, s3Err, moduleContext);
                             }
-                            return getErrorHandlingException(err, s3Err, moduleContext);
+                            return Single.error(err);
                         }));
     }
 

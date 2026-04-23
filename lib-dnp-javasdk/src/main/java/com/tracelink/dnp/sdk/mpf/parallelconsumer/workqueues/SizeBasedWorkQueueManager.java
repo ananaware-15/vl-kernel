@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -131,10 +131,19 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
             if (record.isPresent()) {
                 // to track partitions that are in the middle of processing
                 partitionsCurrentlyProcessingMessage.add(topicPartition);
+            } else {
+                logger.info("Attempted to take a record for partition {} from the partition queue for work "
+                        + "classification {}, but no record was found.", topicPartition, workClassification);
             }
 
             return record;
         }
+    }
+
+    @Override
+    protected String getImplementationSpecificStateSnapshot() {
+        return ", partitionsAwareOf=" + snapshotTopicPartitions(partitionsAwareOf)
+                + ", workQueueMap=" + snapshotWorkQueueMap(workQueueMap);
     }
 
     @Override
@@ -209,11 +218,13 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
         super.partitionsRevoked(revokedPartitions);
         workQueueMap.values().forEach(queue -> queue.removeIf(revokedPartitions::contains));
+        partitionsAwareOf.removeIf(revokedPartitions::contains);
     }
 
     @Override
     public void clearQueues() {
         super.clearQueues();
         workQueueMap.values().forEach(ConcurrentLinkedQueue::clear);
+        partitionsAwareOf.clear();
     }
 }

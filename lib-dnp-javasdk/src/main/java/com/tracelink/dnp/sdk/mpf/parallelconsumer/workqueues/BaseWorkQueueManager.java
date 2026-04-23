@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -33,9 +33,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_SQS_WORKER_QUEUE_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
@@ -46,7 +48,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
  * Created by Alex Stucki on 16DEC2024
  */
 public abstract class BaseWorkQueueManager {
-
     protected final PartitionQueueManager partitionQueueManager;
     protected final Map<TopicPartition, Long> lockedPartitionToAssignmentTimeMap = new ConcurrentHashMap<>();
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
@@ -61,11 +62,13 @@ public abstract class BaseWorkQueueManager {
     private final long maxMessageProcessingTimeInMs;
     private final String consumerGroupName;
     private final boolean isSqsWorkerQueue;
+    private final Disposable workQueueStateLoggingDisposable;
     private Disposable lockedPartitionsDisposable;
     private Disposable partitionsNotProcessingDisposable;
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
     protected final Vertx vertx;
     public static final int DEFAULT_WAIT_CYCLE_INTERVAL_MS = 2000;
+    private static final long WORK_QUEUE_STATE_LOG_PERIOD_MIN = 1;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                    Set<WorkClassification> workClassifications,
@@ -87,6 +90,7 @@ public abstract class BaseWorkQueueManager {
         this.vertx = vertx;
         this.logger = logger;
         initWorkerQueueSizeMetric(metricRegistry, workClassifications);
+        this.workQueueStateLoggingDisposable = initWorkQueueStateLogging();
     }
 
     /**
@@ -100,12 +104,35 @@ public abstract class BaseWorkQueueManager {
                                             Set<WorkClassification> workClassifications);
 
     /**
+     * Get the implementation-specific portion of the work queue state log.
+     *
+     * @return Implementation-specific work queue state string prefixed with a comma.
+     */
+    protected abstract String getImplementationSpecificStateSnapshot();
+
+    /**
      * Get the name of the metric based on whether the work queues are for kafka or SQS messages.
      *
      * @return Worker queue size metric name.
      */
     protected String getWorkerQueueSizeMetricName() {
         return isSqsWorkerQueue ? PC_SQS_WORKER_QUEUE_SIZE : PC_WORKER_QUEUE_SIZE;
+    }
+
+    /**
+     * Create a periodic debug log which snapshots the current work queue manager state.
+     *
+     * @return Disposable for the interval started for logging work queue manager state.
+     */
+    private Disposable initWorkQueueStateLogging() {
+        return Observable.interval(WORK_QUEUE_STATE_LOG_PERIOD_MIN, TimeUnit.MINUTES, Schedulers.io())
+                .subscribe(ign -> logger.debug(() ->
+                        (isSqsWorkerQueue ? "SQS" : "Kafka") + " work queue state: "
+                        + "partitionsCurrentlyProcessingMessage="
+                        + snapshotTopicPartitions(partitionsCurrentlyProcessingMessage)
+                        + ", partitionsNotProcessing=" + snapshotTopicPartitions(partitionsNotProcessing)
+                        + ", lockedPartitions=" + snapshotTopicPartitions(lockedPartitionToAssignmentTimeMap.keySet())
+                        + getImplementationSpecificStateSnapshot()));
     }
 
     /**
@@ -174,6 +201,7 @@ public abstract class BaseWorkQueueManager {
     public void clearQueues() {
         partitionToWaitCycleTimerId.forEach(((topicPartition, timerId) -> vertx.cancelTimer(timerId)));
         partitionToWaitCycleTimerId.clear();
+        workQueueStateLoggingDisposable.dispose();
         lockedPartitionToAssignmentTimeMap.clear();
         partitionsNotProcessing.clear();
     }
@@ -427,6 +455,42 @@ public abstract class BaseWorkQueueManager {
      */
     private boolean isPartitionPollingPaused() {
         return Objects.isNull(partitionsNotProcessingDisposable) || partitionsNotProcessingDisposable.isDisposed();
+    }
+
+    /**
+     * Snapshot a collection of topic partitions into a deterministic string representation.
+     *
+     * @param topicPartitions Topic partitions to snapshot
+     * @return Sorted string representation of the topic partitions
+     */
+    protected String snapshotTopicPartitions(Iterable<TopicPartition> topicPartitions) {
+        TreeMap<String, List<Integer>> partitionsByTopic = new TreeMap<>();
+        for (TopicPartition topicPartition : topicPartitions) {
+            partitionsByTopic
+                    .computeIfAbsent(topicPartition.getTopic(), key -> new java.util.ArrayList<>())
+                    .add(topicPartition.getPartition());
+        }
+        return partitionsByTopic.entrySet().stream()
+                .map(entry -> entry.getKey() + "=" + entry.getValue().stream()
+                        .sorted()
+                        .map(String::valueOf)
+                        .collect(Collectors.joining(", ", "[", "]")))
+                .collect(Collectors.joining(", ", "[", "]"));
+    }
+
+    /**
+     * Snapshot work queues by work classification into a deterministic string representation.
+     *
+     * @param queueMap Work queue map to snapshot
+     * @return Sorted string representation of the work queue map
+     */
+    protected String snapshotWorkQueueMap(Map<WorkClassification, ? extends Iterable<TopicPartition>> queueMap) {
+        TreeMap<String, String> snapshot = new TreeMap<>();
+        queueMap.forEach((workClassification, topicPartitions) ->
+                snapshot.put(workClassification.toString(), snapshotTopicPartitions(topicPartitions)));
+        return snapshot.entrySet().stream()
+                .map(entry -> entry.getKey() + "=" + entry.getValue())
+                .collect(Collectors.joining(", ", "{", "}"));
     }
 
     /**

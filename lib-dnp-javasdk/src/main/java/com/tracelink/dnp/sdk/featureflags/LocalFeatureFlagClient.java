@@ -9,10 +9,20 @@ class LocalFeatureFlagClient implements FeatureFlagClient {
     static final boolean IS_EXIST = true;
 
     @Override
+    public Single<Boolean> checkRx(String flag, boolean defaultValue) {
+        return Single.just(defaultValue);
+    }
+
+    @Override
     public Single<Boolean> checkRx(String flag, boolean defaultValue, DnpContextRx context) {
         context.log().info("FeatureToggleClient: running locally, returning default value [{}] for flag [{}]",
                 defaultValue, flag);
         return Single.just(defaultValue);
+    }
+
+    @Override
+    public boolean check(String flag, boolean defaultValue) {
+        return defaultValue;
     }
 
     @Override
@@ -30,10 +40,20 @@ class LocalFeatureFlagClient implements FeatureFlagClient {
     }
 
     @Override
+    public Single<Boolean> isExistRx(String flag) {
+        return Single.just(IS_EXIST);
+    }
+
+    @Override
     public Single<Boolean> isExistRx(DnpContextRx context, String flag) {
         context.log().info("FeatureToggleClient: running locally, returning [{}] for flag [{}]",
                 IS_EXIST, flag);
         return Single.just(IS_EXIST);
+    }
+
+    @Override
+    public boolean isExist(String flag) {
+        return IS_EXIST;
     }
 
     @Override

@@ -14,6 +14,7 @@ import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -30,7 +31,7 @@ public class BusinessMetricClientJs extends BusinessMetricClientBase {
      * @param interop - Polyglot interop
      */
     public BusinessMetricClientJs(BusinessMetricClientBase client, PolyglotInterop interop) {
-        super(client.getModuleContext(), client.getHeaders(), client.getTokenClient(), client.getMessageClient());
+        super(client);
         this.interop = interop;
     }
 
@@ -49,13 +50,16 @@ public class BusinessMetricClientJs extends BusinessMetricClientBase {
             returnType = @JsReturnType(type = Promise.class, genericType = JsVoid.class))
     @HostAccess.Export
     public Value emitMetric(TLJsonObject metric) {
-        return emitMetrics(List.of(metric));
+        var result = sendMetrics(List.of(metric), utcNow());
+        return interop.toAsyncEmpty(result);
     }
 
     /**
      * Emit business metrics.
      *
-     * @param metrics - Metrics to emit
+     * @param maps - Metrics to emit.  Need to use {@code List<Map<String, Object>>} as GraalVM
+     *             represents JavaScript objects as maps - due to Java type erasure Graal is unable to
+     *             transform the Map into any other type.
      * @return A Completable that completes when all metrics have been sent.
      */
     @JsFunction(description = "Emit business metrics.",
@@ -67,8 +71,9 @@ public class BusinessMetricClientJs extends BusinessMetricClientBase {
             },
             returnType = @JsReturnType(type = Promise.class, genericType = Void.class))
     @HostAccess.Export
-    public Value emitMetrics(List<TLJsonObject> metrics) {
-        Objects.requireNonNull(metrics, "metrics cannot be null");
+    public Value emitMetrics(List<Map<String, Object>> maps) {
+        Objects.requireNonNull(maps, "metrics cannot be null");
+        List<TLJsonObject> metrics = maps.stream().map(TLJsonObject::of).toList();
 
         var result = sendMetrics(metrics, utcNow());
         return interop.toAsyncEmpty(result);

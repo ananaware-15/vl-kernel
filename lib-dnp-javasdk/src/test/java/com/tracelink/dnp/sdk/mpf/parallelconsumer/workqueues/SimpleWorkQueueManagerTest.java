@@ -1,20 +1,22 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.SqsPartitionQueueManager;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
@@ -36,7 +38,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManagerTest.TOPIC_NAME_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getKafkaConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_SQS_WORKER_QUEUE_SIZE;
@@ -48,6 +53,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -69,6 +75,8 @@ public class SimpleWorkQueueManagerTest {
     private DefaultMetricRegistry metricRegistry;
     private DistributionSummary summary;
     private DistributionSummary sqsSummary;
+    private ContextLogger logger;
+    private TestScheduler testScheduler;
 
     @BeforeClass
     public static void before() {
@@ -87,6 +95,8 @@ public class SimpleWorkQueueManagerTest {
 
     @Before
     public void beforeEach() {
+        testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         vertx = mock(Vertx.class);
         metricRegistry = mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
@@ -102,6 +112,7 @@ public class SimpleWorkQueueManagerTest {
                 .thenReturn(summary);
         when(metricRegistry.summary(eq(SimpleWorkQueueManager.class), eq(PC_SQS_WORKER_QUEUE_SIZE), anyList()))
                 .thenReturn(sqsSummary);
+        logger = spy(UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.useRedisOffsetManagement()).thenReturn(false);
@@ -109,7 +120,7 @@ public class SimpleWorkQueueManagerTest {
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
         workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, parallelConsumerConfig,
-                metricRegistry, vertx, UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
+                metricRegistry, vertx, logger);
     }
 
     @Test
@@ -135,6 +146,9 @@ public class SimpleWorkQueueManagerTest {
 
         Set<TopicPartition> partitionsCurrentlyProcessingMessage = Whitebox.getInternalState(workQueueManager, "partitionsCurrentlyProcessingMessage");
         assertTrue(partitionsCurrentlyProcessingMessage.isEmpty());
+
+        verify(logger).info("Attempted to take a record for partition {}"
+                + " from the partition queue, but no record was found.", topicPartition);
     }
 
     @Test
@@ -146,7 +160,7 @@ public class SimpleWorkQueueManagerTest {
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.of(new MessageHolder(expectedRecord)));
         when(partitionQueueManager.peekRecord(topicPartition)).thenReturn(Optional.of(expectedRecord));
 
-        TestUtils.sleep(1000);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         Optional<MessageHolder> result = workQueueManager.takeRecord(workQueueManager.getSimpleWorkClassification());
 
@@ -270,7 +284,7 @@ public class SimpleWorkQueueManagerTest {
 
         workQueueManager.assignPartitions(Set.of(t1p0, t1p1));
 
-        UnitTestUtils.sleep(2000);
+        testScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
 
         assertTrue(workQueueManager.takeRecord(workQueueManager.getSimpleWorkClassification()).isPresent());
 
@@ -302,6 +316,45 @@ public class SimpleWorkQueueManagerTest {
         timerHandlerCaptor.getValue().handle(1234L);
         verify(metricRegistry, times(1)).summary(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList());
         verify(summary).record(4.0);
+    }
+
+    @Test
+    public void testStateSnapshotLogging() {
+        TopicPartition processingPartition1 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition processingPartition2 = new TopicPartition(TOPIC_NAME, 2);
+        TopicPartition processingPartition3 = new TopicPartition(TOPIC_NAME_2, 1);
+        TopicPartition waitingPartition1 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition waitingPartition2 = new TopicPartition(TOPIC_NAME_2, 0);
+        TopicPartition lockedPartition1 = new TopicPartition(TOPIC_NAME, 3);
+        TopicPartition lockedPartition2 = new TopicPartition(TOPIC_NAME_2, 4);
+        TopicPartition queuedPartition1 = new TopicPartition(TOPIC_NAME, 4);
+        TopicPartition queuedPartition2 = new TopicPartition(TOPIC_NAME, 6);
+        TopicPartition queuedPartition3 = new TopicPartition(TOPIC_NAME_2, 2);
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition1);
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition2);
+        workQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition3);
+        workQueueManager.partitionsNotProcessing.add(waitingPartition1);
+        workQueueManager.partitionsNotProcessing.add(waitingPartition2);
+        workQueueManager.lockedPartitionToAssignmentTimeMap.put(lockedPartition1, 100L);
+        workQueueManager.lockedPartitionToAssignmentTimeMap.put(lockedPartition2, 200L);
+        ConcurrentLinkedQueue<TopicPartition> workQueue = Whitebox.getInternalState(workQueueManager, "workQueue");
+        workQueue.add(queuedPartition1);
+        workQueue.add(queuedPartition2);
+        workQueue.add(queuedPartition3);
+
+        testScheduler.advanceTimeBy(1, java.util.concurrent.TimeUnit.MINUTES);
+
+        ArgumentCaptor<Supplier<String>> debugCaptor = ArgumentCaptor.forClass(Supplier.class);
+        verify(logger).debug(debugCaptor.capture());
+        String logMessage = debugCaptor.getValue().get();
+        assertTrue(logMessage.contains("partitionsCurrentlyProcessingMessage=["
+                + TOPIC_NAME_2 + "=[1], " + TOPIC_NAME + "=[0, 2]]"));
+        assertTrue(logMessage.contains("partitionsNotProcessing=["
+                + TOPIC_NAME_2 + "=[0], " + TOPIC_NAME + "=[1]]"));
+        assertTrue(logMessage.contains("lockedPartitions=["
+                + TOPIC_NAME_2 + "=[4], " + TOPIC_NAME + "=[3]]"));
+        assertTrue(logMessage.contains("workQueue=["
+                + TOPIC_NAME_2 + "=[2], " + TOPIC_NAME + "=[4, 6]]"));
     }
 
     @Test

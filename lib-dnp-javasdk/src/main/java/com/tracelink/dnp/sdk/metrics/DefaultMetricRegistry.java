@@ -15,6 +15,7 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -318,6 +319,20 @@ public class DefaultMetricRegistry implements MetricClient {
      */
     public Timer timer(Class<?> owningClass, String name, List<Pair<String, String>> tags) {
         return MeterBuilder.buildTimer(registry, name(owningClass, name), tags(tags));
+    }
+
+    /**
+     * Measures the time taken for short tasks and the count of these tasks.
+     *
+     * @param owningClass - Class which owns the metric
+     * @param name        - The name of the metric
+     * @param tags        - Sequence of dimensions for breaking down the name
+     * @param publishHistogram  - Boolean whether to publish percentiles
+     * @return A new or existing timer
+     */
+    public Timer timer(Class<?> owningClass, String name, List<Pair<String, String>> tags,
+                       boolean publishHistogram) {
+        return MeterBuilder.buildTimer(registry, name(owningClass, name), tags(tags), publishHistogram);
     }
 
     /**

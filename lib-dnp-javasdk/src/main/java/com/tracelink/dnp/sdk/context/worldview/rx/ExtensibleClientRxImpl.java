@@ -53,7 +53,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     @Override
     public Single<WriteResult> upsert(String payload, WriteContext writeContext) {
         ExtensibleWriteResultImpl result = new ExtensibleWriteResultImpl();
-        result.responseMetadata().put("type", type); // adapt API if needed
+        writeContext.getContextLogger().info("ExtensibleClient upsert request called  for type: " + type);
         return Single.just(result);
     }
 
@@ -67,7 +67,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     @Override
     public Single<SearchResult> search(String queryString, ReadContext readContext) {
         ExtensibleSearchResultImpl result = new ExtensibleSearchResultImpl();
-        result.responseMetadata().put("type", type);
+        readContext.getContextLogger().info("ExtensibleClient search request called  for type: " + type);
         return Single.just(result);
     }
 
@@ -81,7 +81,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     @Override
     public Single<ReadResult> get(String id, ReadContext readContext) {
         ExtensibleReadResultImpl result = new ExtensibleReadResultImpl();
-        result.responseMetadata().put("type", type);
+        readContext.getContextLogger().info("ExtensibleClient get request called  for type: " + type);
         return Single.just(result);
     }
 

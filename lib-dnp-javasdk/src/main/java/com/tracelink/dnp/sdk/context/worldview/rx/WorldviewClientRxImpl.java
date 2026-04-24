@@ -56,6 +56,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
         this.lakehouseClientRx = getProxy(builder.lakehouseClientRx, LakehouseClientRx.class);
         this.extensibleClientRx = getProxy(builder.extensibleClient, ExtensibleClientRx.class);
+
         this.setExtensibleClientType = (type) -> {
             if (builder.extensibleClient instanceof ExtensibleClientRxImpl) {
                 ((ExtensibleClientRxImpl) builder.extensibleClient).setType(type);

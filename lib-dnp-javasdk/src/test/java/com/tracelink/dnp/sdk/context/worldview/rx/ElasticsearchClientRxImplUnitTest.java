@@ -26,7 +26,9 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchCustomizationC
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.SemanticSearchToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.common.schema.*;
@@ -113,6 +115,11 @@ public class ElasticsearchClientRxImplUnitTest {
     private static final String TEST_OWNER_ID = "test-owner";
     private static final String TEST_APP_NAME = "datamesh-pipeline-manager";
     private static final String TEST_DATASPACE = "test-dataspace";
+
+    static {
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(ElasticsearchClientRxImplUnitTest.class);
+        FeatureFlagClientProviderImpl.initialize(logger).blockingAwait();
+    }
 
     @Before
     public void setUp() throws Exception {

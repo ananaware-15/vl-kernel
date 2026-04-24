@@ -71,4 +71,24 @@ public class MeterBuilder {
                 .distributionStatisticBufferLength(BUFFER_LENGTH)
                 .register(registry);
     }
+
+    /**
+     * Build a Timer meter.
+     *
+     * @param registry - Meter registry
+     * @param name     - Meter name
+     * @param tags     - Meter tags
+     * @param publishHistogram  - Meter boolean whether to publish percentiles
+     * @return Timer meter
+     */
+    public static Timer buildTimer(MeterRegistry registry, String name, Iterable<Tag> tags,
+                                   boolean publishHistogram) {
+        return Timer.builder(name)
+                .tags(tags)
+                .publishPercentileHistogram(publishHistogram)
+                .minimumExpectedValue(Duration.ofMillis(1))
+                .distributionStatisticExpiry(EXPIRY)
+                .distributionStatisticBufferLength(BUFFER_LENGTH)
+                .register(registry);
+    }
 }

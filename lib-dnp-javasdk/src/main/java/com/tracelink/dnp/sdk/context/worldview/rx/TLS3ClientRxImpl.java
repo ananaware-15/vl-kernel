@@ -190,7 +190,6 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                 cacheKeyForOptimisticLocking)
                 .andThen(Single.defer(() -> upsertModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options,
                         elasticsearchClientRx, esIndexTypeEnum)))
-                .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {

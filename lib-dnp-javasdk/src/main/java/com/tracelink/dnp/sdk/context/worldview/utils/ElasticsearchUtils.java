@@ -44,7 +44,6 @@ import org.opensearch.client.RestHighLevelClient;
 import org.opensearch.client.indices.GetIndexTemplatesRequest;
 import org.opensearch.client.indices.GetIndexTemplatesResponse;
 import org.opensearch.client.indices.GetMappingsRequest;
-import org.opensearch.client.indices.IndexTemplatesExistRequest;
 import org.opensearch.client.indices.PutIndexTemplateRequest;
 import org.opensearch.client.indices.PutMappingRequest;
 import org.opensearch.cluster.metadata.AliasMetadata;
@@ -472,7 +471,7 @@ public class ElasticsearchUtils {
                     .getMapping(getMappingsRequest, RequestOptions.DEFAULT);
             var mappingMetadata = getMappingsResponse.mappings().values().stream().findFirst().get();
             mappingFromServer.set(mappingMetadata.getSourceAsMap());
-            updateTemplate(restHighLevelClient, mappingFromServer.get(), type);
+            updateTemplate(restHighLevelClient, mappingFromServer.get(), type, contextLogger);
             return response;
         }).getOrElseGet(ex -> fallbackWithExceptionHandling(ex, restHighLevelClient, contextLogger, type, mapping,
                 mappingFromServer.get()));
@@ -490,6 +489,7 @@ public class ElasticsearchUtils {
      *                                        it will add/override existing settings the template currently has
      * @param existingTemplatesInServer       Optional Parameter - If this parameter is not supplied,
      *                                        the method will refetch the templates.
+     * @param contextLogger                   contextLogger to capture the logs
      * @return Response
      * @throws IOException exception
      */
@@ -497,77 +497,118 @@ public class ElasticsearchUtils {
                                                       RestHighLevelClient restHighLevelClient,
                                                       Map<String, Object> newMappingToPersist,
                                                       Settings modificationsToExistingSettings,
-                                                      GetIndexTemplatesResponse existingTemplatesInServer)
+                                                      GetIndexTemplatesResponse existingTemplatesInServer,
+                                                      ContextLogger contextLogger)
             throws IOException {
         var indexTemplateName = BaseElasticsearchClient.getIndexByType(type) + "_template";
-        IndexTemplatesExistRequest indexTemplatesExistRequest =
-                new IndexTemplatesExistRequest(indexTemplateName);
-
+        contextLogger.debug("updateTemplate invoked for type: {}, template: {}, hasNewMapping: {}, "
+                        + "hasSettingsOverride: {}, hasCachedTemplateResponse: {}",
+                type, indexTemplateName, newMappingToPersist != null,
+                modificationsToExistingSettings != null, existingTemplatesInServer != null);
         var response = new AcknowledgedResponse(false);
-        boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
-                RequestOptions.DEFAULT);
-        if (indexTemplateExists) {
-            GetIndexTemplatesResponse getTemplatesResponse = existingTemplatesInServer;
-            if (getTemplatesResponse == null) {
-                getTemplatesResponse = getIndexTemplatesFromServer(restHighLevelClient, indexTemplateName);
+        GetIndexTemplatesResponse getTemplatesResponse = existingTemplatesInServer;
+        if (getTemplatesResponse == null) {
+            contextLogger.debug("updateTemplate No existing template provided for template: {}. Fetching "
+                    + "template from OpenSearch using GET template API.", indexTemplateName);
+            getTemplatesResponse = getIndexTemplatesFromServer(restHighLevelClient, indexTemplateName, contextLogger);
+        } else {
+            contextLogger.debug("updateTemplate Using existing template response for template: {} with template "
+                            + "count: {}", indexTemplateName, getTemplatesResponse.getIndexTemplates().size());
+        }
+        if (getTemplatesResponse == null) {
+            contextLogger.debug("updateTemplate Template: {} does not exist in OpenSearch. Skipping template "
+                            + "update.", indexTemplateName);
+            return response;
+        }
+        contextLogger.debug("updateTemplate Fetched template response for template: {} with template count: {}",
+                indexTemplateName, getTemplatesResponse.getIndexTemplates().size());
+        if (getTemplatesResponse.getIndexTemplates().size() == 1) {
+            var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
+            contextLogger.debug("updateTemplate Preparing putTemplate request for template: {}. Existing settings "
+                            + "count: {}, "
+                            + "existing patterns count: {}, existing aliases count: {}, reusingExistingMapping: {}",
+                    indexTemplateName, templateFromServer.settings().keySet().size(),
+                    templateFromServer.patterns().size(), templateFromServer.aliases().size(),
+                    newMappingToPersist == null);
+            PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplateName);
+            // MasterTimeout is set to 8 mins by considering 5 mins is not enough in case of mapping is
+            // too large.
+            putIndexTemplateRequest.masterNodeTimeout(TimeValue.timeValueSeconds(480));
+
+            //A. Settings
+            Settings.Builder settingsBuilder = Settings.builder();
+            settingsBuilder.put(templateFromServer.settings());
+            if (modificationsToExistingSettings != null) {
+                settingsBuilder.put(modificationsToExistingSettings);
             }
-            if (getTemplatesResponse.getIndexTemplates().size() == 1) {
-                var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
-                PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplateName);
-                // MasterTimeout is set to 8 mins by considering 5 mins is not enough in case of mapping is
-                // too large.
-                putIndexTemplateRequest.masterNodeTimeout(TimeValue.timeValueSeconds(480));
+            Settings newSettings = settingsBuilder.build();
+            putIndexTemplateRequest.settings(newSettings);
 
-                //A. Settings
-                Settings.Builder settingsBuilder = Settings.builder();
-                settingsBuilder.put(templateFromServer.settings());
-                if (modificationsToExistingSettings != null) {
-                    settingsBuilder.put(modificationsToExistingSettings);
-                }
-                Settings newSettings = settingsBuilder.build();
-                putIndexTemplateRequest.settings(newSettings);
+            //B. Aliases
+            var existingAliasesFromServer = templateFromServer.aliases()
+                    .get(BaseElasticsearchClient
+                            .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.READ))
+                    .toXContent(XContentFactory.jsonBuilder().startObject(), AliasMetadata.EMPTY_PARAMS)
+                    .endObject();
+            putIndexTemplateRequest.aliases(existingAliasesFromServer);
 
-                //B. Aliases
-                var existingAliasesFromServer = templateFromServer.aliases()
-                        .get(BaseElasticsearchClient
-                                .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.READ))
-                        .toXContent(XContentFactory.jsonBuilder().startObject(), AliasMetadata.EMPTY_PARAMS)
-                        .endObject();
-                putIndexTemplateRequest.aliases(existingAliasesFromServer);
+            //C. Patterns
+            putIndexTemplateRequest.patterns(templateFromServer.patterns());
 
-                //C. Patterns
-                putIndexTemplateRequest.patterns(templateFromServer.patterns());
-
-                //D. Mappings
-                if (newMappingToPersist != null) {
-                    putIndexTemplateRequest.mapping(newMappingToPersist);
-                } else {
-                    //Else - use existing mapping from the template.
-                    putIndexTemplateRequest.mapping(templateFromServer.mappings().getSourceAsMap());
-                }
-
-                response = restHighLevelClient
-                        .indices()
-                        .putTemplate(putIndexTemplateRequest, RequestOptions.DEFAULT);
+            //D. Mappings
+            if (newMappingToPersist != null) {
+                putIndexTemplateRequest.mapping(newMappingToPersist);
+            } else {
+                //Else - use existing mapping from the template.
+                putIndexTemplateRequest.mapping(templateFromServer.mappings().getSourceAsMap());
             }
+
+            contextLogger.debug("updateTemplate Executing putTemplate for template: {} with master timeout "
+                            + "seconds: {}", indexTemplateName, 480);
+            response = restHighLevelClient
+                    .indices()
+                    .putTemplate(putIndexTemplateRequest, RequestOptions.DEFAULT);
+            contextLogger.debug("updateTemplate putTemplate completed for template: {} with acknowledged "
+                            + "response: {}", indexTemplateName, response.isAcknowledged());
+        } else {
+            contextLogger.debug("updateTemplate Skipping updateTemplate for template: {} because template count "
+                            + "returned was: {}", indexTemplateName, getTemplatesResponse.getIndexTemplates().size());
         }
         return response;
     }
 
     public static void updateTemplate(RestHighLevelClient restHighLevelClient,
                                       Map<String, Object> mappingFromServer,
-                                      ESIndexTypeEnum type) throws IOException {
-        updateTemplate(type, restHighLevelClient, mappingFromServer, null, null);
+                                      ESIndexTypeEnum type,
+                                      ContextLogger contextLogger) throws IOException {
+        updateTemplate(type, restHighLevelClient, mappingFromServer, null, null, contextLogger);
     }
 
 
     static GetIndexTemplatesResponse getIndexTemplatesFromServer(RestHighLevelClient restHighLevelClient,
-                                                                 String indexTemplateName) throws IOException {
+                                                                 String indexTemplateName,
+                                                                 ContextLogger contextLogger) throws IOException {
         GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest(indexTemplateName);
-        GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
-                .indices()
-                .getIndexTemplate(getIndexTemplatesRequest, RequestOptions.DEFAULT);
-        return getTemplatesResponse;
+        contextLogger.debug("getIndexTemplatesFromServer Fetching template from OpenSearch using GET template "
+                        + "API for template: {}", indexTemplateName);
+        try {
+            GetIndexTemplatesResponse response = restHighLevelClient
+                    .indices()
+                    .getIndexTemplate(getIndexTemplatesRequest, RequestOptions.DEFAULT);
+            contextLogger.debug("getIndexTemplatesFromServer GET template API succeeded for template: {} "
+                            + "with template count: {}", indexTemplateName, response.getIndexTemplates().size());
+            return response;
+        } catch (OpenSearchStatusException ex) {
+            if (RestStatus.NOT_FOUND.equals(ex.status())) {
+                contextLogger.debug("getIndexTemplatesFromServer Template: {} not found in OpenSearch. "
+                                + "Returning null response.", indexTemplateName);
+                return null;
+            }
+            contextLogger.error("getIndexTemplatesFromServer GET template API failed for template: {} "
+                            + "with status: {}, detailedMessage: {}", indexTemplateName, ex.status(),
+                    ex.getDetailedMessage());
+            throw ex;
+        }
     }
 
     /**
@@ -681,7 +722,8 @@ public class ElasticsearchUtils {
 
                     restHighLevelClient.indices().putSettings(updateSettingsRequest,
                             RequestOptions.DEFAULT);
-                    return updateTemplate(type, restHighLevelClient, mappingFromServer, newSettings, null);
+                    return updateTemplate(type, restHighLevelClient, mappingFromServer, newSettings, null,
+                            contextLogger);
                 }));
         return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
     }

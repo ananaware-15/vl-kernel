@@ -3,23 +3,25 @@ package com.tracelink.dnp.sdk.context.rx;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.factory.LakehouseClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.LakehouseClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.LakehouseCredentialsHelper;
+import com.tracelink.dnp.sdk.utils.SchedulersMock;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.wv.utils.common.lakehouse.LakehouseUtils;
 import com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
@@ -27,6 +29,9 @@ import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.util.schema.SchemaUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.sqlclient.Row;
+import io.vertx.sqlclient.RowSet;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -39,35 +44,44 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.reflect.Whitebox;
 
-import java.util.Collections;
+import java.sql.SQLException;
 import java.util.Arrays;
-
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentMap;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.LH_SCHEMAS_KEY;
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseCredentialsHelper.LH_ADMIN_USER;
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseCredentialsHelper.LH_DML_USER;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({DnpContextRxImpl.class, SchemaUtils.class, SchemasRepo.class, AwsHub.class,
-        LakehouseClientRxFactory.class, EnvironmentUtils.class, LakehouseSchemaUtils.class, WvUtils.class})
+        LakehouseClientRxFactory.class, EnvironmentUtils.class, LakehouseSchemaUtils.class,
+        LakehouseCredentialsHelper.class, LakehouseUtils.class, Schedulers.class})
 public class DnpContextRxImplTest extends ContextTestHelper {
 
     @Before
     public void before() throws Exception {
         super.beforeEach();
         mockFeatureToggleClient();
+        Whitebox.<ConcurrentMap<String, Completable>>getInternalState(DnpContextRxImpl.class,
+                "LAKEHOUSE_SCHEMA_INITIALIZERS").clear();
     }
 
     @Test
@@ -141,7 +155,9 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         PowerMockito.doReturn(Completable.complete())
                 .when(contextSpy, "createLakehouseDbTables", same(vertx), same(moduleContext), same(dnpContextRx));
 
-        Whitebox.invokeMethod(contextSpy, "processLakehouseSchemas", vertx, moduleContext, redisClient, dnpContextRx);
+        Completable initializer = Whitebox.invokeMethod(contextSpy, "getOrCreateLakehouseSchemaInitializer",
+                vertx, moduleContext, redisClient, dnpContextRx);
+        initializer.blockingAwait();
 
         PowerMockito.verifyPrivate(contextSpy, times(1))
                 .invoke("loadAllSchemasFromRedisToSchemasRepo", redisClient, dnpContextRx);
@@ -162,7 +178,13 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         PowerMockito.doReturn(Single.error(expectedException))
                 .when(contextSpy, "loadAllSchemasFromRedisToSchemasRepo", redisClient, dnpContextRx);
 
-        Whitebox.invokeMethod(contextSpy, "processLakehouseSchemas", vertx, moduleContext, redisClient, dnpContextRx);
+        Completable initializer = Whitebox.invokeMethod(contextSpy, "getOrCreateLakehouseSchemaInitializer",
+                vertx, moduleContext, redisClient, dnpContextRx);
+        try {
+            initializer.blockingAwait();
+        } catch (RuntimeException ex) {
+            assertThat(ex, is(expectedException));
+        }
 
         PowerMockito.verifyPrivate(contextSpy, times(1))
                 .invoke("loadAllSchemasFromRedisToSchemasRepo", redisClient, dnpContextRx);
@@ -170,7 +192,8 @@ public class DnpContextRxImplTest extends ContextTestHelper {
                 .invoke("insertLakehouseSchemasInRepo", Mockito.anyMap(), Mockito.any(), Mockito.any(), Mockito.any());
         PowerMockito.verifyPrivate(contextSpy, times(0))
                 .invoke("createLakehouseDbTables", Mockito.any(), Mockito.any(), Mockito.any());
-        Mockito.verify(contextLogger, times(1)).error("unexpected error", expectedException);
+        Mockito.verify(contextLogger, times(1))
+                .error("unexpected error while loading Schemas", expectedException);
     }
 
     @Test
@@ -193,7 +216,9 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         PowerMockito.doReturn(Completable.complete())
                 .when(contextSpy, "createLakehouseDbTables", same(vertx), same(moduleContext), same(dnpContextRx));
 
-        Whitebox.invokeMethod(contextSpy, "processLakehouseSchemas", vertx, moduleContext, redisClient, dnpContextRx);
+        Completable initializer = Whitebox.invokeMethod(contextSpy, "getOrCreateLakehouseSchemaInitializer",
+                vertx, moduleContext, redisClient, dnpContextRx);
+        initializer.blockingAwait();
 
         PowerMockito.verifyPrivate(contextSpy, times(1))
                 .invoke("loadAllSchemasFromRedisToSchemasRepo", redisClient, dnpContextRx);
@@ -202,6 +227,109 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         PowerMockito.verifyPrivate(contextSpy, times(1))
                 .invoke("createLakehouseDbTables", vertx, moduleContext, dnpContextRx);
         Mockito.verify(contextLogger, times(1)).error("insertLakehouseSchemasInRepo failed", expectedException);
+    }
+
+    @Test
+    public void testProcessLakehouseSchemasLogsErrorWhenInitializerFails() throws Exception {
+        DnpContextRxImpl contextSpy = PowerMockito.spy(new DnpContextRxImpl(createBuilder()));
+        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
+        RuntimeException expectedException = new RuntimeException("expected initializer failure");
+        SchedulersMock schedulersMock = new SchedulersMock();
+
+        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
+        PowerMockito.doReturn(Completable.error(expectedException))
+                .when(contextSpy, "getOrCreateLakehouseSchemaInitializer", vertx, moduleContext, redisClient, dnpContextRx);
+
+        schedulersMock.setup();
+        try {
+            Whitebox.invokeMethod(contextSpy, "processLakehouseSchemas", vertx, moduleContext, redisClient, dnpContextRx);
+        } finally {
+            schedulersMock.restore();
+        }
+
+        Mockito.verify(contextLogger, times(1)).error("Lakehouse schema processing failed for module="
+                + moduleContext.getModuleName(), expectedException);
+    }
+
+    @Test
+    public void testLakehouseSchemaInitializerRunsOncePerModuleAfterSuccess() throws Exception {
+        DnpContextRxImpl contextSpy = PowerMockito.spy(new DnpContextRxImpl(createBuilder()));
+        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
+        ModuleContext firstModuleContext = Mockito.mock(ModuleContext.class);
+        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
+        Mockito.when(firstModuleContext.getModuleName()).thenReturn("module-a");
+
+        Map<String, String> schemas = Collections.singletonMap("lakehouse/s1", "{\"schema\":\"value\"}");
+
+        PowerMockito.doReturn(Single.just(schemas))
+                .when(contextSpy, "loadAllSchemasFromRedisToSchemasRepo", redisClient, dnpContextRx);
+        PowerMockito.doReturn(Completable.complete())
+                .when(contextSpy, "insertLakehouseSchemasInRepo", eq(schemas), same(vertx), same(dnpContextRx),
+                        same(firstModuleContext));
+        PowerMockito.doReturn(Completable.complete())
+                .when(contextSpy, "createLakehouseDbTables", same(vertx), same(firstModuleContext), same(dnpContextRx));
+
+        Completable firstInitializer = Whitebox.invokeMethod(contextSpy, "getOrCreateLakehouseSchemaInitializer",
+                vertx, firstModuleContext, redisClient, dnpContextRx);
+        firstInitializer.blockingAwait();
+
+        Completable secondInitializer = Whitebox.invokeMethod(contextSpy, "getOrCreateLakehouseSchemaInitializer",
+                vertx, firstModuleContext, redisClient, dnpContextRx);
+        secondInitializer.blockingAwait();
+
+        assertThat(secondInitializer, is(sameInstance(firstInitializer)));
+        PowerMockito.verifyPrivate(contextSpy, times(1))
+                .invoke("loadAllSchemasFromRedisToSchemasRepo", redisClient, dnpContextRx);
+        PowerMockito.verifyPrivate(contextSpy, times(1))
+                .invoke("insertLakehouseSchemasInRepo", schemas, vertx, dnpContextRx, firstModuleContext);
+        PowerMockito.verifyPrivate(contextSpy, times(1))
+                .invoke("createLakehouseDbTables", vertx, firstModuleContext, dnpContextRx);
+    }
+
+    @Test
+    public void testLakehouseSchemaInitializerRunsPerModuleName() throws Exception {
+        DnpContextRxImpl contextSpy = PowerMockito.spy(new DnpContextRxImpl(createBuilder()));
+        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
+        ModuleContext firstModuleContext = Mockito.mock(ModuleContext.class);
+        ModuleContext secondModuleContext = Mockito.mock(ModuleContext.class);
+        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
+        Mockito.when(firstModuleContext.getModuleName()).thenReturn("module-a");
+        Mockito.when(secondModuleContext.getModuleName()).thenReturn("module-b");
+
+        Map<String, String> schemas = Collections.singletonMap("lakehouse/s1", "{\"schema\":\"value\"}");
+
+        PowerMockito.doReturn(Single.just(schemas))
+                .when(contextSpy, "loadAllSchemasFromRedisToSchemasRepo", redisClient, dnpContextRx);
+        PowerMockito.doReturn(Completable.complete())
+                .when(contextSpy, "insertLakehouseSchemasInRepo", eq(schemas), same(vertx), same(dnpContextRx),
+                        same(firstModuleContext));
+        PowerMockito.doReturn(Completable.complete())
+                .when(contextSpy, "insertLakehouseSchemasInRepo", eq(schemas), same(vertx), same(dnpContextRx),
+                        same(secondModuleContext));
+        PowerMockito.doReturn(Completable.complete())
+                .when(contextSpy, "createLakehouseDbTables", same(vertx), same(firstModuleContext), same(dnpContextRx));
+        PowerMockito.doReturn(Completable.complete())
+                .when(contextSpy, "createLakehouseDbTables", same(vertx), same(secondModuleContext), same(dnpContextRx));
+
+        Completable firstInitializer = Whitebox.invokeMethod(contextSpy, "getOrCreateLakehouseSchemaInitializer",
+                vertx, firstModuleContext, redisClient, dnpContextRx);
+        Completable secondInitializer = Whitebox.invokeMethod(contextSpy, "getOrCreateLakehouseSchemaInitializer",
+                vertx, secondModuleContext, redisClient, dnpContextRx);
+
+        firstInitializer.blockingAwait();
+        secondInitializer.blockingAwait();
+
+        assertThat(secondInitializer, is(not(sameInstance(firstInitializer))));
+        PowerMockito.verifyPrivate(contextSpy, times(2))
+                .invoke("loadAllSchemasFromRedisToSchemasRepo", redisClient, dnpContextRx);
+        PowerMockito.verifyPrivate(contextSpy, times(1))
+                .invoke("insertLakehouseSchemasInRepo", schemas, vertx, dnpContextRx, firstModuleContext);
+        PowerMockito.verifyPrivate(contextSpy, times(1))
+                .invoke("insertLakehouseSchemasInRepo", schemas, vertx, dnpContextRx, secondModuleContext);
+        PowerMockito.verifyPrivate(contextSpy, times(1))
+                .invoke("createLakehouseDbTables", vertx, firstModuleContext, dnpContextRx);
+        PowerMockito.verifyPrivate(contextSpy, times(1))
+                .invoke("createLakehouseDbTables", vertx, secondModuleContext, dnpContextRx);
     }
 
     @Test
@@ -314,16 +442,21 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         LakehouseClientRxFactory lakehouseClientRxFactory = Mockito.mock(LakehouseClientRxFactory.class);
         LakehouseClientRxImpl lakehouseClientRx = Mockito.mock(LakehouseClientRxImpl.class);
         Schema schema = Mockito.mock(Schema.class);
+        @SuppressWarnings("unchecked")
+        RowSet<Row> rowSet = Mockito.mock(RowSet.class);
 
         Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
         Mockito.when(schema.getSchemaId()).thenReturn("schema-1");
         Mockito.when(schemaManager.getAllSchemas()).thenReturn(Set.of(schema));
 
         PowerMockito.mockStatic(AwsHub.class);
-        PowerMockito.mockStatic(WvUtils.class);
+        PowerMockito.mockStatic(LakehouseCredentialsHelper.class);
+        PowerMockito.mockStatic(LakehouseUtils.class);
         PowerMockito.when(AwsHub.getInstance(vertx, moduleContext, contextLogger)).thenReturn(awsHub);
-        PowerMockito.when(WvUtils.getLakehouseUserDetails(WvUtils.LH_ADMIN_USER, dnpContextRx))
+        PowerMockito.when(LakehouseCredentialsHelper.getLakehouseUserDetails(LH_ADMIN_USER, dnpContextRx))
                 .thenReturn(Single.just("password"));
+        PowerMockito.when(LakehouseUtils.executeDirect("SELECT 1", true))
+                .thenReturn(Single.just(rowSet));
         Mockito.when(awsHub.getSchemaValidator(SchemaType.LAKEHOUSE)).thenReturn(schemaManager);
 
         PowerMockito.mockStatic(EnvironmentUtils.class);
@@ -333,7 +466,7 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         PowerMockito.whenNew(LakehouseClientRxFactory.class)
                 .withArguments(contextLogger, dnpContextRx)
                 .thenReturn(lakehouseClientRxFactory);
-        Mockito.when(lakehouseClientRxFactory.createAdminClient(vertx, "host", 3306, WvUtils.LH_ADMIN_USER, "password"))
+        Mockito.when(lakehouseClientRxFactory.createAdminClient(vertx, "host", 3306, LH_ADMIN_USER, "password"))
                 .thenReturn(lakehouseClientRx);
 
         PowerMockito.doReturn(Single.just(true))
@@ -351,7 +484,7 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         PowerMockito.verifyPrivate(contextSpy, times(1))
                 .invoke("checkAndCreateLakehouseTable", lakehouseClientRx, schema, dnpContextRx);
         Mockito.verify(contextLogger, times(1)).debug("Schemas for lakehouse size :{}", 1);
-        Mockito.verify(contextLogger, times(1)).debug("createLakehouseDbTables Success id={}", "schema-1");
+        Mockito.verify(contextLogger, times(1)).debug("createLakehouseDbTables Success id=schema-1");
     }
 
     @Test
@@ -366,6 +499,8 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         Schema schemaWithTableFailure = Mockito.mock(Schema.class);
         RuntimeException dbException = new RuntimeException("db failure");
         RuntimeException tableException = new RuntimeException("table failure");
+        @SuppressWarnings("unchecked")
+        RowSet<Row> rowSet = Mockito.mock(RowSet.class);
 
         Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
         Mockito.when(schemaWithDbFailure.getSchemaId()).thenReturn("schema-db-failure");
@@ -373,10 +508,13 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         Mockito.when(schemaManager.getAllSchemas()).thenReturn(Set.of(schemaWithDbFailure, schemaWithTableFailure));
 
         PowerMockito.mockStatic(AwsHub.class);
-        PowerMockito.mockStatic(WvUtils.class);
+        PowerMockito.mockStatic(LakehouseCredentialsHelper.class);
+        PowerMockito.mockStatic(LakehouseUtils.class);
         PowerMockito.when(AwsHub.getInstance(vertx, moduleContext, contextLogger)).thenReturn(awsHub);
-        PowerMockito.when(WvUtils.getLakehouseUserDetails(WvUtils.LH_ADMIN_USER, dnpContextRx))
+        PowerMockito.when(LakehouseCredentialsHelper.getLakehouseUserDetails(LH_ADMIN_USER, dnpContextRx))
                 .thenReturn(Single.just("password"));
+        PowerMockito.when(LakehouseUtils.executeDirect("SELECT 1", true))
+                .thenReturn(Single.just(rowSet));
         Mockito.when(awsHub.getSchemaValidator(SchemaType.LAKEHOUSE)).thenReturn(schemaManager);
 
         PowerMockito.mockStatic(EnvironmentUtils.class);
@@ -386,7 +524,7 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         PowerMockito.whenNew(LakehouseClientRxFactory.class)
                 .withArguments(contextLogger, dnpContextRx)
                 .thenReturn(lakehouseClientRxFactory);
-        Mockito.when(lakehouseClientRxFactory.createAdminClient(vertx, "host", 3306, WvUtils.LH_ADMIN_USER, "password"))
+        Mockito.when(lakehouseClientRxFactory.createAdminClient(vertx, "host", 3306, LH_ADMIN_USER, "password"))
                 .thenReturn(lakehouseClientRx);
 
         PowerMockito.doReturn(Single.error(dbException))
@@ -413,35 +551,39 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         PowerMockito.verifyPrivate(contextSpy, times(1))
                 .invoke("checkAndCreateLakehouseTable", lakehouseClientRx, schemaWithTableFailure, dnpContextRx);
         Mockito.verify(contextLogger, times(1))
-                .error("checkAndCreateLakehouseDb failed for id={}", "schema-db-failure", dbException);
+                .error("checkAndCreateLakehouseDb failed for id= schema-db-failure", dbException);
         Mockito.verify(contextLogger, times(1))
                 .error("checkAndCreateLakehouseTable fail schema=schema-table-failure", tableException);
         Mockito.verify(contextLogger, times(1))
-                .debug("createLakehouseDbTables Success id={}", "schema-db-failure");
+                .debug("createLakehouseDbTables Success id=schema-db-failure");
         Mockito.verify(contextLogger, times(1))
-                .debug("createLakehouseDbTables Success id={}", "schema-table-failure");
+                .debug("createLakehouseDbTables Success id=schema-table-failure");
     }
 
     @Test
     public void testGetLakehouseUsesSecretBackedDmlUser() throws Exception {
         DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
-        SecretClientRx secretClientRx = Mockito.mock(SecretClientRx.class);
         LakehouseClientRxFactory lakehouseClientRxFactory = Mockito.mock(LakehouseClientRxFactory.class);
         LakehouseClientRxImpl lakehouseClientRx = Mockito.mock(LakehouseClientRxImpl.class);
+        @SuppressWarnings("unchecked")
+        RowSet<Row> rowSet = Mockito.mock(RowSet.class);
 
         Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
-        Mockito.when(dnpContextRx.secret()).thenReturn(secretClientRx);
-        Mockito.when(secretClientRx.getGlobalSecret(WvUtils.LH_SECRET_SUBPATH, WvUtils.LH_DML_USER))
-                .thenReturn(Single.just("dml-secret"));
 
         PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.mockStatic(LakehouseCredentialsHelper.class);
+        PowerMockito.mockStatic(LakehouseUtils.class);
+        PowerMockito.when(LakehouseCredentialsHelper.getLakehouseUserDetails(LH_DML_USER, dnpContextRx))
+                .thenReturn(Single.just("dml-secret"));
         PowerMockito.when(EnvironmentUtils.getLakeHouseHost()).thenReturn("host");
         PowerMockito.when(EnvironmentUtils.getLakeHousePort()).thenReturn(3306);
+        PowerMockito.when(LakehouseUtils.executeDirect("SELECT 1", false))
+                .thenReturn(Single.just(rowSet));
 
         PowerMockito.whenNew(LakehouseClientRxFactory.class)
                 .withArguments(contextLogger, dnpContextRx)
                 .thenReturn(lakehouseClientRxFactory);
-        Mockito.when(lakehouseClientRxFactory.createClient(vertx, "host", 3306, WvUtils.LH_DML_USER, "dml-secret"))
+        Mockito.when(lakehouseClientRxFactory.createClient(vertx, "host", 3306, LH_DML_USER, "dml-secret"))
                 .thenReturn(lakehouseClientRx);
 
         @SuppressWarnings("unchecked")
@@ -449,8 +591,102 @@ public class DnpContextRxImplTest extends ContextTestHelper {
                 vertx, contextLogger, dnpContextRx, null);
 
         assertThat(result.blockingGet(), is(sameInstance(lakehouseClientRx)));
-        Mockito.verify(secretClientRx, times(1))
-                .getGlobalSecret(WvUtils.LH_SECRET_SUBPATH, WvUtils.LH_DML_USER);
+        PowerMockito.verifyStatic(LakehouseCredentialsHelper.class, times(1));
+        LakehouseCredentialsHelper.getLakehouseUserDetails(LH_DML_USER, dnpContextRx);
+    }
+
+    @Test
+    public void testGetLakehouseRetriesWhenCredentialsRotate() throws Exception {
+        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
+        LakehouseClientRxFactory lakehouseClientRxFactory = Mockito.mock(LakehouseClientRxFactory.class);
+        LakehouseClientRxImpl staleClient = Mockito.mock(LakehouseClientRxImpl.class);
+        LakehouseClientRxImpl refreshedClient = Mockito.mock(LakehouseClientRxImpl.class);
+        @SuppressWarnings("unchecked")
+        RowSet<Row> rowSet = Mockito.mock(RowSet.class);
+        SQLException invalidCredentials = new SQLException("Access denied", "28000", 1045);
+
+        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
+
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.mockStatic(LakehouseCredentialsHelper.class);
+        PowerMockito.mockStatic(LakehouseUtils.class);
+
+        PowerMockito.when(LakehouseCredentialsHelper.getLakehouseUserDetails(LH_DML_USER, dnpContextRx))
+                .thenReturn(Single.just("old-pass"), Single.just("new-pass"));
+        PowerMockito.when(LakehouseCredentialsHelper.isInvalidCredentialsError(any(Throwable.class)))
+                .thenReturn(true);
+        PowerMockito.when(EnvironmentUtils.getLakeHouseHost()).thenReturn("host");
+        PowerMockito.when(EnvironmentUtils.getLakeHousePort()).thenReturn(3306);
+        PowerMockito.when(LakehouseUtils.executeDirect("SELECT 1", false))
+                .thenReturn(Single.error(invalidCredentials), Single.just(rowSet));
+
+        PowerMockito.whenNew(LakehouseClientRxFactory.class)
+                .withArguments(contextLogger, dnpContextRx)
+                .thenReturn(lakehouseClientRxFactory);
+        Mockito.when(lakehouseClientRxFactory.createClient(vertx, "host", 3306, LH_DML_USER, "old-pass"))
+                .thenReturn(staleClient);
+        Mockito.when(lakehouseClientRxFactory.createClient(vertx, "host", 3306, LH_DML_USER, "new-pass"))
+                .thenReturn(refreshedClient);
+
+        @SuppressWarnings("unchecked")
+        Single<LakehouseClientRxImpl> result = Whitebox.invokeMethod(DnpContextRxImpl.class, "getLakehouse",
+                vertx, contextLogger, dnpContextRx, null);
+
+        assertThat(result.blockingGet(), is(sameInstance(refreshedClient)));
+
+        PowerMockito.verifyStatic(LakehouseCredentialsHelper.class, times(2));
+        LakehouseCredentialsHelper.getLakehouseUserDetails(LH_DML_USER, dnpContextRx);
+        PowerMockito.verifyStatic(LakehouseCredentialsHelper.class, times(1));
+        LakehouseCredentialsHelper.invalidateLakehouseUserDetails(LH_DML_USER);
+        PowerMockito.verifyStatic(LakehouseCredentialsHelper.class, times(1));
+        LakehouseCredentialsHelper.resetMySqlPool(false, contextLogger);
+    }
+
+    @Test
+    public void testGetLakehouseDoesNotRetryWhenErrorIsNotCredentialRelated() throws Exception {
+        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
+        LakehouseClientRxFactory lakehouseClientRxFactory = Mockito.mock(LakehouseClientRxFactory.class);
+        LakehouseClientRxImpl lakehouseClientRx = Mockito.mock(LakehouseClientRxImpl.class);
+        RuntimeException nonCredentialFailure = new RuntimeException("socket timeout");
+
+        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
+
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.mockStatic(LakehouseCredentialsHelper.class);
+        PowerMockito.mockStatic(LakehouseUtils.class);
+
+        PowerMockito.when(LakehouseCredentialsHelper.getLakehouseUserDetails(LH_DML_USER, dnpContextRx))
+                .thenReturn(Single.just("current-pass"));
+        PowerMockito.when(LakehouseCredentialsHelper.isInvalidCredentialsError(any(Throwable.class)))
+                .thenReturn(false);
+        PowerMockito.when(EnvironmentUtils.getLakeHouseHost()).thenReturn("host");
+        PowerMockito.when(EnvironmentUtils.getLakeHousePort()).thenReturn(3306);
+        PowerMockito.when(LakehouseUtils.executeDirect("SELECT 1", false))
+                .thenReturn(Single.error(nonCredentialFailure));
+
+        PowerMockito.whenNew(LakehouseClientRxFactory.class)
+                .withArguments(contextLogger, dnpContextRx)
+                .thenReturn(lakehouseClientRxFactory);
+        Mockito.when(lakehouseClientRxFactory.createClient(vertx, "host", 3306, LH_DML_USER, "current-pass"))
+                .thenReturn(lakehouseClientRx);
+
+        @SuppressWarnings("unchecked")
+        Single<LakehouseClientRxImpl> result = Whitebox.invokeMethod(DnpContextRxImpl.class, "getLakehouse",
+                vertx, contextLogger, dnpContextRx, null);
+
+        try {
+            result.blockingGet();
+            fail("Expected non-credential error to be propagated");
+        } catch (RuntimeException ex) {
+            assertThat(ex.getMessage(), is("socket timeout"));
+        }
+
+        PowerMockito.verifyStatic(LakehouseCredentialsHelper.class, times(1));
+        LakehouseCredentialsHelper.getLakehouseUserDetails(LH_DML_USER, dnpContextRx);
+        PowerMockito.verifyStatic(LakehouseCredentialsHelper.class, times(0));
+        LakehouseCredentialsHelper.invalidateLakehouseUserDetails(LH_DML_USER);
+        PowerMockito.verifyStatic(LakehouseCredentialsHelper.class, times(0));
+        LakehouseCredentialsHelper.resetMySqlPool(false, contextLogger);
     }
 
     @Test
@@ -549,7 +785,7 @@ public class DnpContextRxImplTest extends ContextTestHelper {
 
         assertThat(result.blockingGet(), is(false));
         Mockito.verify(contextLogger, times(1))
-                .error("tableExists failed for tableName:" + "test_table" + "dbName" + "test_db", expectedException);
+                .error("Error while creating lakehouse table :test_table dbName:test_db", expectedException);
     }
 
     private DnpContextBuilder createBuilder() {

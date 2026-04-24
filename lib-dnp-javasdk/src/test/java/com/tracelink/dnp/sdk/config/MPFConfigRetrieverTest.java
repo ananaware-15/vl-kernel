@@ -139,9 +139,6 @@ public class MPFConfigRetrieverTest {
 
         mockStatic(TLLauncher.class);
         when(TLLauncher.isShutdownInProgress()).thenReturn(false);
-
-        mockStatic(FeatureToggleClient.class);
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
     }
 
     @Test

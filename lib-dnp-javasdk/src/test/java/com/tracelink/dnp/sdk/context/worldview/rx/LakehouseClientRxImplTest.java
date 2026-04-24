@@ -1,18 +1,22 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.synchronize.rx.LockClientRx;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
 import com.tracelink.dnp.api.context.worldview.lakehouse.BulkItemResponse;
 import com.tracelink.dnp.api.context.worldview.lakehouse.BulkResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.common.lakehouse.LakehouseUtils;
 import com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils;
 import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.common.schema.SchemaType;
+import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
-import com.tracelink.wv.utils.model.lakehouse.LakehouseProperties;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -20,6 +24,8 @@ import io.vertx.mysqlclient.MySQLPool;
 import io.vertx.sqlclient.Row;
 import io.vertx.sqlclient.RowSet;
 import io.vertx.sqlclient.RowIterator;
+
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.Before;
@@ -32,13 +38,14 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import static com.tracelink.wv.utils.common.util.schema.SchemaUtils.toRegistryInfoList;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
@@ -46,7 +53,7 @@ import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({LakehouseUtils.class, DnpContextRx.class, LakehouseSchemaUtils.class, LakehouseModelMetaHelper.class})
+@PrepareForTest({LakehouseUtils.class, DnpContextRx.class, LakehouseModelMetaHelper.class, LakehouseSchemaUtils.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*",
         "javax.security.*", "javax.security.auth.*", "sun.security.*"})
 public class LakehouseClientRxImplTest {
@@ -129,49 +136,39 @@ public class LakehouseClientRxImplTest {
         }
     }
 
-    //@Test
-    //TODO fix UT before merge
-    public void testCreateTableIfNotExistsSuccess() {
-        PowerMockito.mockStatic(LakehouseSchemaUtils.class);
-        Schema schema = mock(Schema.class);
-        RowSet<Row> mockRowSet = mock(RowSet.class);
+    @Test
+    public void testCreateTableIfNotExistsSuccess() throws Exception {
+        Schema schema = loadSimpleLakehouseSchema();
         WriteContext writeContext = mock(WriteContext.class);
-        JsonNode mockedSchemaNode = mock(JsonNode.class);
-        when(schema.getSchemaNode()).thenReturn(mockedSchemaNode);
-        when(LakehouseSchemaUtils.extractDatabaseObjectType(mockedSchemaNode)).thenReturn("test_db_obj_type");
-        when(LakehouseSchemaUtils.extractDatabaseObjectName(mockedSchemaNode)).thenReturn("test_db_obj_name");
-        when(LakehouseSchemaUtils.getModelNameFromSchema(schema)).thenReturn("modelName");
-        when(LakehouseSchemaUtils.getTableNameFromModelNameOrSchemaId("modelName")).thenReturn("modelname");
-        when(schema.getSchemaVersion()).thenReturn(1);
-        when(schema.getSchemaContent()).thenReturn("dummySchemaContent");
-        when(LakehouseSchemaUtils.getDatabaseName(mockedSchemaNode)).thenReturn("test_db");
-        LakehouseProperties lakehousePropertiesMock = mock(LakehouseProperties.class);
-        when(LakehouseSchemaUtils.getLakehousePropertiesFromSchema(schema)).thenReturn(lakehousePropertiesMock);
+        LakehouseModelMeta currentModelMeta = new LakehouseModelMeta(schema);
 
-
-        PowerMockito.mockStatic(LakehouseSchemaUtils.class);
-        when(schema.getSchemaId()).thenReturn("schema-1");
-        when(LakehouseModelMetaHelper
-                .applyDdl(any(LakehouseModelMeta.class), any(), anyList(), any(ContextLogger.class)))
-                .thenReturn(Single.just(mockRowSet));
-        when(mockRowSet.rowCount()).thenReturn(1);
+        PowerMockito.mockStatic(LakehouseModelMetaHelper.class);
+        when(LakehouseModelMetaHelper.getModel(currentModelMeta.getModelName(), contextLogger))
+                .thenReturn(Maybe.just(currentModelMeta));
 
         Boolean result = client.createTableIfNotExists(schema, "test_db", "test_table", writeContext).blockingGet();
 
         assertTrue(result);
     }
 
-    //@Test
-    //TODO fix UT before merge
-    public void testCreateTableIfNotExistsFailure() {
-        Schema schema = mock(Schema.class);
+    @Test
+    public void testCreateTableIfNotExistsFailure() throws Exception {
+        Schema schema = loadSimpleLakehouseSchema();
+        LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
+        LakehouseModelMeta priorModelMeta = mock(LakehouseModelMeta.class);
+        SynchronizationClientRx synchronizationClientRx = mock(SynchronizationClientRx.class);
+        LockClientRx lockClientRx = mock(LockClientRx.class);
+        RowSet<Row> mockRowSet = mock(RowSet.class);
         WriteContext writeContext = mock(WriteContext.class);
         RuntimeException expectedException = new RuntimeException("table create failed");
 
-        PowerMockito.mockStatic(LakehouseSchemaUtils.class);
-        when(schema.getSchemaId()).thenReturn("schema-1");
-        //when(LakehouseSchemaUtils.getDDLFromSchema(schema)).thenReturn("CREATE TABLE test_db.test_table (id INT)");
-        when(LakehouseUtils.executeDirect("CREATE TABLE test_db.test_table (id INT)", true))
+        PowerMockito.mockStatic(LakehouseModelMetaHelper.class);
+        when(LakehouseModelMetaHelper.getModel(lakehouseModelMeta.getModelName(), contextLogger))
+                .thenReturn(Maybe.just(priorModelMeta));
+        when(dnpContextRx.synchronization()).thenReturn(synchronizationClientRx);
+        when(synchronizationClientRx.lock(anyString())).thenReturn(lockClientRx);
+        when(lockClientRx.tryAcquire(anyLong(), anyLong(), any())).thenReturn(Single.just(lockClientRx));
+        when(LakehouseModelMetaHelper.applyDdl(lakehouseModelMeta, priorModelMeta, List.of(), contextLogger))
                 .thenReturn(Single.error(expectedException));
 
         try {
@@ -180,6 +177,14 @@ public class LakehouseClientRxImplTest {
         } catch (RuntimeException ex) {
             assertEquals(expectedException, ex);
         }
+    }
+
+    private Schema loadSimpleLakehouseSchema() throws Exception {
+        ServerSchemaManager serverSchemaManager = new ServerSchemaManager(SchemaType.LAKEHOUSE);
+        List<String> schemas = new ArrayList<>();
+        schemas.add(ResourceUtils.loadResource("/schemas/lakehouse/simpleLakehouseTestSchema.json"));
+        serverSchemaManager.loadSchema(toRegistryInfoList(schemas).get());
+        return serverSchemaManager.getSchema("test-unit:simpleLakehouseTestSchema");
     }
 
     @Test
@@ -208,7 +213,7 @@ public class LakehouseClientRxImplTest {
         );
 
         BulkResponse response = client.createRecords(payload, writeContext)
-                        .blockingGet();
+                .blockingGet();
 
         assertEquals(2, response.getTotalItems());
         assertEquals(2, response.getSuccessfulItems());

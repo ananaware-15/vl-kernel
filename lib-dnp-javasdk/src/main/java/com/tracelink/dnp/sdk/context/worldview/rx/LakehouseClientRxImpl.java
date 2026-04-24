@@ -12,14 +12,12 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.wv.client.lakehouse.LakehouseQueryUtils;
 import com.tracelink.wv.client.lakehouse.LakehouseViewRewrite;
 import com.tracelink.wv.utils.common.schema.Schema;
-import com.tracelink.wv.utils.model.lakehouse.DistributionDef;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseDefinition;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseField;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseProperties;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseViewModel;
-import com.tracelink.wv.utils.model.lakehouse.PartitionDef;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
@@ -648,35 +646,27 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                 .map(rowsImpacted -> rowsImpacted.rowCount() > 0);
     }
 
-    //TODO change log level to debug
     public Single<Boolean> createTableIfNotExists(Schema schema, String dbName, String tableName,
                                                   WriteContext context) {
         LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
-        return LakehouseModelMetaHelper.getModel(lakehouseModelMeta.getModelName(), logger)
+        String modelName = lakehouseModelMeta.getModelName();
+        return LakehouseModelMetaHelper.getModel(modelName, logger)
                 .flatMapSingle(priorModelMeta -> {
-                    logger.info("prior model for : {} is : {}", lakehouseModelMeta.getModelName(), priorModelMeta);
+                    logger.debug(() -> "prior model found for : " + modelName
+                                    + " model_defn is : " + priorModelMeta.getModelDefinition());
                     if (Objects.equals(priorModelMeta, lakehouseModelMeta)) {
-                        logger.info("No changes in the model/schema, table creation not required");
+                        logger.info("No changes in the model/schema, table creation not required for : {}", modelName);
                         return Single.just(true);
                     }
                     return acquireLockAndApplyDdl(lakehouseModelMeta, priorModelMeta);
                 })
                 .onErrorResumeNext(throwable -> {
-                    // #TODO
-                    //Here need to check if the table exists or not !!
-                    //This is the edge case we want to handle carefully where table exists but meta does not exist !
-                    boolean tableExists = false;
-                    if (tableExists) {
-                        //check what columns and dataTypes the actual table has
-                        //And does it match lakehouseModelMeta defined columns ?
-                        //If yes create an entry in the model_meta table --MAY BE !
-                        //BUT NOT POSSIBLE TO GENERATE META FROM PHYSICAL TABLE !!!!!
-                    }
                     if (throwable instanceof NotFoundException) {
-                        logger.warn("Failed to fetch prior model meta for {}, proceeding with ddl apply",
-                                lakehouseModelMeta.getModelName(), throwable);
+                        logger.warn("Prior model does not exist for {}, proceeding with ddl apply", modelName);
                         return acquireLockAndApplyDdl(lakehouseModelMeta, null);
                     }
+                    logger.error("Failed to fetch prior model for : " + modelName
+                            + ", needs reloading of schemas after restart", throwable);
                     return Single.error(throwable);
                 });
     }
@@ -686,15 +676,15 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                 .lock(DISTRIBUTED_LOCK_NAME + newModelMeta.getDbName() + newModelMeta.getModelName())
                 .tryAcquire(DEFAULT_WAIT_TIME, LOCK_LEASE_TIME_IN_MS, MILLISECONDS)
                 .onErrorResumeNext(throwable -> {
-                    logger.error("Failed to acquire lock for create table", throwable);
+                    logger.warn("Failed to acquire lock for create table : {}", throwable.getMessage());
                     //if the 2 pods try to acquire lock at the same time of them might fail
                     //error logging needed ??
                     return Single.error(throwable);
                 })
                 .flatMap(ignored -> {
-                    logger.info("Lock acquired now will create table for :{} ", newModelMeta.getModelName());
-                    return LakehouseModelMetaHelper.applyDdl(newModelMeta, priorModelMeta,
-                            Collections.emptyList(), logger);
+                            logger.info("Lock acquired now will create table for :{} ", newModelMeta.getModelName());
+                            return LakehouseModelMetaHelper.applyDdl(newModelMeta, priorModelMeta,
+                                    Collections.emptyList(), logger);
                 }
                 )
                 .doOnError(th -> logger.error("Failed to create table " + newModelMeta.getTableName() + " for schema:"

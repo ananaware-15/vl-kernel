@@ -1167,7 +1167,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:hello:hello", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1184,7 +1184,132 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test();
+        TestObserver<SearchResponse> secondObserver = elasticsearchClient.callRerank(dnpContextRx, queryObject,
+                        searchResponse)
+                .test();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+        secondObserver.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+        PowerMockito.verifyStatic(RerankingUtils.class, times(2));
+        RerankingUtils.getRerankResult(any(), eq(rerank.getQuery()), eq(rerank.getRerankK()), any());
+    }
+
+    /**
+     * Unit test for the scenario where the rerank query contains a nested field value with colons,
+     * and reranking is invoked successfully for repeated calls.
+     *
+     * @throws IOException if the mocked search response cannot be loaded
+     */
+    @Test
+    public void testCallRerankValidScenarioColonInValue() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:hello:", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+        PowerMockito.verifyStatic(RerankingUtils.class, times(1));
+        RerankingUtils.getRerankResult(any(), eq(rerank.getQuery()), eq(rerank.getRerankK()), any());
+    }
+
+    /**
+     * Unit test for the scenario where the rerank query targets a top-level field,
+     * and the rerank model response is used to trim the search results.
+     *
+     * @throws IOException if the mocked search response cannot be loaded
+     */
+    @Test
+    public void testCallRerankValidScenarioTopLevelField() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("schemaId#:TlqeVectorDbTesting1", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.just(jsonNode));
+
+
+        TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
+                .test();
+
+        observer.assertValue(testResponse -> testResponse.getHits().getHits().length == rerank.getRerankK());
+    }
+
+    /**
+     * Unit test for the scenario where the rerank query targets a top-level field whose value contains colons,
+     * and reranking still succeeds with the parsed query.
+     *
+     * @throws IOException if the mocked search response cannot be loaded
+     */
+    @Test
+    public void testCallRerankValidScenarioTopLevelFieldWithColonInValue() throws IOException {
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/semanticSearchResponse.data.json");
+        org.elasticsearch.action.search.SearchResponse searchResponse = org.elasticsearch.action.search.SearchResponse.fromXContent(
+                org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("schemaId#:TlqeVectorDbTesting1:value2", 3);
+        SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
+
+
+        QueryObject.Builder builder = QueryObject.builder("tlqe-jswvtestapp:TlqeVectorDbTesting1");
+
+        builder.withRerank(rerank);
+        builder.withVectorQuery(retrieval.getVectorQuery());
+
+        builder.withResultSize(10);
+
+        QueryObject queryObject = builder.build();
+
+        JsonNode jsonNode = Json.IMPL.getMapper().readTree(
+                "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
+        );
+        PowerMockito.mockStatic(RerankingUtils.class);
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.just(jsonNode));
 
 
         TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1204,7 +1329,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1221,7 +1346,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.just(jsonNode));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1243,7 +1368,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:", 1);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:", 1);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 1);
 
 
@@ -1260,7 +1385,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.just(jsonNode));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1282,7 +1407,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1299,7 +1424,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.just(jsonNode));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1321,7 +1446,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1338,7 +1463,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.error(new Throwable("ERROR")));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.error(new Throwable("ERROR")));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1357,7 +1482,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1374,7 +1499,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.just(jsonNode));
 
 
         elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)
@@ -1396,7 +1521,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 org.elasticsearch.xcontent.json.JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
         );
 
-        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:sheetal", 3);
+        SemanticSearchQuery.Rerank rerank = new SemanticSearchQuery.Rerank("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName#:sheetal", 3);
         SemanticSearchQuery.Retrieval retrieval = new SemanticSearchQuery.Retrieval("tlqe-jswvtestapp:TlqeVectorDbTesting1.tlqeGuardianDetails.guardianName:hello:hello", "", 5);
 
 
@@ -1413,7 +1538,7 @@ public class ElasticsearchClientRxImplUnitTest {
                 "{\"results\":[{\"index\":0,\"relevance_score\":0.643173},{\"index\":2,\"relevance_score\":0.037078608},{\"index\":4,\"relevance_score\":0.029762978}]}"
         );
         PowerMockito.mockStatic(RerankingUtils.class);
-        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), any(), anyString(), anyInt())).thenReturn(Single.just(jsonNode));
+        PowerMockito.when(RerankingUtils.getRerankResult(any(), anyString(), anyInt(), any())).thenReturn(Single.just(jsonNode));
 
 
         TestObserver<SearchResponse> observer = elasticsearchClient.callRerank(dnpContextRx, queryObject, searchResponse)

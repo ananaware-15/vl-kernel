@@ -95,7 +95,8 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.glueClient = client.glue();
         this.redisClient = client.redis();
         this.redshiftClient = client.redshift();
-        ExtensibleClientRx rawExtensibleClient = getProxyTarget(client.extensible(null), ExtensibleClientRx.class, logger);
+        ExtensibleClientRx rawExtensibleClient = getProxyTarget(client.extensible(null),
+                ExtensibleClientRx.class, logger);
         this.extensibleClientRx = getProxy(rawExtensibleClient, ExtensibleClientRx.class);
         this.setExtensibleClientType = (type) -> {
             if (rawExtensibleClient instanceof ExtensibleClientRxImpl) {

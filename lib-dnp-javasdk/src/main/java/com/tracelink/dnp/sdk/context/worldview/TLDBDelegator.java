@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.CacheLockAcquisitionException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -24,7 +25,6 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.NotUniqueException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
-import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
@@ -1069,7 +1069,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         } else if (th instanceof CacheException) {
             dnpException = cacheExceptionToDnpException((CacheException) th);
         } else if (th instanceof LockAcquisitionException) {
-            dnpException = new TLDBServerBusyException(CacheException.Code.SERVER_BUSY.name(), th);
+            CacheException ex = new CacheException(
+                    CacheException.Code.LOCK_FAILURE, CacheException.Code.LOCK_FAILURE.name(),th);
+            dnpException = cacheExceptionToDnpException(ex);
         } else if (th instanceof WvDbException) {
             dnpException = dbExceptionToDnpException((WvDbException) th);
         } else if (th instanceof WvWriteException) {
@@ -1164,6 +1166,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 break;
             case LOADER_WRITE:
                 dnpException = writeExceptionToDnpException((WvWriteException) ex.getCause());
+                break;
+            case LOCK_FAILURE:
+                dnpException = new CacheLockAcquisitionException(code.name(),ex);
                 break;
             case SERVER_BUSY:
             case SERVER_UNREACHABLE:

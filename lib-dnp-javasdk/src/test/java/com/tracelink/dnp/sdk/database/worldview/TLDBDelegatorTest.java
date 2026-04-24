@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
@@ -30,7 +31,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
-import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -418,8 +418,8 @@ public class TLDBDelegatorTest {
 
         assertFalse("Expected an error but none was emitted", testObserver.errors().isEmpty());
         Throwable throwable = testObserver.errors().getFirst();
-        assertTrue("Expected TLDBServerBusyException but got " + throwable.getClass().getName(),
-                throwable instanceof TLDBServerBusyException);
+        assertTrue("Expected RetryableExcepion but got " + throwable.getClass().getName(),
+                throwable instanceof RetryableException);
     }
 
     @Test

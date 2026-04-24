@@ -14,6 +14,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.http.client.HttpClient;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.HttpClients;
@@ -128,7 +129,7 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                         .mapTry(EntityUtils::toString)
                         .orElse(StringUtils.EMPTY);
 
-                logger.debug(() -> String.format("AppConfigClient REQ %s : (%d) %s", requestURI, status, entityStr));
+                logger.debug(() -> "AppConfigClient REQ %s : (%d) %s".formatted(requestURI, status, entityStr));
                 if (status == 200) {
                     response = Json.decodeValueRelaxed(entityStr, AppConfigResponse.class)
                             .filter(cfgResp -> Objects.nonNull(cfgResp.isEnabled()))
@@ -140,7 +141,7 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                                         .formatted(flagLower, entityStr), ex);
                                 return null;
                             });
-                } else if (status >= 400) {
+                } else if (status >= 400 && !Strings.CS.contains(entityStr, "NoSuchFlag")) {
                     logger.warn("AppConfigClient failed to request flag '{}' from AppConfig Agent: ({}) '{}'",
                             flagLower, status, entityStr);
                 }

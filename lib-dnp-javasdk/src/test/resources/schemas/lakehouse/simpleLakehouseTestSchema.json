@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "schemaType": "LAKEHOUSE",
+  "typeOfSchema": "type",
+  "id": "test-unit:simpleLakehouseTestSchema",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectTypeSchemaVersion": 1,
+  "objectTypeSchemaSubversion": 1,
+  "objectType": "test-unit:simpleLakehouseTestSchema",
+  "databaseName": "testdbname",
+  "databaseObjectType": "TABLE",
+  "lakehouseProperties": "{ \"distributedBy\": { \"fields\": [ \"ownerId\" ], \"buckets\": 2 } }",
+  "definitions": {
+    "data": {
+      "type": "object",
+      "properties": {
+        "metricName": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "properties": {
+    "schemaId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer"
+    },
+    "dataVersion": {
+      "type": "integer"
+    },
+    "createdByAgentId": {
+      "type": "string"
+    },
+    "lastUpdatedByAgentId": {
+      "type": "string"
+    },
+    "contextualOwnerId": {
+      "type": "string"
+    },
+    "ownerId": {
+      "type": "string"
+    },
+    "data": {
+      "$ref": "#/definitions/data"
+    }
+  },
+  "required": [
+    "data"
+  ]
+}

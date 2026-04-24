@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -14,6 +15,7 @@ import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.factory.LakehouseClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.LakehouseClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -51,6 +53,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.hasEntry;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertNotNull;
 import static org.mockito.ArgumentMatchers.eq;
@@ -104,6 +107,33 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         TLContext context =
                 Whitebox.getInternalState(copy.transport().messages(), TLContext.class, MessageClientBase.class);
         assertNotNull(context);
+    }
+
+    @Test
+    public void testGetExtensibleClientBuildsRequestedType() throws Exception {
+        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
+        var headers = Mockito.mock(com.tracelink.dnp.api.context.headers.Headers.class);
+        var eventHeaders = Mockito.mock(com.tracelink.dnp.api.context.headers.EventHeaders.class);
+        var tokenClient = Mockito.mock(com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient.class);
+        var solutionClient = Mockito.mock(com.tracelink.dnp.api.context.solution.SolutionClient.class);
+
+        Mockito.when(dnpContextRx.headers()).thenReturn(headers);
+        Mockito.when(headers.event()).thenReturn(eventHeaders);
+        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
+        Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
+
+        ExtensibleClientRx client = Whitebox.invokeMethod(DnpContextRxImpl.class,
+                "getExtensibleClient",
+                vertx,
+                moduleContext,
+                tokenClient,
+                redisClient,
+                dnpContextRx,
+                false);
+
+        assertThat(client, notNullValue());
+        assertThat(client.upsert("payload", com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext.builder().build()).blockingGet(),
+                instanceOf(ExtensibleWriteResultImpl.class));
     }
 
     @Test(expected = IllegalArgumentException.class)

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.AthenaClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.DynamoClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.GlueClientRx;
@@ -36,6 +37,8 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final S3ClientRx s3Client;
     private final TLDBClientRx tldbClient;
     private final TLS3ClientRx tls3Client;
+    private final ExtensibleClientRx extensibleClientRx;
+    private final Consumer<String> setExtensibleClientType;
     private final Consumer<String> changeOwnerId;
     private final Consumer<String> changeContextualOwnerId;
     private final Supplier<S3ClientRxImpl> rawS3Client;
@@ -52,6 +55,12 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.tls3Client = getProxy(builder.tls3Client, TLS3ClientRx.class);
         this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
         this.lakehouseClientRx = getProxy(builder.lakehouseClientRx, LakehouseClientRx.class);
+        this.extensibleClientRx = getProxy(builder.extensibleClient, ExtensibleClientRx.class);
+        this.setExtensibleClientType = (type) -> {
+            if (builder.extensibleClient instanceof ExtensibleClientRxImpl) {
+                ((ExtensibleClientRxImpl) builder.extensibleClient).setType(type);
+            }
+        };
 
         changeOwnerId = (ownerToBe) -> {
             S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) builder.s3Client;
@@ -85,6 +94,13 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.glueClient = client.glue();
         this.redisClient = client.redis();
         this.redshiftClient = client.redshift();
+        ExtensibleClientRx rawExtensibleClient = getProxyTarget(client.extensible(null), ExtensibleClientRx.class, logger);
+        this.extensibleClientRx = getProxy(rawExtensibleClient, ExtensibleClientRx.class);
+        this.setExtensibleClientType = (type) -> {
+            if (rawExtensibleClient instanceof ExtensibleClientRxImpl) {
+                ((ExtensibleClientRxImpl) rawExtensibleClient).setType(type);
+            }
+        };
 
         // Clone ES client
         ElasticsearchClientRx esClient = getProxyTarget(client.elasticsearch(), ElasticsearchClientRx.class, logger);
@@ -211,6 +227,18 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         return tldbClient;
     }
 
+    /**
+     * Gets the extensible client for the provided type.
+     *
+     * @param type the extensible client type
+     * @return the extensible client instance
+     */
+    @Override
+    public ExtensibleClientRx extensible(String type) {
+        setExtensibleClientType.accept(type);
+        return extensibleClientRx;
+    }
+
     public void changeOwnerId(String ownerToBe) {
         changeOwnerId.accept(ownerToBe);
     }
@@ -261,6 +289,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         private TLDBClientRx tldbClient;
         private TLS3ClientRx tls3Client;
         private LakehouseClientRx lakehouseClientRx;
+        private ExtensibleClientRx extensibleClient;
 
         private WALRxClientBuilder() {
         }
@@ -317,6 +346,17 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         public WALRxClientBuilder withLakehouse(LakehouseClientRx lakehouseClientRx) {
             this.lakehouseClientRx = lakehouseClientRx;
+            return this;
+        }
+
+        /**
+         * Sets the extensible client to include in the worldview client.
+         *
+         * @param extensibleClient the extensible client
+         * @return this builder
+         */
+        public WALRxClientBuilder withExtensibleClient(ExtensibleClientRx extensibleClient) {
+            this.extensibleClient = extensibleClient;
             return this;
         }
 

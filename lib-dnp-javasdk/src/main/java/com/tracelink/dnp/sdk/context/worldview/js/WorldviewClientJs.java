@@ -3,8 +3,10 @@ package com.tracelink.dnp.sdk.context.worldview.js;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.worldview.js.cache.MemcachedClientJs;
+import com.tracelink.dnp.sdk.context.worldview.js.extensible.ExtensibleClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.elasticsearch.ElasticsearchClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBClientJs;
@@ -20,6 +22,7 @@ public class WorldviewClientJs {
     private final MemcachedClientJs memcachedClient;
     private final ElasticsearchClientJs elasticsearchClient;
     private final TLS3ClientJs tls3ClientJs;
+    private final ExtensibleClientJs extensibleClientJs;
 
     /**
      * Constructor for worldview js client.
@@ -33,6 +36,7 @@ public class WorldviewClientJs {
         this.memcachedClient = new MemcachedClientJs(worldview.memcached(), jsJava);
         this.elasticsearchClient = new ElasticsearchClientJs((worldview.elasticsearch()), jsJava);
         this.tls3ClientJs = new TLS3ClientJs((worldview.tls3()), jsJava);
+        this.extensibleClientJs = new ExtensibleClientJs((worldview.extensible("")), jsJava);
     }
 
     /**
@@ -104,5 +108,24 @@ public class WorldviewClientJs {
     @HostAccess.Export
     public TLS3ClientJs tls3() {
         return tls3ClientJs;
+    }
+
+    /**
+     * Gets the extensible client for the provided type.
+     *
+     * @param type the extensible client type
+     * @return the extensible client instance
+     */
+    @JsFunction(description = "The extensible client for the provided type.",
+            parameters = {
+                    @JsParameter(type = String.class, name = "type",
+                            description = "The extensible client type.")
+            },
+            returnType = @JsReturnType(
+                    type = ExtensibleClientJs.class,
+                    description = "The extensible client instance."))
+    @HostAccess.Export
+    public ExtensibleClientJs extensible(String type) {
+        return extensibleClientJs;
     }
 }

@@ -388,7 +388,7 @@ public class MPFConfigRetrieverTest {
         when(FeatureToggleClient.check(eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE),
                 eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT), eq(contextRx))).thenReturn(true);
 
-        org.junit.Assert.assertTrue(mpfConfigRetriever.useMessageState());
+        assertTrue(mpfConfigRetriever.useMessageState());
 
         verifyStatic(FeatureToggleClient.class);
         FeatureToggleClient.check(eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE),
@@ -402,7 +402,7 @@ public class MPFConfigRetrieverTest {
         when(FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT),
                 eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT), eq(contextRx))).thenReturn(true);
 
-        org.junit.Assert.assertTrue(mpfConfigRetriever.useRedisOffsetManagement());
+        assertTrue(mpfConfigRetriever.useRedisOffsetManagement());
 
         verifyStatic(FeatureToggleClient.class);
         FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT),

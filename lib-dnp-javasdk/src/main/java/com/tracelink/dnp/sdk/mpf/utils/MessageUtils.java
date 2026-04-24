@@ -630,6 +630,30 @@ public class MessageUtils {
         }
     }
 
+    /**
+     * Update the businessObject if it has been changed via messageOptions.
+     *
+     * @param header         Request Headers Internal
+     * @param messageOptions Message Options object
+     */
+    public static void updateBusinessObjectIfNeeded(HeadersInternalRequestHeaderV2 header,
+                                                      MessageOptions messageOptions) {
+        if (Objects.isNull(messageOptions.getHeadersOverride())) {
+            return;
+        }
+        String businessObject = messageOptions.getHeadersOverride().getBusinessObject();
+        if (Objects.isNull(businessObject)) {
+            return;
+        }
+        if (StringUtils.isEmpty(businessObject)) {
+            header.setBusinessObject(null);
+            return;
+        }
+        if (StringUtils.isNotBlank(businessObject)) {
+            header.setBusinessObject(businessObject);
+        }
+    }
+
 
     /**
      * Populate the retry configuration with default values if none are specified.

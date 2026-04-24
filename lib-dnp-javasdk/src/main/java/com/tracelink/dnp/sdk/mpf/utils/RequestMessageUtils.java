@@ -51,6 +51,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlate;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateBusinessObjectIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
@@ -610,6 +611,7 @@ public class RequestMessageUtils {
                             validateMessageOptions(messageOptions, availableTlRegions, logger);
                             populateRetrialDefaultsIfNeeded(messageOptions);
                             updateProcessNetworkIdIfNeeded(header, messageOptions);
+                            updateBusinessObjectIfNeeded(header, messageOptions);
                         })).andThen(Single.defer(() ->
                         MultiRegionMessageUtils.getCurrentTLRegion(logger)));
     }

@@ -1129,6 +1129,43 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
         assertFalse(MessageUtils.containsUUID(inputWithoutUUID));
     }
 
+    @Test
+    public void testUpdateBusinessObjectIfNeededWithNullBusinessObjectDoesNothing() {
+        String existingBusinessObject = "existingBusinessObject";
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                .withBusinessObject(existingBusinessObject);
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject(null));
+
+        MessageUtils.updateBusinessObjectIfNeeded(header, messageOptions);
+
+        assertEquals(existingBusinessObject, header.getBusinessObject());
+    }
+
+    @Test
+    public void testUpdateBusinessObjectIfNeededWithEmptyBusinessObjectSetsNull() {
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                .withBusinessObject("existingBusinessObject");
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject(""));
+
+        MessageUtils.updateBusinessObjectIfNeeded(header, messageOptions);
+
+        assertNull(header.getBusinessObject());
+    }
+
+    @Test
+    public void testUpdateBusinessObjectIfNeededWithValueUpdatesBusinessObject() {
+        String newBusinessObject = "newBusinessObject";
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject(newBusinessObject));
+
+        MessageUtils.updateBusinessObjectIfNeeded(header, messageOptions);
+
+        assertEquals(newBusinessObject, header.getBusinessObject());
+    }
+
     /**
      * Creates an activity response message where partition group config and message request detail can be specified.
      *

@@ -9,11 +9,17 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.context.worldview.utils.LakehouseQueryUtils;
-import com.tracelink.dnp.sdk.context.worldview.utils.LakehouseViewRewrite;
+import com.tracelink.wv.client.lakehouse.LakehouseQueryUtils;
+import com.tracelink.wv.client.lakehouse.LakehouseViewRewrite;
 import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.model.lakehouse.DistributionDef;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseDefinition;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseField;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseProperties;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseViewModel;
+import com.tracelink.wv.utils.model.lakehouse.PartitionDef;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
@@ -416,7 +422,40 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                     .map(metadata -> {
                         String luceneFilter = LakehouseQueryUtils.extractLuceneFilter(query);
                         if (LakehouseQueryUtils.containsSubtypeFilter(luceneFilter)) {
-                            return new LakehouseViewRewrite(metadata).getSelectStatement(query);
+                            LakehouseDefinition lakehouseDefinition = new LakehouseDefinition(
+                                    List.of(
+                                            new LakehouseField("data.eventTime", "BIGINT",
+                                                    false, false, null, null, null),
+                                            new LakehouseField("data.applicationName", "STRING",
+                                                    false, false, null, null, null),
+                                            new LakehouseField("data.agentId", "STRING",
+                                                    false, false, null, null, null),
+                                            new LakehouseField("data.metricValue", "DOUBLE",
+                                                    false, false, null, null, null)
+                                    ), null, null, null, null
+                            );
+
+                            LakehouseProperties lakehouseProperties = new LakehouseProperties();
+
+                            LakehouseViewModel viewModel = new LakehouseViewModel(
+                                    "demo",
+                                    1,
+                                    "table_name",
+                                    "sampledbname",
+                                    "{...full schema json...}",
+                                    lakehouseDefinition,
+                                    "VIEW",
+                                    "demo:applicationMetricsView",
+                                    lakehouseProperties,
+                                    "SELECT unix_timestamp(date_trunc('day', to_datetime(eventtime))) "
+                                            + "AS `data.eventTime`, "
+                                            + "applicationname AS `data.applicationName`, "
+                                            + "agentid AS `data.agentId`, "
+                                            + "sum(metricvalue) AS `data.metricValue` "
+                                            + "FROM sampledbname.tlqeobservabilitycounter "
+                                            + "GROUP BY 1, 2, 3"
+                            );
+                            return new LakehouseViewRewrite(viewModel).getSelectStatement(query);
                         }
                         return LakehouseQueryUtils.buildSelectStatement(metadata, query);
                     })

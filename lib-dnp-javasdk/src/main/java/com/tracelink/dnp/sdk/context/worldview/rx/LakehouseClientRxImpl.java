@@ -7,7 +7,10 @@ import com.tracelink.dnp.api.context.worldview.lakehouse.BulkItemResponse;
 import com.tracelink.dnp.api.context.worldview.lakehouse.BulkResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
@@ -18,18 +21,23 @@ import io.vertx.sqlclient.RowSet;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.wv.utils.common.lakehouse.LakehouseUtils.executeDirect;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDDLForDb;
-import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDDLFromSchema;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 // TODO - Create and Use Write and Read contexts
 public class LakehouseClientRxImpl implements LakehouseClientRx {
 
+    private static final String DISTRIBUTED_LOCK_NAME = "LAKEHOUSE_DDL_LOCK";
+    private static final long DEFAULT_WAIT_TIME = 5000L;
+    private static final long LOCK_LEASE_TIME_IN_MS = 30000L;
     private static final String OP_CREATE = "create";
     private static final String OP_UPDATE = "update";
     private static final String OP_DELETE = "delete";
@@ -531,14 +539,49 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
 
     public Single<Boolean> createTableIfNotExists(Schema schema, String dbName, String tableName,
                                                   WriteContext context) {
-        String ddlSqlForSchema = getDDLFromSchema(schema);
-        logger.debug("ddlSqlForSchema : {} for schema:{}, db:{}, table:{}", ddlSqlForSchema, schema.getSchemaId(),
-                dbName, tableName);
-        return executeDirect(ddlSqlForSchema, true)
-                .doOnError(th -> logger.error("Failed to create table " + tableName + " for schema:"
-                        + schema.getSchemaId(), th))
-                .doOnSuccess(v -> logger.debug("Table created for schema:{}, dbName:{}, tableName:{}",
-                        schema.getSchemaId(), dbName, tableName))
+        LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
+        String modelName = lakehouseModelMeta.getModelName();
+        return LakehouseModelMetaHelper.getModel(modelName, logger)
+                .flatMapSingle(priorModelMeta -> {
+                    logger.debug(() -> "prior model found for : " + modelName
+                                    + " model_defn is : " + priorModelMeta.getModelDefinition());
+                    if (Objects.equals(priorModelMeta, lakehouseModelMeta)) {
+                        logger.info("No changes in the model/schema, table creation not required for : {}", modelName);
+                        return Single.just(true);
+                    }
+                    return acquireLockAndApplyDdl(lakehouseModelMeta, priorModelMeta);
+                })
+                .onErrorResumeNext(throwable -> {
+                    if (throwable instanceof NotFoundException) {
+                        logger.warn("Prior model does not exist for {}, proceeding with ddl apply", modelName);
+                        return acquireLockAndApplyDdl(lakehouseModelMeta, null);
+                    }
+                    logger.error("Failed to fetch prior model for : " + modelName
+                            + ", needs reloading of schemas after restart", throwable);
+                    return Single.error(throwable);
+                });
+    }
+
+    private Single<Boolean> acquireLockAndApplyDdl(LakehouseModelMeta newModelMeta, LakehouseModelMeta priorModelMeta) {
+        return dnpContextRx.synchronization()
+                .lock(DISTRIBUTED_LOCK_NAME + newModelMeta.getDbName() + newModelMeta.getModelName())
+                .tryAcquire(DEFAULT_WAIT_TIME, LOCK_LEASE_TIME_IN_MS, MILLISECONDS)
+                .onErrorResumeNext(throwable -> {
+                    logger.warn("Failed to acquire lock for create table : {}", throwable.getMessage());
+                    //if the 2 pods try to acquire lock at the same time of them might fail
+                    //error logging needed ??
+                    return Single.error(throwable);
+                })
+                .flatMap(ignored -> {
+                            logger.info("Lock acquired now will create table for :{} ", newModelMeta.getModelName());
+                            return LakehouseModelMetaHelper.applyDdl(newModelMeta, priorModelMeta,
+                                    Collections.emptyList(), logger);
+                }
+                )
+                .doOnError(th -> logger.error("Failed to create table " + newModelMeta.getTableName() + " for schema:"
+                        + newModelMeta.getModelName(), th))
+                .doOnSuccess(v -> logger.info("Table created for schema:{}, dbName:{}, tableName:{}",
+                        newModelMeta.getModelName(), newModelMeta.getDbName(), newModelMeta.getTableName()))
                 .map(rowsImpacted -> rowsImpacted.rowCount() > 0);
     }
 

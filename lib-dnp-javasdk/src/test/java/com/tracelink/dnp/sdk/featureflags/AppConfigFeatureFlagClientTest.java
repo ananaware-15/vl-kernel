@@ -24,6 +24,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 public class AppConfigFeatureFlagClientTest {
 
@@ -72,6 +73,16 @@ public class AppConfigFeatureFlagClientTest {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(DEFAULT_VALUE);
+
+        String expectedDebugLog = "AppConfigClient REQ %s : (%d) %s".formatted(
+                "http://localhost:2772/applications/opus/environments/local/configurations/opus-profile-feature-flag-local?flag=" + FLAG,
+                400,
+                FLAG_NOT_FOUND_RESPONSE);
+        ArgumentCaptor<String> logDbg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger).debug(logDbg.capture());
+        assertThat(logDbg.getValue(), is(expectedDebugLog));
+
+        Mockito.verify(logger, Mockito.never()).warn(anyString(), anyString(), any(), anyString());
     }
 
     @Test
@@ -84,6 +95,14 @@ public class AppConfigFeatureFlagClientTest {
                 .assertValue(DEFAULT_VALUE);
 
         // Verify logs
+        String expectedDebugLog = "AppConfigClient REQ %s : (%d) %s".formatted(
+                "http://localhost:2772/applications/opus/environments/local/configurations/opus-profile-feature-flag-local?flag=" + FLAG,
+                403,
+                AWS_FORBIDDEN_RESPONSE);
+        ArgumentCaptor<String> logDbg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger).debug(logDbg.capture());
+        assertThat(logDbg.getValue(), is(expectedDebugLog));
+
         ArgumentCaptor<String> logFmt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> logArg0 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> logArg1 = ArgumentCaptor.forClass(Object.class);

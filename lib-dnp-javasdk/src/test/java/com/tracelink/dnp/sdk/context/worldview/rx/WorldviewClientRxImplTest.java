@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
@@ -28,13 +29,14 @@ import static org.mockito.ArgumentMatchers.eq;
 @PrepareForTest(CircuitBreakerProxy.class)
 public class WorldviewClientRxImplTest {
 
+    DnpContextRx dn = Mockito.mock(DnpContextRx.class);
     @Test
     public void testExtensibleReturnsConfiguredClient() {
         PowerMockito.mockStatic(CircuitBreakerProxy.class);
         PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString()))
                 .thenAnswer(invocation -> invocation.getArguments()[0]);
 
-        ExtensibleClientRxImpl extensibleClientRx = Mockito.spy(new ExtensibleClientRxImpl());
+        ExtensibleClientRxImpl extensibleClientRx = Mockito.spy(new ExtensibleClientRxImpl(dn));
         WriteResult writeResult = Mockito.mock(WriteResult.class);
         WriteContext writeContext = WriteContext.builder().build();
 

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
@@ -15,14 +16,15 @@ import io.reactivex.Single;
  * Default reactive implementation of the extensible worldview client.
  */
 public class ExtensibleClientRxImpl implements ExtensibleClientRx {
-
+    private DnpContextRx dnpContextRx;
     private String type = null;
 
     /**
      * Creates an extensible client.
-     *
+     * @param dnpContextRx the dnpContextRx
      */
-    public ExtensibleClientRxImpl() {
+    public ExtensibleClientRxImpl(DnpContextRx dnpContextRx) {
+        this.dnpContextRx = dnpContextRx;
     }
 
     public void setType(String type) {
@@ -40,7 +42,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      * @return the constructed extensible client
      */
     public static ExtensibleClientRx build(ExtensibleClientRxBuilder builder) {
-        return new ExtensibleClientRxImpl();
+        return new ExtensibleClientRxImpl(builder.getDnpContextRx());
     }
 
     /**
@@ -53,7 +55,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     @Override
     public Single<WriteResult> upsert(String payload, WriteContext writeContext) {
         ExtensibleWriteResultImpl result = new ExtensibleWriteResultImpl();
-        writeContext.getContextLogger().info("ExtensibleClient upsert request called  for type: " + type);
+        dnpContextRx.log().info("ExtensibleClient upsert request called  for type: " + type);
         return Single.just(result);
     }
 
@@ -67,7 +69,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     @Override
     public Single<SearchResult> search(String queryString, ReadContext readContext) {
         ExtensibleSearchResultImpl result = new ExtensibleSearchResultImpl();
-        readContext.getContextLogger().info("ExtensibleClient search request called  for type: " + type);
+        dnpContextRx.log().info("ExtensibleClient search request called  for type: " + type);
         return Single.just(result);
     }
 
@@ -81,7 +83,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     @Override
     public Single<ReadResult> get(String id, ReadContext readContext) {
         ExtensibleReadResultImpl result = new ExtensibleReadResultImpl();
-        readContext.getContextLogger().info("ExtensibleClient get request called  for type: " + type);
+        dnpContextRx.log().info("ExtensibleClient get request called  for type: " + type);
         return Single.just(result);
     }
 

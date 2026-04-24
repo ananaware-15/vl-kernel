@@ -857,9 +857,11 @@ public class BatchOffsetManagerTest {
         MessageAdapter messageAdapter = mock(MessageAdapter.class);
         when(messageAdapter.getMessageProcessingId()).thenReturn(mpId);
         when(messageAdapter.getMessageType()).thenReturn(MESSAGE_TYPE);
+        when(messageAdapter.getMessageService()).thenReturn("test-app:messageService:v1");
         Message mockMessage = mock(Message.class);
         MessageContext mockContext = mock(MessageContext.class);
         HeadersInternalRequestHeaderV2 mockHeaders = mock(HeadersInternalRequestHeaderV2.class);
+        when(mockHeaders.getLicensePlate()).thenReturn("lp-" + mpId);
         when(mockContext.getHeaders()).thenReturn(mockHeaders);
         when(mockMessage.getContext()).thenReturn(mockContext);
         when(messageAdapter.getMessage()).thenReturn(mockMessage);

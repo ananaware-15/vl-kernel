@@ -7,7 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.tracing.TLOperation;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -23,9 +24,9 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
-import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
-import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -49,16 +50,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker.PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getRetryCountTagValue;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSpanOperationInfo;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSendSpanContextByMessageProcessingIdMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.endSpan;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.initiateSpan;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER;
@@ -368,42 +367,78 @@ public class BatchOffsetManager extends OffsetManager {
      */
     private Completable publishKafkaMessages(Vertx vertx, MessageHolder holder) {
         var messageAdapter = holder.getMessageAdapter();
-        // TODO Rohan: Dont think tracing is required here, will check with MPF and remove if not needed
-        /*var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx,
-                messageAdapter.getMessageLogger());
-        messageAdapter.getMessageLogger()
-                .info("Tracing publishKafkaMessages, outputMessages: {}, service: {}, type: {}",
-                        holder.getOutgoingMessages().size(),
-                        messageAdapter.getMessageService(), messageAdapter.getMessageType());
-         */
+        var messageLogger = messageAdapter.getMessageLogger();
+        var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx, messageLogger);
+        Map<String, Message> s3KeyToMessageMap = holder.getOutgoingMessages().stream()
+                .map(wrapper -> Json.decodeValue(wrapper.getKafkaMessageJson(), Message.class)
+                        .onFailure(err -> messageLogger.warn("Failed to decode outgoing coupled request message for "
+                                + "tracing. Span will be skipped for s3MessageKey " + wrapper.getS3MessageKey(), err))
+                        .map(message -> Pair.of(wrapper.getS3MessageKey(), message)))
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .collect(Collectors.toMap(Pair::getLeft, Pair::getRight, (first, second) -> first));
+        List<MPFPayloadBase> outgoingMessages = s3KeyToMessageMap.values().stream()
+                .map(message -> (MPFPayloadBase) message)
+                .collect(Collectors.toList());
+        outgoingMessages.stream()
+                .map(payload -> (Message) payload)
+                .forEach(outgoingMessage -> {
+                    String lp = Optional.ofNullable(outgoingMessage.getContext())
+                            .map(context -> context.getHeaders())
+                            .map(headers -> headers.getLicensePlate())
+                            .orElse(null);
+                    messageLogger.info("MPF_BATCH_TRACING: Starting send span before Kafka publish. lp: {}, "
+                                    + "messageType: {}, messageService: {}, otelContext: {}",
+                            lp,
+                            outgoingMessage.getMessageType(),
+                            outgoingMessage.getMessageService(),
+                            LocalOTelContextMap.get(lp));
+                });
+        var processingIdToSpanContextMap = buildSendSpanContextByMessageProcessingIdMap(
+                messageAdapter, outgoingMessages, openTelemetryClient);
         return Observable.fromIterable(holder.getOutgoingMessages())
-                .flatMapCompletable(kakfaMsgWrapper -> {
-                   /* AtomicReference<TraceMessageOperationInformation> operationInfoRef = new AtomicReference<>();
-                    AtomicReference<TLOperation> operationRef = new AtomicReference<>();
-
-                    var message = (Message) messageAdapter.getMessage();
-                    var span = buildSpanOperationInfo(message, messageAdapter.getModuleContext(),
-                            OperationInformation.SpanOperationType.SEND_MESSAGE);
-                    operationInfoRef.set(span);
-
-                    // Initiate the span
-                    initiateSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
-                            operationInfoRef.get(), message.getContext().getHeaders())
-                            .onSuccess(operationRef::set);
-
-                    */
-
-                    return MPFKafkaProducer.getInstance().publishKafkaMessage(kakfaMsgWrapper)
-                            /*.doOnEvent(ex -> {
-                                if (operationRef.get() != null) {
-                                    endSpan(openTelemetryClient, messageAdapter.getMessageLogger(),
-                                            operationRef.get(), operationInfoRef.get(), ex);
+                .flatMapCompletable(kafkaMsgWrapper -> {
+                    return MPFKafkaProducer.getInstance().publishKafkaMessage(kafkaMsgWrapper)
+                            .doOnEvent(ex -> {
+                                var outgoingMessage = s3KeyToMessageMap.get(kafkaMsgWrapper.getS3MessageKey());
+                                if (Objects.nonNull(outgoingMessage)) {
+                                    var spanContextPair =
+                                            processingIdToSpanContextMap.get(outgoingMessage.getMessageProcessingId());
+                                    if (Objects.nonNull(spanContextPair)
+                                            && Objects.nonNull(spanContextPair.getLeft())
+                                            && Objects.nonNull(spanContextPair.getLeft().getOperation())) {
+                                        String lp = Optional.ofNullable(outgoingMessage.getContext())
+                                                .map(context -> context.getHeaders())
+                                                .map(headers -> headers.getLicensePlate())
+                                                .orElse(null);
+                                        messageLogger.info("MPF_BATCH_TRACING: Ending send span after Kafka publish. "
+                                                        + "lp: {}, messageType: {}, messageService: {}, "
+                                                        + "otelContext: {}",
+                                                lp,
+                                                outgoingMessage.getMessageType(),
+                                                outgoingMessage.getMessageService(),
+                                                LocalOTelContextMap.get(lp));
+                                        endSpan(openTelemetryClient, messageLogger,
+                                                spanContextPair.getLeft().getOperation(),
+                                                spanContextPair.getLeft().getOpInfo(), ex);
+                                    }
                                 }
                             })
-                             */
                             .andThen(Completable.defer(() ->
-                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), kakfaMsgWrapper)));
-                });
+                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), kafkaMsgWrapper)));
+                }).andThen(Completable.fromAction(() -> {
+                    var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
+
+                    if (Objects.nonNull(lp)) {
+                        messageLogger.info("MPF_BATCH_TRACING: Removing OTel context map entry. lp: {}, "
+                                        + "messageType: {}, messageService: {}, otelContext: {}",
+                                lp,
+                                messageAdapter.getMessageType(),
+                                messageAdapter.getMessageService(),
+                                LocalOTelContextMap.get(lp));
+                        LocalOTelContextMap.remove(lp);
+                    }
+                }));
     }
 
     /**

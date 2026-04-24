@@ -8,9 +8,11 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -384,8 +386,8 @@ public class BatchOffsetManager extends OffsetManager {
                 .map(payload -> (Message) payload)
                 .forEach(outgoingMessage -> {
                     String lp = Optional.ofNullable(outgoingMessage.getContext())
-                            .map(context -> context.getHeaders())
-                            .map(headers -> headers.getLicensePlate())
+                            .map(MessageContext::getHeaders)
+                            .map(HeadersInternalRequestHeaderV2::getLicensePlate)
                             .orElse(null);
                     messageLogger.info("MPF_BATCH_TRACING: Starting send span before Kafka publish. lp: {}, "
                                     + "messageType: {}, messageService: {}, otelContext: {}",
@@ -402,14 +404,13 @@ public class BatchOffsetManager extends OffsetManager {
                             .doOnEvent(ex -> {
                                 var outgoingMessage = s3KeyToMessageMap.get(kafkaMsgWrapper.getS3MessageKey());
                                 if (Objects.nonNull(outgoingMessage)) {
-                                    var spanContextPair =
+                                    var spanContext =
                                             processingIdToSpanContextMap.get(outgoingMessage.getMessageProcessingId());
-                                    if (Objects.nonNull(spanContextPair)
-                                            && Objects.nonNull(spanContextPair.getLeft())
-                                            && Objects.nonNull(spanContextPair.getLeft().getOperation())) {
+                                    if (Objects.nonNull(spanContext)
+                                            && Objects.nonNull(spanContext.getOperation())) {
                                         String lp = Optional.ofNullable(outgoingMessage.getContext())
-                                                .map(context -> context.getHeaders())
-                                                .map(headers -> headers.getLicensePlate())
+                                                .map(MessageContext::getHeaders)
+                                                .map(HeadersInternalRequestHeaderV2::getLicensePlate)
                                                 .orElse(null);
                                         messageLogger.info("MPF_BATCH_TRACING: Ending send span after Kafka publish. "
                                                         + "lp: {}, messageType: {}, messageService: {}, "
@@ -419,8 +420,8 @@ public class BatchOffsetManager extends OffsetManager {
                                                 outgoingMessage.getMessageService(),
                                                 LocalOTelContextMap.get(lp));
                                         endSpan(openTelemetryClient, messageLogger,
-                                                spanContextPair.getLeft().getOperation(),
-                                                spanContextPair.getLeft().getOpInfo(), ex);
+                                                spanContext.getOperation(),
+                                                spanContext.getOpInfo(), ex);
                                     }
                                 }
                             })

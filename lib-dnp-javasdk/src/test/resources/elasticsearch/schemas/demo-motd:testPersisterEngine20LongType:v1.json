@@ -1,0 +1,456 @@
+{
+  "es_type": "object",
+  "schemaType": "es",
+  "typeOfSchema": "type",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectTypeSchemaVersion": 1,
+  "objectTypeSchemaSubversion": 1758361954074,
+  "isDocument": false,
+  "openSearchIndexType": "MUTABLE",
+  "id": "demo-motd:testPersisterEngine20LongType",
+  "objectType": "demo-motd:testPersisterEngine20LongType",
+  "baseSchema": "demo-motd:testPersisterEngine20LongType:v1",
+  "indexToSchema": "demo-motd:testPersisterEngine20LongType:v1",
+  "keyToSchema": "demo-motd:testPersisterEngine20LongType:v1",
+  "definitions": {
+    "demo-motd:testPersisterEngine20LongType": {
+      "es_type": "object",
+      "properties": {
+        "extractedTerms": {
+          "es_type": "long"
+        }
+      }
+    }
+  },
+  "properties": {
+    "subType": {
+      "es_type": "keyword"
+    },
+    "id": {
+      "es_type": "keyword"
+    },
+    "schemaId": {
+      "es_type": "keyword"
+    },
+    "contextualOwnerId": {
+      "es_type": "keyword"
+    },
+    "appName": {
+      "es_type": "keyword"
+    },
+    "dataspace": {
+      "es_type": "keyword"
+    },
+    "schemaVersion": {
+      "es_type": "integer"
+    },
+    "dataVersion": {
+      "es_type": "integer"
+    },
+    "objectType": {
+      "es_type": "keyword",
+      "description": "name of type definition"
+    },
+    "createdByUserId": {
+      "es_type": "keyword",
+      "description": "userId who creates the objectType"
+    },
+    "creationDateTime": {
+      "es_type": "long",
+      "description": "date created in Epoch time format"
+    },
+    "lastUpdatedByUserId": {
+      "es_type": "keyword",
+      "description": "userId who updates the objectType"
+    },
+    "lastUpdatedDateTime": {
+      "es_type": "long",
+      "description": "date created in Epoch time format"
+    },
+    "currentBaseState": {
+      "es_type": "keyword",
+      "description": "Workflow BaseState used by Workflow API"
+    },
+    "currentSubState": {
+      "es_type": "keyword",
+      "description": "WorkFlow SubState used by Workflow API"
+    },
+    "subWorkflowName": {
+      "es_type": "keyword",
+      "description": "SubWorkFlow name used by Workflow API"
+    },
+    "tiebreakerId": {
+      "es_type": "keyword"
+    },
+    "reasoningArtifactId": {
+      "es_type": "text"
+    },
+    "transactionDetails": {
+      "es_type": "object",
+      "properties": {
+        "processStatus": {
+          "es_type": "keyword"
+        },
+        "pausedMessageProcessingId": {
+          "es_type": "text"
+        },
+        "messageService": {
+          "es_type": "text"
+        },
+        "baseTransitionPostAction": {
+          "es_type": "text"
+        },
+        "customTransitionPostAction": {
+          "es_type": "text"
+        },
+        "transitionPostActionStatus": {
+          "es_type": "text"
+        },
+        "errorMessage": {
+          "es_type": "text"
+        },
+        "isResponseSent": {
+          "es_type": "boolean"
+        },
+        "transactionProcessingDuration": {
+          "es_type": "long"
+        },
+        "transactionProcessingStartTime": {
+          "es_type": "long"
+        },
+        "transactionPausedDuration": {
+          "es_type": "long"
+        },
+        "transactionPausedStartTime": {
+          "es_type": "long"
+        }
+      }
+    },
+    "ownerId": {
+      "es_type": "keyword",
+      "description": "Owning company of application"
+    },
+    "demo-motd:testPersisterEngine20LongType": {
+      "$ref": "#/definitions/demo-motd:testPersisterEngine20LongType"
+    }
+  },
+  "required": [
+    "id",
+    "schemaId",
+    "schemaVersion",
+    "objectType",
+    "demo-motd:testPersisterEngine20LongType"
+  ],
+  "indexes": [
+    {
+      "indexName": "index-id",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/id"
+      ]
+    },
+    {
+      "indexName": "index-schemaId",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/schemaId"
+      ]
+    },
+    {
+      "indexName": "index-objectType",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/objectType"
+      ]
+    },
+    {
+      "indexName": "index-appName",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/appName"
+      ]
+    },
+    {
+      "indexName": "index-dataspace",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/dataspace"
+      ]
+    },
+    {
+      "indexName": "index-ownerId",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/ownerId"
+      ]
+    },
+    {
+      "indexName": "index-contextualOwnerId",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/contextualOwnerId"
+      ]
+    },
+    {
+      "indexName": "index-subType",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/subType"
+      ]
+    },
+    {
+      "indexName": "index-createdByUserId",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/createdByUserId"
+      ]
+    },
+    {
+      "indexName": "index-creationDateTime",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "long",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/creationDateTime"
+      ]
+    },
+    {
+      "indexName": "index-lastUpdatedDateTime",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "long",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/lastUpdatedDateTime"
+      ]
+    },
+    {
+      "indexName": "index-lastUpdatedByUserId",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/lastUpdatedByUserId"
+      ]
+    },
+    {
+      "indexName": "index-currentBaseState",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/currentBaseState"
+      ]
+    },
+    {
+      "indexName": "index-currentSubState",
+      "unique": false,
+      "asc": true,
+      "fieldSeparator": "_",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/currentSubState"
+      ]
+    },
+    {
+      "indexName": "index-eskw-transactionDetails-processStatus",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/transactionDetails/processStatus"
+      ]
+    },
+    {
+      "indexName": "index-essf-transactionDetails-pausedMessageProcessingId",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_STORED_FIELDS",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/transactionDetails/pausedMessageProcessingId"
+      ]
+    },
+    {
+      "indexName": "index-essf-transactionDetails-messageService",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_STORED_FIELDS",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/transactionDetails/messageService"
+      ]
+    },
+    {
+      "indexName": "index-essf-transactionDetails-baseTransitionPostAction",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_STORED_FIELDS",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/transactionDetails/baseTransitionPostAction"
+      ]
+    },
+    {
+      "indexName": "index-essf-transactionDetails-customTransitionPostAction",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_STORED_FIELDS",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/transactionDetails/customTransitionPostAction"
+      ]
+    },
+    {
+      "indexName": "index-essf-transactionDetails-transitionPostActionStatus",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_STORED_FIELDS",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/transactionDetails/transitionPostActionStatus"
+      ]
+    },
+    {
+      "indexName": "index-essf-transactionDetails-errorMessage",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_STORED_FIELDS",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/transactionDetails/errorMessage"
+      ]
+    },
+    {
+      "indexName": "index-extractedTerms",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "VECTORDB_EMBEDDING",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/demo-motd:testPersisterEngine20LongType/extractedTerms"
+      ]
+    }
+  ]
+}

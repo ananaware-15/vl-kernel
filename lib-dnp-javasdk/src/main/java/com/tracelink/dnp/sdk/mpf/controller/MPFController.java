@@ -1273,17 +1273,17 @@ public class MPFController {
                             messageAdapter.getMessageLogger().debug("Lookup default decider for {}",
                                     messageHandlerFQN);
                             String defaultDeciderFQN;
-                            if (!messageHandlerFQN.getKey().equals(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)) {
-                                // look up if there is a default decider
-                                defaultDeciderFQN = messageHandlerFQN.getKey()
-                                        .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
-                            } else {
+                            if (messageType.equals(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)) {
                                 pipelineManager.getContextLogger().info(
                                         "inside else loop to replace the message service");
                                 defaultDeciderFQN = messageHandlerFQN.getKey()
                                         .replace(messageAdapter.getMessageService(), DEFAULT_TRANSACTION_SERVICE);
                                 pipelineManager.getContextLogger().info("defaultDeciderFQN value is "
                                         + defaultDeciderFQN);
+                            } else {
+                                // look up if there is a default decider
+                                defaultDeciderFQN = messageHandlerFQN.getKey()
+                                        .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             }
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {

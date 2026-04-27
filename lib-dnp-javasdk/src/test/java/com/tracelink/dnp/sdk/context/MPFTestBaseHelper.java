@@ -473,7 +473,6 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(true);
         when(mpfConfigRetriever.useMessageState()).thenReturn(true);
-        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V6))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV6()));

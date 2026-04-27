@@ -2552,20 +2552,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void testGetKafkaMessageCoupledTimerRequestMessages() {
-        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
-        Map<String, MPFPayloadBase> messagesToPublish = new HashMap<>();
-        messagesToPublish.put("coupledTimerRequestId", createMockTimerRequestMessage(contextLogger, new TLTimerMessageV2()
-                .withMessageService(ACTIVITY_MESSAGE_SERVICE)
-                .withMessageType(ACTIVITY_MESSAGE_TYPE)
-                .withMsUntilExecute(60000)
-                .withPayload(new MPFBaseUtil.MessagePayload())
-                .withTimerName("CoupledTimerRequest")));
-        assertGetKafkaMessagesToPublish(messagesToPublish, 1, 0);
-    }
-
-    @Test
-    public void testGetKafkaMessageLegacyCoupledTimerRequestMessages() {
-        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(false);
         Map<String, MPFPayloadBase> messagesToPublish = new HashMap<>();
         messagesToPublish.put("coupledTimerRequestId", createMockTimerRequestMessage(contextLogger, new TLTimerMessageV2()
                 .withMessageService(ACTIVITY_MESSAGE_SERVICE)

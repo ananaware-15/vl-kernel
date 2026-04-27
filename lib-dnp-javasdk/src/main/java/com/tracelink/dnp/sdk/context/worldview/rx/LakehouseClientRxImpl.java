@@ -421,7 +421,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                     .map(metadata -> {
                         String luceneFilter = LakehouseQueryUtils.extractLuceneFilter(query);
                         if (LakehouseQueryUtils.containsSubtypeFilter(luceneFilter)) {
-                            // yet to be decided from where we will get innerQuery/viewDefinition
+                            throw new UnsupportedOperationException("Subtype lakehouse query is not implemented yet");
                         }
                         String innerQuery = buildInnerQueryFromBaseModel(metadata);
                         return new LakehouseViewRewrite(innerQuery, metadata).getSelectStatement(query);

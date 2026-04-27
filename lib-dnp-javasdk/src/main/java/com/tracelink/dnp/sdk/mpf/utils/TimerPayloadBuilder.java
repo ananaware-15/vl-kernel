@@ -32,6 +32,7 @@ public class TimerPayloadBuilder {
     private String licensePlate;
     private String localizationCode;
     private String processNetworkIdentifier;
+    private String businessObject;
     private String contextualOwner;
     private String ownerIdentifier;
     private String stack;
@@ -67,6 +68,11 @@ public class TimerPayloadBuilder {
 
     public TimerPayloadBuilder withProcessNetworkIdentifier(String processNetworkIdentifier) {
         this.processNetworkIdentifier = processNetworkIdentifier;
+        return this;
+    }
+
+    public TimerPayloadBuilder withBusinessObject(String businessObject) {
+        this.businessObject = businessObject;
         return this;
     }
 
@@ -175,6 +181,7 @@ public class TimerPayloadBuilder {
                                         .withLicensePlate(licensePlate)
                                         .withLocalizationCode(localizationCode)
                                         .withProcessNetworkIdentifier(processNetworkIdentifier)
+                                        .withBusinessObject(businessObject)
                                         .withContextualOwner(contextualOwner)
                                         .withOwnerIdentifier(ownerIdentifier)
                                         .withHeaderStack(headerStack)

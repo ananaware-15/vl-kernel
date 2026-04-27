@@ -49,6 +49,7 @@ public class TimerPayloadBuilderTest {
     public static final String MOCK_LP = "ABC123";
     public static final String MOCK_LOC_CODE = "en_US";
     public static final String MOCK_PNW_ID = "process123";
+    public static final String MOCK_BUSINESS_OBJECT = "businessObject123";
     public static final String MOCK_C_O = "ownerContext";
     public static final String MOCK_OWNER_ID = "owner123";
     public static final String MOCK_STACK = "mainStack";
@@ -93,6 +94,7 @@ public class TimerPayloadBuilderTest {
                     assertEquals(MOCK_LP, jsonBlob.getLicensePlate());
                     assertEquals(MOCK_LOC_CODE, jsonBlob.getLocalizationCode());
                     assertEquals(MOCK_PNW_ID, jsonBlob.getProcessNetworkIdentifier());
+                    assertEquals(MOCK_BUSINESS_OBJECT, jsonBlob.getBusinessObject());
                     assertEquals(MOCK_C_O, jsonBlob.getContextualOwner());
                     assertEquals(MOCK_OWNER_ID, jsonBlob.getOwnerIdentifier());
                     assertEquals(MOCK_HEADER_STACK, jsonBlob.getHeaderStack());
@@ -156,6 +158,7 @@ public class TimerPayloadBuilderTest {
                 .withLicensePlate(MOCK_LP)
                 .withLocalizationCode(MOCK_LOC_CODE)
                 .withProcessNetworkIdentifier(MOCK_PNW_ID)
+                .withBusinessObject(MOCK_BUSINESS_OBJECT)
                 .withContextualOwner(MOCK_C_O)
                 .withOwnerIdentifier(MOCK_OWNER_ID)
                 .withStack(MOCK_STACK)

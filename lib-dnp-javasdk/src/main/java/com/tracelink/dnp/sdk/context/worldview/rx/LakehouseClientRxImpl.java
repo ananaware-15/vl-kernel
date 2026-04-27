@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.wv.client.lakehouse.LakehouseQueryUtils.buildInnerQueryFromBaseModel;
 import static com.tracelink.wv.utils.common.lakehouse.LakehouseUtils.executeDirect;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDDLForDb;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getObjectTypeMetadata;
@@ -420,42 +421,10 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                     .map(metadata -> {
                         String luceneFilter = LakehouseQueryUtils.extractLuceneFilter(query);
                         if (LakehouseQueryUtils.containsSubtypeFilter(luceneFilter)) {
-                            LakehouseDefinition lakehouseDefinition = new LakehouseDefinition(
-                                    List.of(
-                                            new LakehouseField("data.eventTime", "BIGINT",
-                                                    false, false, null, null, null),
-                                            new LakehouseField("data.applicationName", "STRING",
-                                                    false, false, null, null, null),
-                                            new LakehouseField("data.agentId", "STRING",
-                                                    false, false, null, null, null),
-                                            new LakehouseField("data.metricValue", "DOUBLE",
-                                                    false, false, null, null, null)
-                                    ), null, null, null, null
-                            );
-
-                            LakehouseProperties lakehouseProperties = new LakehouseProperties();
-
-                            LakehouseViewModel viewModel = new LakehouseViewModel(
-                                    "demo",
-                                    1,
-                                    "table_name",
-                                    "sampledbname",
-                                    "{...full schema json...}",
-                                    lakehouseDefinition,
-                                    "VIEW",
-                                    "demo:applicationMetricsView",
-                                    lakehouseProperties,
-                                    "SELECT unix_timestamp(date_trunc('day', to_datetime(eventtime))) "
-                                            + "AS `data.eventTime`, "
-                                            + "applicationname AS `data.applicationName`, "
-                                            + "agentid AS `data.agentId`, "
-                                            + "sum(metricvalue) AS `data.metricValue` "
-                                            + "FROM sampledbname.tlqeobservabilitycounter "
-                                            + "GROUP BY 1, 2, 3"
-                            );
-                            return new LakehouseViewRewrite(viewModel).getSelectStatement(query);
+                            // yet to be decided from where we will get innerQuery/viewDefinition
                         }
-                        return LakehouseQueryUtils.buildSelectStatement(metadata, query);
+                        String innerQuery = buildInnerQueryFromBaseModel(metadata);
+                        return new LakehouseViewRewrite(innerQuery, metadata).getSelectStatement(query);
                     })
                     .flatMapSingle(sql -> {
                         logger.info("Lakehouse query SQL -> {}", sql);

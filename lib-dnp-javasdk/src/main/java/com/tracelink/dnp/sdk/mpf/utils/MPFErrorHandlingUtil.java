@@ -486,6 +486,8 @@ public class MPFErrorHandlingUtil {
                                                                 ContextLogger logger, TLContext context) {
         return Single.fromCallable(() -> StringUtils.isNotBlank(messageInError.getTransactionObjectId()))
                 .flatMapCompletable(isTransactionWorkflow -> {
+                    logger.info("updateWorkflowStatusIfNeeded isTransactionWorkflow value is "
+                            + isTransactionWorkflow);
                     if (isTransactionWorkflow) {
                         return getAndUpdateWorkflowStatus(
                                 messageInError, mpfS3Helper, moduleContext, error, logger, context);
@@ -539,6 +541,7 @@ public class MPFErrorHandlingUtil {
         Maybe<String> maybeSchema = StringUtils.isEmpty(schemaId) ? Maybe.empty()
                 : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
                 moduleContext.getApplicationName(), schemaToFetch);
+        logger.info("inside updateWorkflowStatus");
         return maybeSchema.toSingle("")
                 .flatMap(schemaWeWant -> {
                     logger.debug("Desired schema = [{}]", schemaWeWant);
@@ -546,6 +549,7 @@ public class MPFErrorHandlingUtil {
                             : JsonObject.fromJson(schemaWeWant).toSingle();
                 })
                 .flatMapCompletable(schemaJson -> {
+                    logger.info("before wasTransactionInErrorState fetch");
                     boolean wasTransactionInErrorState = transactionDetails.getString(PROCESS_STATUS)
                             .equals(TransactionProcessStatus.ERROR.value());
                     if (StringUtils.isEmpty(transactionDetails.getString(ERROR_MESSAGE))) {
@@ -554,11 +558,14 @@ public class MPFErrorHandlingUtil {
                                 + error.getMessage());
                     }
                     TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
+                    logger.info("status from getWorkflowStatus is " + status);
                     if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))
                             && !wasTransactionInErrorState) {
+                        logger.info("Error message info for transaction population skipped");
                         logger.debug("Error message info for transaction population skipped");
                         return Completable.complete();
                     }
+                    logger.info("after if loop or skip loop ");
 
                     if (TransactionProcessStatus.ERROR == status
                             && transactionDetails.containsKey(JsonAttributes.TRANSACTION_PROCESSING_START_TIME)

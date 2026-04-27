@@ -808,9 +808,8 @@ public class RequestMessageUtils {
      * @param messageOptions - Message config options
      * @return Single of optional string region
      */
-    private static Single<Optional<String>> getCurrentTLRegionAndUpdateBusinessObject(ContextLogger logger,
-                                                                                       HeadersInternalRequestHeaderV2 header,
-                                                                                       MessageOptions messageOptions) {
+    private static Single<Optional<String>> getCurrentTLRegionAndUpdateBusinessObject(
+            ContextLogger logger, HeadersInternalRequestHeaderV2 header, MessageOptions messageOptions) {
         MessageOptions messageOptionsToUse = Optional.ofNullable(messageOptions).orElse(new MessageOptions());
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .map(currentTLRegion -> {

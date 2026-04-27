@@ -1562,6 +1562,51 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void deciderRequestSendResponseBusinessObjectOverrideTest() {
+        String existingBusinessObject = "{\"existing\":\"businessObject\"}";
+        String responseBusinessObject = "{\"response\":\"businessObject\"}";
+        message.getContext().getHeaders().setBusinessObject(existingBusinessObject);
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withHeadersOverride(new EventClientRx.HeadersOverride()
+                                        .withBusinessObject(responseBusinessObject))))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+
+        when(deciderMessageHandlerRx.processMessage(any(DnpContextRx.class), any()))
+                .thenAnswer(inv -> {
+                    SingleMessage<TLObject> singleMessage = inv.getArgument(1);
+                    singleMessage.getPayloadWrapper().getPartitionGroupConfiguration()
+                            .withResponsePartitionGroupName("something")
+                            .withResponsePartitionKey("different");
+                    return Single.just(returnSuccess);
+                });
+
+        mpfIntermediateMessage.getMessage().getStack().clear();
+        mpfIntermediateMessage.getMessage().getStack().add(new MessageStackEntry()
+                .withMessageProcessingId(STACK_ENTRY_MP_ID)
+                .withMessageType(DECIDER_MESSAGE_TYPE)
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withS3VersionId("parentVersionId"));
+        message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY));
+        message.setParentProcessingId(STACK_ENTRY_MP_ID);
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messages -> responseBusinessObject.equals(
+                        ((Message) messages.get(0)).getContext().getHeaders().getBusinessObject()));
+    }
+
+    @Test
     public void deciderActivityRequest_OutOfBoundTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();

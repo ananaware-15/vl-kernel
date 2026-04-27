@@ -594,6 +594,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         determineRequestDetails(mpfIntermediateMessage),
                         s3MessageKey,
                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
+                        tlRequestMessage.getMessageOptions(),
                         populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration(),
                         getParentProcessingId(stack)
                                 .orElse(mpfIntermediateMessage.getMessage().getParentProcessingId()),

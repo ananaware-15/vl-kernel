@@ -45,7 +45,7 @@ import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_SOU
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_MAIN_HANDLER_MESSAGE;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_TRANSITION_HANDLER_MESSAGE;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSITION_HANDLER_EVENT;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TWR_ERROR_ROUTING__HANDLER_MESSAGE;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TWR_ERROR_ROUTING_HANDLER_MESSAGE;
 
 public class DnpOpaInput {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
@@ -63,7 +63,7 @@ public class DnpOpaInput {
     private static final Set<String> TRANSACTION_WORKFLOW_COMMON_HANDLERS = Set.of(
             TRANSACTION_MAIN_HANDLER_MESSAGE,
             TRANSACTION_TRANSITION_HANDLER_MESSAGE,
-            TWR_ERROR_ROUTING__HANDLER_MESSAGE);
+            TWR_ERROR_ROUTING_HANDLER_MESSAGE);
     private static final Set<String> SYSTEM_DEBUG_HANDLERS = Set.of(
             LIBRARY_SOURCE_EVENT_NAME,
             MODULE_SOURCE_EVENT_NAME,

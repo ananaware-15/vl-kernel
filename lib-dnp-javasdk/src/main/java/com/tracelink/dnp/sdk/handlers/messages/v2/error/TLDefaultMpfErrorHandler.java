@@ -149,6 +149,16 @@ public class TLDefaultMpfErrorHandler implements
                 .flatMap(transactionObject -> {
                     dnpContextRx.log().info("Initial message Service is "
                             + message.getPayloadWrapper().getPayload().getData().getInitiatingMessageService());
+                    boolean wasTransactionInErrorState =
+                            transactionObject.getBoolean(WAS_TRANSACTION_IN_ERROR_STATE);
+                    String processStatus = transactionObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                            .getString(JsonAttributes.PROCESS_STATUS);
+                    dnpContextRx.log().info("Was transaction in error state: " + wasTransactionInErrorState);
+                    dnpContextRx.log().info("process status is " + processStatus);
+                    if (wasTransactionInErrorState
+                            || !processStatus.equals(TransactionProcessStatus.ERROR.value())) {
+                        return Single.error(getMPFException(dnpContextRx, message.getPayload()));
+                    }
                     TLObject tlObject = TLJsonObject.tlFromJson(transactionObject.toString()).get();
                     TLRequestMessageV2 deciderMessage = new TLRequestMessageV2()
                             .withMessageService(

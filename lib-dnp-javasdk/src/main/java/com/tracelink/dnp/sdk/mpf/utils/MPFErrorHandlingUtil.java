@@ -577,6 +577,9 @@ public class MPFErrorHandlingUtil {
                     }
                     transactionDetails.put(PROCESS_STATUS, status);
                     workflowObject.put(WAS_TRANSACTION_IN_ERROR_STATE , wasTransactionInErrorState);
+                    messageInError.withPayload(workflowObject.toString());
+                    logger.info("after updating mpf message with error payload. "
+                            + messageInError.getPayload());
 
                     return Maybe.just(context)
                             .flatMap(tlContext -> {
@@ -1228,9 +1231,23 @@ public class MPFErrorHandlingUtil {
         if (!wasHandlerInvoked) {
             CallStackUtils.pushMessageToCallStack(moduleContext, logger, messageInError, headerToUse);
         }
-        EnvironmentManagerMpfErrorPayloadV2 errorPayload = getMPFErrorPayload(
-                isMessageInErrorResponse ? originalRequestMessage : messageInError,
-                messageError, currentRetryCount);
+        String transactionObjectId = StringUtils.isNotBlank(originalRequestMessage.getTransactionObjectId())
+                ? originalRequestMessage.getTransactionObjectId()
+                : messageInError.getTransactionObjectId();
+        logger.info("Inside createMpfErrorResponseMessage transactionObjectId " + transactionObjectId);
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload;
+        if (StringUtils.isNotBlank(transactionObjectId)) {
+            logger.info("Inside createMpfErrorResponseMessage if loop");
+            errorPayload = getMPFErrorPayload(
+                    messageInError,
+                    messageError, currentRetryCount);
+        } else {
+            logger.info("Inside createMpfErrorResponseMessage else loop");
+            errorPayload = getMPFErrorPayload(
+                    isMessageInErrorResponse ? originalRequestMessage : messageInError,
+                    messageError, currentRetryCount);
+        }
+        logger.info("payload of mpf message is " + errorPayload.getData().getInitiatingPayload());
         // DLQ error response message
         if (isMessageForDlq) {
             trimLegacyDlqMessagePayload(errorPayload, messageError);
@@ -1252,7 +1269,7 @@ public class MPFErrorHandlingUtil {
                                             translateClient,
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
-                                            originalRequestMessage.getTransactionObjectId(),
+                                            transactionObjectId,
                                             originalRequestMessage.getRetrialConfiguration(),
                                             originalRequestMessage.getParentProcessingId(),
                                             null)

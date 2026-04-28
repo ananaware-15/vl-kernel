@@ -17,7 +17,6 @@ import com.tracelink.wv.utils.model.lakehouse.LakehouseField;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseProperties;
-import com.tracelink.wv.utils.model.lakehouse.LakehouseViewModel;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;

@@ -59,6 +59,7 @@ import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
@@ -103,6 +104,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardi
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class MPFErrorHandlingUtil {
@@ -1255,6 +1257,30 @@ public class MPFErrorHandlingUtil {
                     messageError, currentRetryCount);
         }
         logger.info("payload of mpf message is " + errorPayload.getData().getInitiatingPayload());
+        if (StringUtils.isBlank(messageInError.getTransactionObjectId())) {
+            Try<JsonObject> initiatingPayloadTry =
+                    JsonObject.fromJson(errorPayload.getData().getInitiatingPayload());
+
+            if (initiatingPayloadTry.isSuccess()) {
+                JsonObject initiatingPayload = initiatingPayloadTry.get();
+                JsonObject transactionDetails =
+                        (JsonObject) initiatingPayload.getValue(TRANSACTION_DETAILS, null);
+
+                if (transactionDetails != null) {
+                    String processStatus = String.valueOf(
+                            transactionDetails.getValue(PROCESS_STATUS, EMPTY)
+                    );
+
+                    if (TransactionProcessStatus.ERROR.value().equalsIgnoreCase(processStatus)) {
+                        initiatingPayload.put(WAS_TRANSACTION_IN_ERROR_STATE, true);
+                    }
+                }
+                errorPayload.getData().setInitiatingPayload(
+                        initiatingPayload.toString()
+                );
+            }
+        }
+        logger.info("updated payload of mpf message is " + errorPayload.getData().getInitiatingPayload());
         // DLQ error response message
         if (isMessageForDlq) {
             trimLegacyDlqMessagePayload(errorPayload, messageError);

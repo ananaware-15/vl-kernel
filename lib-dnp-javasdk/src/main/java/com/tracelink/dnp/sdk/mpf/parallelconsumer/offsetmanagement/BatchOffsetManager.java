@@ -217,9 +217,7 @@ public class BatchOffsetManager extends OffsetManager {
                         .toSingleDefault(recordListHandlerMapPair.getKey()))
         // Send any s3-throttled messages to SQS
         .flatMap(messageHolders -> sendFailedMessagesToSqs(vertx, messageHolders)
-                .andThen(Completable.defer(() -> {
-                    return publishCoupledRequestMessages(vertx, messageHolders);
-                }))
+                .andThen(Completable.defer(() -> publishCoupledRequestMessages(vertx, messageHolders)))
                 .toSingleDefault(messageHolders))
         .flatMapCompletable(messageHolders -> Observable.fromIterable(messageHolders)
                 // Set message state in memcached and mark as ready to commit
@@ -371,6 +369,7 @@ public class BatchOffsetManager extends OffsetManager {
         var messageAdapter = holder.getMessageAdapter();
         var messageLogger = messageAdapter.getMessageLogger();
         var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx, messageLogger);
+        var parentLP = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
         Map<String, Message> s3KeyToMessageMap = holder.getOutgoingMessages().stream()
                 .map(wrapper -> Json.decodeValue(wrapper.getKafkaMessageJson(), Message.class)
                         .onFailure(err -> messageLogger.warn("Failed to decode outgoing coupled request message for "
@@ -388,7 +387,7 @@ public class BatchOffsetManager extends OffsetManager {
                     String lp = Optional.ofNullable(outgoingMessage.getContext())
                             .map(MessageContext::getHeaders)
                             .map(HeadersInternalRequestHeaderV2::getLicensePlate)
-                            .orElse(null);
+                            .orElse("");
                     messageLogger.info("MPF_BATCH_TRACING: Starting send span before Kafka publish. lp: {}, "
                                     + "messageType: {}, messageService: {}, otelContext: {}",
                             lp,
@@ -411,13 +410,14 @@ public class BatchOffsetManager extends OffsetManager {
                                         String lp = Optional.ofNullable(outgoingMessage.getContext())
                                                 .map(MessageContext::getHeaders)
                                                 .map(HeadersInternalRequestHeaderV2::getLicensePlate)
-                                                .orElse(null);
+                                                .orElse("");
                                         messageLogger.info("MPF_BATCH_TRACING: Ending send span after Kafka publish. "
-                                                        + "lp: {}, messageType: {}, messageService: {}, "
-                                                        + "otelContext: {}",
-                                                lp,
+                                                        + "parentLp: {}, lp: {}, messageType: {}, messageService: {}, "
+                                                        + "otelContextParent: {}, otelContextCurrent: {}",
+                                                parentLP, lp,
                                                 outgoingMessage.getMessageType(),
                                                 outgoingMessage.getMessageService(),
+                                                LocalOTelContextMap.get(parentLP),
                                                 LocalOTelContextMap.get(lp));
                                         endSpan(openTelemetryClient, messageLogger,
                                                 spanContext.getOperation(),
@@ -428,16 +428,14 @@ public class BatchOffsetManager extends OffsetManager {
                             .andThen(Completable.defer(() ->
                                     MPFController.tagFileIfNeeded(holder.getMessageAdapter(), kafkaMsgWrapper)));
                 }).andThen(Completable.fromAction(() -> {
-                    var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
-
-                    if (Objects.nonNull(lp)) {
+                    if (Objects.nonNull(parentLP)) {
                         messageLogger.info("MPF_BATCH_TRACING: Removing OTel context map entry. lp: {}, "
                                         + "messageType: {}, messageService: {}, otelContext: {}",
-                                lp,
+                                parentLP,
                                 messageAdapter.getMessageType(),
                                 messageAdapter.getMessageService(),
-                                LocalOTelContextMap.get(lp));
-                        LocalOTelContextMap.remove(lp);
+                                LocalOTelContextMap.get(parentLP));
+                        LocalOTelContextMap.remove(parentLP);
                     }
                 }));
     }

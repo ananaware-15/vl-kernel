@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -41,12 +42,13 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
-import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.opentelemetry.context.Context;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -63,9 +65,7 @@ import org.apache.kafka.common.KafkaException;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
-import org.junit.jupiter.api.Disabled;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
@@ -717,32 +717,105 @@ public class BatchOffsetManagerTest {
         assertEquals(0, messagesReadyToCommit.get());
     }
 
-    // TODO Rohan remove if BatchOffsetManager tracing is not needed
-    @Disabled
-    @Ignore
     @Test
     public void testPublishKafkaMessages_OpenTelemetryTracingExecuted() throws Exception {
-        for (int i = 0; i < 5; i++) {
-            String mpId = "mpId-trace-test-" + i;
-            MessageAdapter messageAdapter = mockAdapter(mpId);
-            when(messageAdapter.getMessageLogger()).thenReturn(mock(ContextLogger.class));
-            when(messageAdapter.getMpfS3Helper()).thenReturn(mock(MPFS3Helper.class));
-            MessageHolder holder = getMessageHolder(TOPIC, i, messageAdapter)
-                    .withOutgoingMessages(getMockKafkaOutboundMessageWrappers(1));
-            batchOffsetManager.onCompletedProcessing(holder);
-        }
-        testIoScheduler.advanceTimeBy(2, TimeUnit.SECONDS);
-        PowerMockito.verifyStatic(MessageUtils.class, times(5));
-        MessageUtils.buildSpanOperationInfo(
-                any(Message.class), any(ModuleContext.class), eq(OperationInformation.SpanOperationType.SEND_MESSAGE));
-        PowerMockito.verifyStatic(MessageUtils.class, times(5));
-        MessageUtils.initiateSpan(
-                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
-                any(TraceMessageOperationInformation.class), any());
-        PowerMockito.verifyStatic(MessageUtils.class, times(5));
+        String inboundMpId = "mpId-trace-test";
+        String lp = "lp-" + inboundMpId;
+        MessageAdapter messageAdapter = mockAdapter(inboundMpId);
+        ContextLogger messageLogger = mock(ContextLogger.class);
+        when(messageAdapter.getMessageLogger()).thenReturn(messageLogger);
+        LocalOTelContextMap.put(lp, mock(Context.class));
+
+        MessageHolder holder = getMessageHolder(TOPIC, 0, messageAdapter, 0L)
+                .withOutgoingMessages(List.of(
+                        getTraceableOutboundMessageWrapper("outbound-mp-1", "s3-key-1", lp),
+                        getTraceableOutboundMessageWrapper("outbound-mp-2", "s3-key-2", lp)));
+
+        Completable publishResult = Whitebox.invokeMethod(batchOffsetManager, "publishKafkaMessages", vertx, holder);
+        publishResult
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(mpfKafkaProducer, times(2)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
+
+        PowerMockito.verifyStatic(MessageUtils.class, times(1));
+        MessageUtils.buildSendSpanContextByMessageProcessingIdMap(
+                eq(messageAdapter), anyList(), any(TLOpenTelemetryClientVertxImpl.class));
+
+        PowerMockito.verifyStatic(MessageUtils.class, times(2));
         MessageUtils.endSpan(
                 any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
                 any(TLOperation.class), any(TraceMessageOperationInformation.class), eq(null));
+
+        assertEquals(null, LocalOTelContextMap.get(lp));
+    }
+
+    @Test
+    public void testPublishKafkaMessages_WhenOutgoingPayloadDecodeFails_SkipsSpanEndAndPublishes() throws Exception {
+        String inboundMpId = "mpId-trace-decode-failure";
+        String lp = "lp-" + inboundMpId;
+        MessageAdapter messageAdapter = mockAdapter(inboundMpId);
+        ContextLogger messageLogger = mock(ContextLogger.class);
+        when(messageAdapter.getMessageLogger()).thenReturn(messageLogger);
+        LocalOTelContextMap.put(lp, mock(Context.class));
+
+        MessageHolder holder = getMessageHolder(TOPIC, 0, messageAdapter, 0L)
+                .withOutgoingMessages(List.of(getInvalidOutboundMessageWrapper("bad-s3-key")));
+
+        Completable publishResult = Whitebox.invokeMethod(batchOffsetManager, "publishKafkaMessages", vertx, holder);
+        publishResult
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
+
+        PowerMockito.verifyStatic(MessageUtils.class, times(1));
+        MessageUtils.buildSendSpanContextByMessageProcessingIdMap(
+                eq(messageAdapter), anyList(), any(TLOpenTelemetryClientVertxImpl.class));
+
+        PowerMockito.verifyStatic(MessageUtils.class, never());
+        MessageUtils.endSpan(
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TLOperation.class), any(TraceMessageOperationInformation.class), any());
+
+        assertEquals(null, LocalOTelContextMap.get(lp));
+    }
+
+    @Test
+    public void testPublishKafkaMessages_WhenSpanInitFails_DoesNotEndSpanAndStillPublishes() throws Exception {
+        String inboundMpId = "mpId-trace-init-failure";
+        String lp = "lp-" + inboundMpId;
+        MessageAdapter messageAdapter = mockAdapter(inboundMpId);
+        ContextLogger messageLogger = mock(ContextLogger.class);
+        when(messageAdapter.getMessageLogger()).thenReturn(messageLogger);
+        LocalOTelContextMap.put(lp, mock(Context.class));
+        PowerMockito.doReturn(Try.failure(new RuntimeException("mock span init failure"))).when(MessageUtils.class, "initiateSpan",
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TraceMessageOperationInformation.class), any());
+
+        MessageHolder holder = getMessageHolder(TOPIC, 0, messageAdapter, 0L)
+                .withOutgoingMessages(List.of(getTraceableOutboundMessageWrapper("outbound-mp-init-fail", "s3-key-init-fail", lp)));
+
+        Completable publishResult = Whitebox.invokeMethod(batchOffsetManager, "publishKafkaMessages", vertx, holder);
+        publishResult
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
+
+        PowerMockito.verifyStatic(MessageUtils.class, times(1));
+        MessageUtils.buildSendSpanContextByMessageProcessingIdMap(
+                eq(messageAdapter), anyList(), any(TLOpenTelemetryClientVertxImpl.class));
+
+        PowerMockito.verifyStatic(MessageUtils.class, never());
+        MessageUtils.endSpan(
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TLOperation.class), any(TraceMessageOperationInformation.class), any());
+
+        assertEquals(null, LocalOTelContextMap.get(lp));
     }
 
     /**
@@ -896,5 +969,39 @@ public class BatchOffsetManagerTest {
     private MessageHolder getMessageHolder(int partition, MessageAdapter messageAdapter, int numOutgoingMessages) {
         return getMessageHolder(BatchOffsetManagerTest.TOPIC, partition, messageAdapter, 0L)
                 .withOutgoingMessages(MPFBaseUtil.getMockKafkaOutboundMessageWrappers(numOutgoingMessages));
+    }
+
+    private KafkaOutboundMessageWrapper getTraceableOutboundMessageWrapper(String outgoingMpId, String s3MessageKey,
+                                                                           String lp) {
+        Message outgoingMessage = new Message()
+                .withMessageProcessingId(outgoingMpId)
+                .withMessageType(MESSAGE_TYPE)
+                .withMessageService("test-app:messageService:v1")
+                .withContext(new MessageContext().withHeaders(new HeadersInternalRequestHeaderV2()
+                        .withLicensePlate(lp)
+                        .withEnableTracing(true)));
+        return KafkaOutboundMessageWrapper.builder()
+                .withTopicName(TOPIC)
+                .withKafkaMessageJson(Json.encode(outgoingMessage).get())
+                .withMessageType(MESSAGE_TYPE)
+                .withPauseDuration(0)
+                .withCallingAppName("test-app")
+                .withTotalMessageSize(100L)
+                .withMessageSizeBucket("0.0 B - 10.0 KB")
+                .withS3MessageKey(s3MessageKey)
+                .build();
+    }
+
+    private KafkaOutboundMessageWrapper getInvalidOutboundMessageWrapper(String s3MessageKey) {
+        return KafkaOutboundMessageWrapper.builder()
+                .withTopicName(TOPIC)
+                .withKafkaMessageJson("not-valid-json")
+                .withMessageType(MESSAGE_TYPE)
+                .withPauseDuration(0)
+                .withCallingAppName("test-app")
+                .withTotalMessageSize(100L)
+                .withMessageSizeBucket("0.0 B - 10.0 KB")
+                .withS3MessageKey(s3MessageKey)
+                .build();
     }
 }

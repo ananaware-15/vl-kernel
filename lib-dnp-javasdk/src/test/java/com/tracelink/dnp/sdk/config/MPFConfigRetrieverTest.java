@@ -57,6 +57,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT_DEFAULT;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -77,7 +81,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Schedulers.class, DefaultMetricRegistry.class, MPFRedisClient.class, MPFConfigRetriever.class,
-        TLSystemUtils.class, EnvironmentUtils.class, FeatureToggleClient.class, TLLauncher.class})
+        TLSystemUtils.class, EnvironmentUtils.class, FeatureToggleClient.class, TLLauncher.class, FeatureToggleClient.class})
 public class MPFConfigRetrieverTest {
 
     private static MPFConfigRetriever mpfConfigRetriever;
@@ -378,7 +382,33 @@ public class MPFConfigRetrieverTest {
         incrementAndVerifySetTimer(timerHandlerCaptor, 0);
     }
 
-    /**
+    public void useMessageStateReturnsFeatureFlagValue() {
+        DnpContextRx contextRx = mock(DnpContextRx.class);
+        mpfConfigRetriever.setTlContext(contextRx);
+        when(FeatureToggleClient.check(eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE),
+                eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT), eq(contextRx))).thenReturn(true);
+
+        assertTrue(mpfConfigRetriever.useMessageState());
+
+        verifyStatic(FeatureToggleClient.class);
+        FeatureToggleClient.check(eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE),
+                eq(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT), eq(contextRx));
+    }
+
+    @Test
+    public void useRedisOffsetManagementReturnsFeatureFlagValue() {
+        DnpContextRx contextRx = mock(DnpContextRx.class);
+        mpfConfigRetriever.setTlContext(contextRx);
+        when(FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT),
+                eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT), eq(contextRx))).thenReturn(true);
+
+        assertTrue(mpfConfigRetriever.useRedisOffsetManagement());
+
+        verifyStatic(FeatureToggleClient.class);
+        FeatureToggleClient.check(eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT),
+                eq(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT), eq(contextRx));
+    }
+/**
      * Trigger the first refresh of feature flags for a given test depending on whether the vertx timer was set in a previous test
      */
     private void triggerFirstFeatureFlagRefreshForTest() {
@@ -400,3 +430,4 @@ public class MPFConfigRetrieverTest {
         verify(vertx, times(vertxSetTimerCount)).setTimer(eq(REFRESH_FEATURE_FLAG_INTERVAL_MS), timerHandlerCaptor.capture());
     }
 }
+

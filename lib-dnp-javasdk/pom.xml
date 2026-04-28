@@ -183,7 +183,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.119.0</version>
+            <version>4.120.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>
@@ -339,7 +339,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.49.0</version>
+            <version>1.52.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

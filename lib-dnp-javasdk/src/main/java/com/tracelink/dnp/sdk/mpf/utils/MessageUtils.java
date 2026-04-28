@@ -236,6 +236,7 @@ public class MessageUtils {
         timerPublishedMessageHeader.setLicensePlate(factHolder.getLicensePlate());
         timerPublishedMessageHeader.setLocalizationCode(factHolder.getLocalizationCode());
         timerPublishedMessageHeader.setProcessNetworkId(factHolder.getProcessNetworkId());
+        timerPublishedMessageHeader.setBusinessObject(factHolder.getBusinessObject());
         timerPublishedMessageHeader.setContextualOwner(factHolder.getContextualOwner());
         timerPublishedMessageHeader.getContext().setOwnerId(factHolder.getOwnerId());
         timerPublishedMessageHeader.setServiceId(factHolder.getServiceId());

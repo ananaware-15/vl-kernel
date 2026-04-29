@@ -1,0 +1,13 @@
+{
+  "schemaId": "demo-motd:testPersisterEngine20",
+  "retrieval": {
+    "vectorQuery": "index-extractedTerms:\"sdagale@tracelink.com\"",
+    "filter": "(index-subType:\"\")",
+    "k": 5
+  },
+  "rerank": {
+    "query": "index-extractedTerms:\"sdagale@tracelink.com\"",
+    "k": 4
+  },
+  "includeFields": ["subType"]
+}

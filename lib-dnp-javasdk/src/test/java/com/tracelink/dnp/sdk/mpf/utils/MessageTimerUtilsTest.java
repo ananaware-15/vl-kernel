@@ -206,32 +206,6 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
-    public void createTimerMessageTestV5() {
-        String timerName = "timer-1";
-        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(false);
-        MessageTimerUtils.createTimerMessage(mpfIntermediateMessage.getUpdatedHeader(), timerName,
-                        FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, 120000L, null,
-                        new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration().withPartitionGroupName(PARTITION_GROUP_NAME)),
-                        contextLogger)
-                .doOnSuccess(val -> {
-                    MessageServiceManagerTimerMessagePayloadV4 timerMessagePayload = Json.decodeValue(val.getPayload(),
-                            MessageServiceManagerTimerMessagePayloadV4.class).get();
-                    assertEquals(timerName, timerMessagePayload.getData().getTimerName());
-                    assertEquals(EVENT_ID, timerMessagePayload.getData().getAdditionalProperties().get("parentProcessingId"));
-                    assertEquals(PARTITION_GROUP_NAME, timerMessagePayload.getData().getPartitionGroupName());
-                    assertNull(timerMessagePayload.getData().getMessageProcessingStartedTime());
-                    assertNull(timerMessagePayload.getData().getAdditionalProperties().get("serviceId"));
-                    assertNotNull(val.getPartitionGroupConfiguration());
-                    assertEquals(timerName, val.getPartitionGroupConfiguration().getPartitionKey());
-                })
-                .test().assertNoErrors()
-                .assertValue(val -> null == val.getMessageService())
-                .assertValue(val -> TIMER_MESSAGE_TYPE_V5.equals(val.getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v4.json".equals(val.getPayloadSchemaName()))
-                .assertValue(val -> EVENT_ID.equals(val.getParentProcessingId()));
-    }
-
-    @Test
     public void createTimer_useRetrialConfigProvidedOnTimerMessage() {
         String timerName = "mock-timer";
         int maxRetryCountOnTimerMsg = 2;

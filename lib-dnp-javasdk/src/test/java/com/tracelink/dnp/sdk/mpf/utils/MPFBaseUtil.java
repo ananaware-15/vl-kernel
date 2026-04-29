@@ -740,6 +740,58 @@ public class MPFBaseUtil {
         }
     }
 
+    public static class TransactionPayload extends MessagePayload {
+
+        private String id;
+        private boolean wasTransactionInErrorState;
+        private String transactionDetails;
+        private String data;
+
+        public String getId() {
+            return id;
+        }
+
+        public TransactionPayload withId(String id) {
+            this.id = id;
+            return this;
+        }
+
+        public boolean isWasTransactionInErrorState() {
+            return wasTransactionInErrorState;
+        }
+
+        public TransactionPayload withWasTransactionInErrorState(boolean wasTransactionInErrorState) {
+            this.wasTransactionInErrorState = wasTransactionInErrorState;
+            return this;
+        }
+
+        public String getTransactionDetails() {
+            return transactionDetails;
+        }
+
+        public TransactionPayload withTransactionDetails(String transactionDetails) {
+            this.transactionDetails = transactionDetails;
+            return this;
+        }
+
+        public String getData() {
+            return data;
+        }
+
+        public TransactionPayload withData(String data) {
+            this.data = data;
+            return this;
+        }
+    }
+
+    public static TransactionPayload createTransactionPayload() {
+        return new TransactionPayload().withTransactionDetails(
+                "{\"processStatus\":\"ERROR\",\"errorMessage\":\"ExceptionBTPABeginOriginal Flag Detected, exception being thrown in BTPA\"}")
+                .withId("mockId")
+                .withData("{\"testDocumentType\":\"hld\",\"currentState\":\"original\"}")
+                .withWasTransactionInErrorState(false);
+    }
+
 
     //********************************
     //* V2 MESSAGE HELPERS DOWN HERE
@@ -788,6 +840,10 @@ public class MPFBaseUtil {
 
     public static Message createMockDeciderMessage(ContextLogger logger) {
         return createMockDeciderMessage(logger, new MessagePayload().withId(MESSAGE_PAYLOAD_ID));
+    }
+
+    public static Message createMockTransactionMessage(ContextLogger logger) {
+        return createMockDeciderMessage(logger, createTransactionPayload());
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload) {

@@ -47,6 +47,7 @@ import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -63,6 +64,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1Test.TRANSACTION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
@@ -142,7 +144,10 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withMaxRetryCount(3)
                 .withParkBackOffInSeconds(150);
         Map<String, Object> props = Maps.newHashMap();
-        props.put("key", "value");
+        props.put(WAS_TRANSACTION_IN_ERROR_STATE, false);
+        Map<String, Object> transactionDetails = Maps.newHashMap();
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR);
+        props.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
         GenericTLObject genericTLObject = new GenericTLObject(props);
         String initMsgSrv = "app:init-msg-srv:v1";
         String initMsgType = DECIDER_MESSAGE_TYPE;
@@ -167,8 +172,45 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
         defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
                 .test()
-                .assertValue(val -> val.getRequestList().get(0).getMessageType().equals("messageTypeForErrorWorkflow"))
-                .assertValue(val -> val.getRequestList().get(0).getMessageService().equals("serviceForErrorWorkflow"));
+                .assertValue(val -> val.getRequestList().get(0).getMessageType().equals("workflow-manager:twr-error-routing:v1"))
+                .assertValue(val -> val.getRequestList().get(0).getMessageService().equals("app:init-msg-srv:v1"));
+    }
+
+    @Test
+    public void testErrorRoutingDeciderRequestSkippedWhenWasTransactionErrorIsTrue() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(150);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put(WAS_TRANSACTION_IN_ERROR_STATE, true);
+        Map<String, Object> transactionDetails = Maps.newHashMap();
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR);
+        props.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(3)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(false));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+        ((PayloadWrapperImpl) spyPayload.getPayloadWrapper()).setTransactionObjectId("non null");
+
+        defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
+                .test()
+                .assertError(MPFException.class);
     }
 
     @Test
@@ -177,7 +219,11 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withMaxRetryCount(3)
                 .withParkBackOffInSeconds(150);
         Map<String, Object> props = Maps.newHashMap();
-        props.put("key", "value");
+        props.put(WAS_TRANSACTION_IN_ERROR_STATE, false);
+        Map<String, Object> transactionDetails = Maps.newHashMap();
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR);
+        props.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
+
         GenericTLObject genericTLObject = new GenericTLObject(props);
         String initMsgSrv = "app:init-msg-srv:v1";
         String initMsgType = DECIDER_MESSAGE_TYPE;
@@ -202,8 +248,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
         defaultMpfErrorHandler.processMessage(contextImp, spyPayload)
                 .test()
-                .assertValue(val -> val.getRequestList().get(0).getMessageType().equals("messageTypeForErrorWorkflow"))
-                .assertValue(val -> val.getRequestList().get(0).getMessageService().equals("serviceForErrorWorkflow"));
+                .assertValue(val -> val.getRequestList().get(0).getMessageType().equals("workflow-manager:twr-error-routing:v1"))
+                .assertValue(val -> val.getRequestList().get(0).getMessageService().equals("app:init-msg-srv:v1"));
     }
 
     @Test

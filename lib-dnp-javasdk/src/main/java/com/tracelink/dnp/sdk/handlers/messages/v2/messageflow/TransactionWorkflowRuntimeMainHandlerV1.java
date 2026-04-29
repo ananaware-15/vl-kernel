@@ -1283,7 +1283,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     }
 
                     if (requestList.isEmpty()) {
-                        return Single.error(new NotFoundException(
+                        return Single.error(new InternalServerErrorException(
                                 "ErrorMessageType is not defined in workflowVersion."));
                     }
                     return Single.just(deciderReturnV2);

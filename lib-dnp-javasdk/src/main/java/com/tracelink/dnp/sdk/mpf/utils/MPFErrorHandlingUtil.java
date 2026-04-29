@@ -1257,23 +1257,20 @@ public class MPFErrorHandlingUtil {
                     messageError, currentRetryCount);
         }
         logger.info("payload of mpf message is " + errorPayload.getData().getInitiatingPayload());
-        if (StringUtils.isBlank(messageInError.getTransactionObjectId())) {
-            Try<JsonObject> initiatingPayloadTry =
-                    JsonObject.fromJson(errorPayload.getData().getInitiatingPayload());
+        if (StringUtils.isBlank(messageInError.getTransactionObjectId())
+                && StringUtils.isNotBlank(errorPayload.getData().getInitiatingPayload())) {
+            JsonObject initiatingPayload =
+                    JsonObject.fromJson(errorPayload.getData().getInitiatingPayload()).get();
 
-            if (initiatingPayloadTry.isSuccess()) {
-                JsonObject initiatingPayload = initiatingPayloadTry.get();
-                JsonObject transactionDetails =
-                        (JsonObject) initiatingPayload.getValue(TRANSACTION_DETAILS, null);
+            if (initiatingPayload.containsKey(TRANSACTION_DETAILS)) {
+                JsonObject transactionDetails = JsonObject.fromJson(
+                        initiatingPayload.getString(TRANSACTION_DETAILS)).get();
+                String processStatus = String.valueOf(
+                        transactionDetails.getValue(PROCESS_STATUS, EMPTY)
+                );
 
-                if (transactionDetails != null) {
-                    String processStatus = String.valueOf(
-                            transactionDetails.getValue(PROCESS_STATUS, EMPTY)
-                    );
-
-                    if (TransactionProcessStatus.ERROR.value().equalsIgnoreCase(processStatus)) {
-                        initiatingPayload.put(WAS_TRANSACTION_IN_ERROR_STATE, true);
-                    }
+                if (TransactionProcessStatus.ERROR.value().equalsIgnoreCase(processStatus)) {
+                    initiatingPayload.put(WAS_TRANSACTION_IN_ERROR_STATE, true);
                 }
                 errorPayload.getData().setInitiatingPayload(
                         initiatingPayload.toString()

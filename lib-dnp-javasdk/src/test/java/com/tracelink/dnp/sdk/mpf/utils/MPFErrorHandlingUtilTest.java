@@ -98,6 +98,7 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
@@ -181,6 +182,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -286,7 +288,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(contextImp.getRedisClient()).thenReturn(redisClient);
         s3StaticMessageCaptor = ArgumentCaptor.forClass(Message.class);
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        message = MPFBaseUtil.createMockTransactionMessage(contextLogger);
         adapter = mock(MessageAdapterV2Impl.class);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs)
                 .withContextLogger(contextLogger);
@@ -676,6 +678,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @Test
     public void testHandleTwrNonRetryableRequestError() {
+//        message = MPFBaseUtil.createMockTransactionMessage(contextLogger);
+//        intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs)
+//                .withContextLogger(contextLogger);
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         intermediateMessageV2.setContext(contextImp);
 
@@ -694,6 +699,31 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
         verify(counter, times(1)).increment();
         verify(timer, atLeastOnce()).record(anyLong(), eq(TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    @DisplayName("Sets wasTransactionInErrorState=true when previous state was ERROR and transactionObjectId is null")
+    public void setsWasTransactionInErrorStateTrueWhenPreviouslyInErrorAndIdIsNull() {
+        intermediateMessageV2.getMessage().setTransactionObjectId(null);
+        intermediateMessageV2.setContext(contextImp);
+
+        TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        List<MPFPayloadBase> values = msgList.values().get(0);
+        assertFalse(values.isEmpty());
+        Message outgoingMsg = (Message) values.get(0);
+        JsonObject payload = JsonObject.fromJson(
+                outgoingMsg.getPayload()).get();
+        JsonObject initialPayload = JsonObject.fromJson(payload.getJsonObject("data").getString("initiatingPayload")).get();
+        assertEquals(true, initialPayload.getBoolean(WAS_TRANSACTION_IN_ERROR_STATE));
+
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
+        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
     }
 
     @Test

@@ -31,14 +31,11 @@ public class TWRErrorRoutingHandler implements TLDeciderMessageHandlerRxV2<Singl
 
     private Single<TLDeciderReturnV2> sendErrorDeciderRequest(
             DnpContextRx dnpContextRx, SingleMessage<TLJsonObject> message) {
-        dnpContextRx.log().info("transactionProcessingId inside sendErrorDeciderRequest is "
-                + message.getPayloadWrapper().getTransactionObjectId());
         return dnpContextRx.worldview().s3().getModeledObject(
                         S3TypeEnum.STATIC, message.getPayloadWrapper().getTransactionObjectId(),
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .toSingle() //When empty response it throws the error
                 .flatMap(transactionObject -> {
-                    dnpContextRx.log().info("getModuled object data is " + transactionObject);
                     boolean wasTransactionInErrorState = Boolean.parseBoolean(
                             transactionObject.getString(WAS_TRANSACTION_IN_ERROR_STATE));
                     String status = transactionObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
@@ -51,9 +48,6 @@ public class TWRErrorRoutingHandler implements TLDeciderMessageHandlerRxV2<Singl
                             .withRedisClient(((DnpContextRxImpl) dnpContextRx).getRedisClient())
                             .sendErrorDeciderRequest(dnpContextRx, transactionObject);
                 })
-                .onErrorResumeNext(err -> {
-                    dnpContextRx.log().error("error message inside sendErrorDeciderRequest " + err.getMessage());
-                    return Single.error(err);
-                });
+                .onErrorResumeNext(Single::error);
     }
 }

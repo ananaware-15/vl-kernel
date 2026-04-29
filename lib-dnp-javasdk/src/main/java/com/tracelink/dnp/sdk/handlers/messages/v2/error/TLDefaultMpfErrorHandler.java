@@ -94,8 +94,7 @@ public class TLDefaultMpfErrorHandler implements
         dnpContextRx.log().debug("PNW ID for TLDefaultMpfErrorHandler {}",
                 dnpContextRx.headers().event().processNetworkId());
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
-        dnpContextRx.log().info("transactionObjectId inside TLDefaultErrorHandler is "
-                + message.getPayloadWrapper().getTransactionObjectId());
+        dnpContextRx.log().debug("TransactionObjectId is " + message.getPayloadWrapper().getTransactionObjectId());
         if (message.getPayloadWrapper().getMessageError().isRetryableError()) {
             if (message.getPayload().getData().getCurrentRetryCount() <= retrialConfiguration.getMaxRetryCount()) {
                 return getDeciderReturnForRetry(dnpContextRx, message.getPayload().getData().getInitiatingPayload(),
@@ -147,8 +146,7 @@ public class TLDefaultMpfErrorHandler implements
                         String.valueOf(message.getPayloadWrapper().getPayload().getData().getInitiatingPayload()))
                 .toSingle()
                 .flatMap(transactionObject -> {
-                    dnpContextRx.log().info("Initial message Service is "
-                            + message.getPayloadWrapper().getPayload().getData().getInitiatingMessageService());
+                    dnpContextRx.log().debug("Initiating payload is : " + transactionObject);
                     if (transactionObject.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
                         boolean wasTransactionInErrorState = Boolean.parseBoolean(
                                 String.valueOf(
@@ -157,8 +155,6 @@ public class TLDefaultMpfErrorHandler implements
                         );
                         String processStatus = transactionObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .getString(JsonAttributes.PROCESS_STATUS);
-                        dnpContextRx.log().info("Was transaction in error state: " + wasTransactionInErrorState);
-                        dnpContextRx.log().info("process status is " + processStatus);
                         if (wasTransactionInErrorState
                                 || !processStatus.equals(TransactionProcessStatus.ERROR.value())) {
                             return Single.error(getMPFException(dnpContextRx, message.getPayload()));
@@ -175,7 +171,6 @@ public class TLDefaultMpfErrorHandler implements
                     return Single.error(getMPFException(dnpContextRx, message.getPayload()));
                 })
                 .onErrorResumeNext(err -> {
-                    dnpContextRx.log().info("error message is " + err.getMessage(), err);
                     dnpContextRx.log().error(errorMessage);
                     return Single.error(getMPFException(dnpContextRx, message.getPayload()));
                 });

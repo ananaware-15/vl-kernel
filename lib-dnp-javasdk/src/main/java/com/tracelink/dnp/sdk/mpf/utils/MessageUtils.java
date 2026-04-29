@@ -1342,7 +1342,7 @@ public class MessageUtils {
             Message message = (Message) payloadBase;
             startSendSpan(message, adapter, openTelemetryClient)
                     .map(spanContext -> msgProcesingIdToSpanContext.put(
-                            message.getMessageProcessingId(), Pair.<SendSpanContext, Message>of(spanContext, message)));
+                            message.getMessageProcessingId(), Pair.of(spanContext, message)));
         });
         return msgProcesingIdToSpanContext;
     }

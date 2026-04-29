@@ -39,6 +39,21 @@ public class JsDefinitionReaderTest {
     }
 
     @Test
+    public void testOnlyCustomPersisters() {
+        ModuleContext context = createModuleContext("onlyCustomPersister");
+        JsDefinitionReader reader = new JsDefinitionReader(context, logger);
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().size(), is(2));
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().get(0).getType(),
+                is("LSC_SOM"));
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().get(0).getPersister(),
+                is("persisters/lsc-som-persister.js"));
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().get(1).getType(),
+                is("LSC_SNX"));
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().get(1).getPersister(),
+                is("persisters/lsc-snx-persister.js"));
+    }
+
+    @Test
     public void testNoModuleInfo() {
         ModuleContext context = createModuleContext("noModuleInfo");
         JsDefinitionReader reader = new JsDefinitionReader(context, logger);
@@ -84,7 +99,8 @@ public class JsDefinitionReaderTest {
         testReader(reader, 0, 0, 0, 1);
     }
 
-    private void testReader(JsDefinitionReader reader, int numEvents, int numMessage, int numCondition, int numTransition) {
+    private void testReader(JsDefinitionReader reader, int numEvents, int numMessage, int numCondition,
+                            int numTransition) {
 
         reader.findEventHandlers()
                 .doOnSuccess(records -> assertThat(records.size(), is(numEvents)))

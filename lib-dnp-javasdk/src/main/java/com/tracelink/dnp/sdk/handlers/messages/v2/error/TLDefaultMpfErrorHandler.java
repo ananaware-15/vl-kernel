@@ -149,27 +149,30 @@ public class TLDefaultMpfErrorHandler implements
                 .flatMap(transactionObject -> {
                     dnpContextRx.log().info("Initial message Service is "
                             + message.getPayloadWrapper().getPayload().getData().getInitiatingMessageService());
-                    Object value = transactionObject.getValue(WAS_TRANSACTION_IN_ERROR_STATE, false);
-                    boolean wasTransactionInErrorState = Boolean.parseBoolean(
-                            String.valueOf(
-                                    transactionObject.getValue(WAS_TRANSACTION_IN_ERROR_STATE, false)
-                            )
-                    );
-                    String processStatus = transactionObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                            .getString(JsonAttributes.PROCESS_STATUS);
-                    dnpContextRx.log().info("Was transaction in error state: " + wasTransactionInErrorState);
-                    dnpContextRx.log().info("process status is " + processStatus);
-                    if (wasTransactionInErrorState
-                            || !processStatus.equals(TransactionProcessStatus.ERROR.value())) {
-                        return Single.error(getMPFException(dnpContextRx, message.getPayload()));
+                    if (transactionObject.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
+                        boolean wasTransactionInErrorState = Boolean.parseBoolean(
+                                String.valueOf(
+                                        transactionObject.getValue(WAS_TRANSACTION_IN_ERROR_STATE, false)
+                                )
+                        );
+                        String processStatus = transactionObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                .getString(JsonAttributes.PROCESS_STATUS);
+                        dnpContextRx.log().info("Was transaction in error state: " + wasTransactionInErrorState);
+                        dnpContextRx.log().info("process status is " + processStatus);
+                        if (wasTransactionInErrorState
+                                || !processStatus.equals(TransactionProcessStatus.ERROR.value())) {
+                            return Single.error(getMPFException(dnpContextRx, message.getPayload()));
+                        }
+                        TLObject tlObject = TLJsonObject.tlFromJson(transactionObject.toString()).get();
+                        TLRequestMessageV2 deciderMessage = new TLRequestMessageV2()
+                                .withMessageService(
+                                        message.getPayloadWrapper().getPayload()
+                                                .getData().getInitiatingMessageService())
+                                .withMessageType(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)
+                                .withPayload(tlObject);
+                        return Single.just(response.withRequest(deciderMessage));
                     }
-                    TLObject tlObject = TLJsonObject.tlFromJson(transactionObject.toString()).get();
-                    TLRequestMessageV2 deciderMessage = new TLRequestMessageV2()
-                            .withMessageService(
-                                    message.getPayloadWrapper().getPayload().getData().getInitiatingMessageService())
-                            .withMessageType(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)
-                            .withPayload(tlObject);
-                    return Single.just(response.withRequest(deciderMessage));
+                    return Single.error(getMPFException(dnpContextRx, message.getPayload()));
                 })
                 .onErrorResumeNext(err -> {
                     dnpContextRx.log().info("error message is " + err.getMessage(), err);

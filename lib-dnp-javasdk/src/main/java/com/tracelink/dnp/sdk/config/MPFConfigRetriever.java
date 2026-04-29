@@ -52,9 +52,11 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTI
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_DEDICATED_MPF_REDIS_CLIENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR_DEFAULT;
 
@@ -152,16 +154,8 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if message state should be used, false otherwise
      */
     public boolean useMessageState() {
-        return runFeatureFlagCheck(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false);
-    }
-
-    /**
-     * Check the FeatureToggleClient to determine whether to use the service ID in timers.
-     *
-     * @return True if service ID in timers should be used, false otherwise
-     */
-    public boolean useServiceIdInTimers() {
-        return runFeatureFlagCheck(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false);
+        return runFeatureFlagCheck(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE,
+                TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT);
     }
 
     private void validateContextForFlagCheck() {
@@ -178,7 +172,7 @@ public class MPFConfigRetriever implements TLCache {
      */
     public boolean useRedisOffsetManagement() {
         return runFeatureFlagCheck(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT,
-                Boolean.parseBoolean(System.getProperty(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT)));
+                TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT);
     }
 
     /**

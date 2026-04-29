@@ -78,7 +78,6 @@ public class TimerPayloadBuilderTest {
 
     @Test
     public void testBuildPayload() {
-        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
         long timeNow = System.currentTimeMillis();
         buildTimerPayloadBuilder().buildTimerPayload()
                 .flatMap(val -> {
@@ -114,40 +113,6 @@ public class TimerPayloadBuilderTest {
                     assertEquals(EXPECTED_ERROR_MESSAGE, jsonBlob.getMessageError().getErrorMessage());
                     assertTrue(jsonBlob.getMessageError().isRetryableError());
                     assertEquals(MOCK_PROCESSING_STARTED_TIME, jsonBlob.getMessageProcessingStartedTime());
-                })
-                .test().assertNoErrors();
-    }
-
-    @Test
-    public void testBuildPayloadLegacy() {
-        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(false);
-        long timeNow = System.currentTimeMillis();
-        buildTimerPayloadBuilder().buildTimerPayload()
-                .doOnSuccess(val -> {
-                    MessageServiceManagerTimerMessagePayloadV4 timerPayload = (MessageServiceManagerTimerMessagePayloadV4) val;
-                    assertEquals(MOCK_MESSAGE_TYPE, timerPayload.getData().getMessageType());
-                    assertTrue(timeNow + MS_UNTIL_EXECUTE <= timerPayload.getData().getRunAtTime());
-                    assertFalse(timerPayload.getData().getIsRecurring());
-                    assertEquals(MOCK_STACK, timerPayload.getData().getStack());
-                    assertEquals(MOCK_AUTH_TOKEN, timerPayload.getData().getAuthZToken());
-                    assertEquals(MOCK_LP, timerPayload.getData().getLicensePlate());
-                    assertEquals(MOCK_LOC_CODE, timerPayload.getData().getLocalizationCode());
-                    assertEquals(MOCK_PNW_ID, timerPayload.getData().getProcessNetworkIdentifier());
-                    assertEquals(MOCK_C_O, timerPayload.getData().getContextualOwner());
-                    assertEquals(MOCK_OWNER_ID, timerPayload.getData().getOwnerIdentifier());
-                    assertEquals(MOCK_HEADER_STACK, timerPayload.getData().getHeaderStack());
-                    assertEquals(MOCK_REGION, timerPayload.getData().getRegion());
-                    assertEquals(MOCK_MAX_RETRY, timerPayload.getData().getMaxRetryCount());
-                    assertEquals(MOCK_CURRENT_RETRY, timerPayload.getData().getCurrentRetryCount());
-                    assertEquals(MOCK_PARK_AND_BACK_OFF, timerPayload.getData().getParkBackOffInSeconds());
-                    assertEquals(PARTITION_GROUP_NAME, timerPayload.getData().getPartitionGroupName());
-                    assertEquals(MOCK_MSG_KEY, timerPayload.getData().getMessageKey());
-                    assertEquals(MOCK_TRANSACTION_ID, timerPayload.getData().getTransactionObjectS3FilePath());
-                    assertEquals(MOCK_PARENT_PROCESSING_ID, timerPayload.getData().getAdditionalProperties().get("parentProcessingId"));
-                    assertEquals(MOCK_MESSAGE_SERVICE, timerPayload.getData().getMessageService());
-                    assertEquals(MOCK_PROCESSING_STARTED_TIME, timerPayload.getData().getMessageProcessingStartedTime());
-                    assertNull(timerPayload.getData().getAdditionalProperties().get("serviceId"));
-                    assertNull(timerPayload.getData().getAdditionalProperties().get("messageError"));
                 })
                 .test().assertNoErrors();
     }

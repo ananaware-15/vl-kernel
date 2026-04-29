@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
@@ -22,6 +23,8 @@ import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
 @SuppressWarnings({"unchecked"})
@@ -44,6 +47,10 @@ public class ProcessorTestBase extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getValue(eq("ENABLE_RATE_LIMITING"), anyBoolean())).thenReturn(false);
+
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
         jsonObject.put("deploymentName", "dep1");
         jsonObject.put("provider", "tracelink");

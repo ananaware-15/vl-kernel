@@ -354,7 +354,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         Map<String, Object> finalHeaderStack = headerStack;
         String finalLp = lp;
         List<MessageStackEntry> finalUpdatedMessageStack = updatedMessageStack;
-        boolean useLatestTimerMessageType = MPFConfigRetriever.getInstance().useServiceIdInTimers();
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> new TimerPayloadBuilder()
                         .withAuthZToken(header.getContext().getAuthzToken())
@@ -382,9 +381,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         .withMessageProcessingStartedTime(messageProcessingStartedTime)
                         .buildTimerPayload())
                         .flatMap(timerMessagePayload -> NotificationMessageUtils.createFactMessage(contextLogger,
-                                useLatestTimerMessageType
-                                        ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE
-                                        : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE,
+                                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE,
                                 timerMessagePayload,
                                 header,
                                 disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),

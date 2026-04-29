@@ -18,6 +18,10 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_HOST", "kube-starrocks-fe-service");
     private static final int LAKEHOUSE_PORT =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_PORT", 9030);
+    private static final int LAKEHOUSE_MAX_POOL_SIZE =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_MAX_POOL_SIZE", 20);
+    private static final int LAKEHOUSE_MAX_WAIT_QUEUE_SIZE =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_MAX_WAIT_QUEUE_SIZE", 500);
     private static final String LAKEHOUSE_USER =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("LAKEHOUSE_USER", StringUtils.EMPTY);
     private static final String LAKEHOUSE_PASSWORD =
@@ -130,6 +134,14 @@ public class EnvironmentUtils {
 
     public static int getLakeHousePort() {
         return LAKEHOUSE_PORT;
+    }
+
+    public static int getLakeHousePoolSize() {
+        return LAKEHOUSE_MAX_POOL_SIZE;
+    }
+
+    public static int getLakehouseMaxWaitQueueSize() {
+        return LAKEHOUSE_MAX_WAIT_QUEUE_SIZE;
     }
 
 

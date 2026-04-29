@@ -7,11 +7,14 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.http.client.HttpClient;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.HttpClients;
@@ -29,6 +32,7 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
     private static final String REQUEST_HOST;
     private static final String REQUEST_PATH;
     private static final int REQUEST_PORT;
+    private final ContextLogger defaultLogger;
 
     static {
         String host = EnvironmentUtils.getValue("APP_CONFIG_AGENT_HOST", "http://localhost");
@@ -51,16 +55,27 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
     private final HttpClient httpClient;
 
     AppConfigFeatureFlagClient() {
-        this(HttpClients.createDefault());
+        this(HttpClients.createDefault(), createDefaultLogger());
     }
 
-    AppConfigFeatureFlagClient(HttpClient httpClient) {
+    AppConfigFeatureFlagClient(HttpClient httpClient, ContextLogger logger) {
         this.httpClient = httpClient;
+        this.defaultLogger = logger;
+    }
+
+    @Override
+    public Single<Boolean> checkRx(String flag, boolean defaultValue) {
+        return Single.fromCallable(() -> checkKey(flag, defaultValue, defaultLogger));
     }
 
     @Override
     public Single<Boolean> checkRx(String flag, boolean defaultValue, DnpContextRx context) {
         return Single.fromCallable(() -> checkKey(flag, defaultValue, context.log()));
+    }
+
+    @Override
+    public boolean check(String flag, boolean defaultValue) {
+        return checkKey(flag, defaultValue, defaultLogger);
     }
 
     @Override
@@ -74,8 +89,18 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
     }
 
     @Override
+    public Single<Boolean> isExistRx(String flag) {
+        return Single.fromCallable(() -> isExist(flag));
+    }
+
+    @Override
     public Single<Boolean> isExistRx(DnpContextRx context, String flag) {
         return Single.fromCallable(() -> isExist(context, flag));
+    }
+
+    @Override
+    public boolean isExist(String flag) {
+        return requestFlag(flag, defaultLogger).filter(Objects::nonNull).isSuccess();
     }
 
     @Override
@@ -104,7 +129,7 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                         .mapTry(EntityUtils::toString)
                         .orElse(StringUtils.EMPTY);
 
-                logger.debug(() -> String.format("AppConfigClient REQ %s : (%d) %s", requestURI, status, entityStr));
+                logger.debug(() -> "AppConfigClient REQ %s : (%d) %s".formatted(requestURI, status, entityStr));
                 if (status == 200) {
                     response = Json.decodeValueRelaxed(entityStr, AppConfigResponse.class)
                             .filter(cfgResp -> Objects.nonNull(cfgResp.isEnabled()))
@@ -116,13 +141,25 @@ public class AppConfigFeatureFlagClient implements FeatureFlagClient {
                                         .formatted(flagLower, entityStr), ex);
                                 return null;
                             });
-                } else if (status >= 400) {
+                } else if (status >= 400 && !Strings.CS.contains(entityStr, "NoSuchFlag")) {
                     logger.warn("AppConfigClient failed to request flag '{}' from AppConfig Agent: ({}) '{}'",
                             flagLower, status, entityStr);
                 }
                 return response;
             });
         });
+    }
+
+    private static ContextLogger createDefaultLogger() {
+        return DnpLoggerFactory.builder()
+                .withDataspace(GlobalConstants.STARTUP_DATASPACE)
+                .withEventName("AWSAppConfigurationClient")
+                .withApplication(AppConfigFeatureFlagClient.class.getSimpleName())
+                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withContextualOwner(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withTopicName("AWSAppConfigurationClient")
+                .withLicensePlate(GlobalConstants.INITIAL_LP)
+                .createLogger(AppConfigFeatureFlagClient.class);
     }
 
     @SuppressWarnings({"unused"})

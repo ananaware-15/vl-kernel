@@ -51,6 +51,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
@@ -170,6 +171,8 @@ public class MPFTestBaseHelper {
     @BeforeClass
     public static void beforeAll() {
         VERTX = VertxHelper.getVertx();
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(MPFTestBaseHelper.class);
+        FeatureFlagClientProviderImpl.initialize(logger).blockingAwait();
     }
 
     @AfterClass
@@ -470,7 +473,6 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(true);
         when(mpfConfigRetriever.useMessageState()).thenReturn(true);
-        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V6))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV6()));

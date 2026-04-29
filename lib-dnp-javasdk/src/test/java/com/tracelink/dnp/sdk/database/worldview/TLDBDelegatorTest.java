@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
@@ -45,6 +46,7 @@ import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.CacheException;
+import com.tracelink.wvcache.LockAcquisitionException;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Maybe;
@@ -399,6 +401,25 @@ public class TLDBDelegatorTest {
                 any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
         verify(internalTLDB, times(0)).getMany(any(List.class), any(
                 com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void memcachedDelegateInitLockFailureShouldRetryable() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.getWithLoader(anySet(), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.error(new LockAcquisitionException("Failed to obtain lock to init MemcachedClientDelegate")));
+
+        String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
+
+        TestObserver<ReadResult> testObserver = delegator.getMany(List.of(key1, key2), readContextPack).test();
+        testObserver.awaitTerminalEvent();
+
+        assertFalse("Expected an error but none was emitted", testObserver.errors().isEmpty());
+        Throwable throwable = testObserver.errors().getFirst();
+        assertTrue("Expected RetryableExcepion but got " + throwable.getClass().getName(),
+                throwable instanceof RetryableException);
     }
 
     @Test

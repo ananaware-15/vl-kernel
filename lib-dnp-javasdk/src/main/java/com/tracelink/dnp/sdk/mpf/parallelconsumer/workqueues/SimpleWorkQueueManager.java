@@ -83,10 +83,18 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
             if (record.isPresent()) {
                 // to track partitions that are in the middle of processing
                 partitionsCurrentlyProcessingMessage.add(topicPartition);
+            } else {
+                logger.info("Attempted to take a record for partition {}"
+                        + " from the partition queue, but no record was found.", topicPartition);
             }
 
             return record;
         }
+    }
+
+    @Override
+    protected String getImplementationSpecificStateSnapshot() {
+        return ", workQueue=" + snapshotTopicPartitions(workQueue);
     }
 
     @Override

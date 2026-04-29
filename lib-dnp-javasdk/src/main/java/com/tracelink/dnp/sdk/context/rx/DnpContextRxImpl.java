@@ -72,7 +72,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -103,19 +102,26 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.LH_SCHEMAS_KEY;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
-import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.LH_DML_USER;
-import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.getLakehouseUserDetails;
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseCredentialsHelper.LH_ADMIN_USER;
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseCredentialsHelper.LH_DML_USER;
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseCredentialsHelper.getLakehouseUserDetails;
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseCredentialsHelper.invalidateLakehouseUserDetails;
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseCredentialsHelper.isInvalidCredentialsError;
+import static com.tracelink.dnp.sdk.context.worldview.utils.LakehouseCredentialsHelper.resetMySqlPool;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getLakeHouseHost;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getLakeHousePort;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isLakeHouseEnabled;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
+import static com.tracelink.wv.utils.common.lakehouse.LakehouseUtils.executeDirect;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDbNameFromSchema;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getTableNameFromSchema;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getAllLakehouseSchemaIds;
@@ -123,6 +129,10 @@ import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
+    private static final String LAKEHOUSE_CONNECTION_HEALTHCHECK_QUERY = "SELECT 1";
+
+    private static final ConcurrentMap<String, Completable> LAKEHOUSE_SCHEMA_INITIALIZERS =
+            new ConcurrentHashMap<>();
 
     private final Vertx vertx;
     private final ConfigurationClient configurationClient;
@@ -245,9 +255,9 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient);
                     this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
-                                    this.headers.event().dataSpace(),
-                                    solutionClient.isS3SolutionIdFallback(), transportClient.events(),
-                                    tokenClient.getLocale(), tokenClient.getLanguage());
+                            this.headers.event().dataSpace(),
+                            solutionClient.isS3SolutionIdFallback(), transportClient.events(),
+                            tokenClient.getLocale(), tokenClient.getLanguage());
                     return this;
                 })
                 .flatMap(ctx -> createWorldviewClient(builder.getVertx(), this.headers,
@@ -409,32 +419,86 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                               ContextLogger logger,
                                                               DnpContextRx dnpContextRx,
                                                               EventHeaders eventHeaders) {
-        return getLakehouseUserDetails(LH_DML_USER, dnpContextRx)
-                .map(passphrase -> new LakehouseClientRxFactory(logger, dnpContextRx)
-                        .createClient(vertx, getLakeHouseHost(), getLakeHousePort(), LH_DML_USER, passphrase));
+        return createLakehouseClientWithCredentialRefresh(vertx, logger, dnpContextRx, LH_DML_USER, false);
+    }
+
+    private static Single<LakehouseClientRxImpl> createLakehouseClientWithCredentialRefresh(Vertx vertx,
+                                                                                            ContextLogger logger,
+                                                                                            DnpContextRx dnpContextRx,
+                                                                                            String user,
+                                                                                            boolean adminClient) {
+        return getLakehouseUserDetails(user, dnpContextRx)
+                .flatMap(passphrase -> createAndVerifyLakehouseClient(vertx, logger, dnpContextRx,
+                        user, passphrase, adminClient))
+                .onErrorResumeNext(error -> {
+                    if (!isInvalidCredentialsError(error)) {
+                        return Single.error(error);
+                    }
+                    logger.warn("Lakehouse credentials became invalid for user " + user + ", invalidating local cache"
+                            + " and retrying once error " + error.getMessage());
+                    resetMySqlPool(adminClient, logger);
+                    invalidateLakehouseUserDetails(user);
+                    return getLakehouseUserDetails(user, dnpContextRx)
+                            .flatMap(refreshedPassphrase -> createAndVerifyLakehouseClient(vertx, logger,
+                                    dnpContextRx, user, refreshedPassphrase, adminClient));
+                });
+    }
+
+    private static Single<LakehouseClientRxImpl> createAndVerifyLakehouseClient(Vertx vertx,
+                                                                                ContextLogger logger,
+                                                                                DnpContextRx dnpContextRx,
+                                                                                String user,
+                                                                                String passphrase,
+                                                                                boolean adminClient) {
+        LakehouseClientRxFactory factory = new LakehouseClientRxFactory(logger, dnpContextRx);
+        LakehouseClientRxImpl client = adminClient
+                ? factory.createAdminClient(vertx, getLakeHouseHost(), getLakeHousePort(), user, passphrase)
+                : factory.createClient(vertx, getLakeHouseHost(), getLakeHousePort(), user, passphrase);
+        return executeDirect(LAKEHOUSE_CONNECTION_HEALTHCHECK_QUERY, adminClient)
+                .map(result -> client);
     }
 
     private void processLakehouseSchemas(Vertx vertx, ModuleContext moduleContext,
-                                              RedisClient redisClient,
-                                              DnpContextRx dnpContextRx) {
+                                         RedisClient redisClient,
+                                         DnpContextRx dnpContextRx) {
+        getOrCreateLakehouseSchemaInitializer(vertx, moduleContext, redisClient, dnpContextRx)
+                .subscribeOn(Schedulers.io())
+                .subscribe(
+                        () -> dnpContextRx.log().debug(() -> "Lakehouse schema processing completed for module="
+                                + moduleContext.getModuleName()),
+                        throwable -> dnpContextRx.log().error("Lakehouse schema processing failed for module="
+                                + moduleContext.getModuleName(), throwable)
+                );
+    }
+
+    private Completable getOrCreateLakehouseSchemaInitializer(Vertx vertx, ModuleContext moduleContext,
+                                                              RedisClient redisClient,
+                                                              DnpContextRx dnpContextRx) {
+        String moduleName = moduleContext.getModuleName();
+        return LAKEHOUSE_SCHEMA_INITIALIZERS.computeIfAbsent(moduleName, ignored ->
+                createLakehouseSchemaInitializer(moduleName, vertx, moduleContext, redisClient, dnpContextRx)
+                        .cache());
+    }
+
+    private Completable createLakehouseSchemaInitializer(String moduleName, Vertx vertx, ModuleContext moduleContext,
+                                                         RedisClient redisClient, DnpContextRx dnpContextRx) {
         if (dnpContextRx.log().isDebugEnabled()) {
-            dnpContextRx.log().debug("Processing all schemas for lakehouse");
+            dnpContextRx.log().debug("Processing all schemas for lakehouse for module={}", moduleName);
         }
-        loadAllSchemasFromRedisToSchemasRepo(redisClient, dnpContextRx)
+        return loadAllSchemasFromRedisToSchemasRepo(redisClient, dnpContextRx)
                 .flatMapCompletable(schemaMap ->
                         insertLakehouseSchemasInRepo(schemaMap, vertx, dnpContextRx, moduleContext)
                                 .doOnError(e -> dnpContextRx.log().error("insertLakehouseSchemasInRepo failed", e))
                                 .onErrorComplete()
                                 .andThen(createLakehouseDbTables(vertx, moduleContext, dnpContextRx))
                 )
-                .subscribeOn(Schedulers.io())
-                .subscribe(
-                        () -> {
-                            if (dnpContextRx.log().isDebugEnabled()) {
-                                dnpContextRx.log().debug("processLakehouseSchemas completed");
-                            }
-                        },
-                        throwable -> dnpContextRx.log().error("unexpected error", throwable)
+                .doOnComplete(() -> {
+                    if (dnpContextRx.log().isDebugEnabled()) {
+                        dnpContextRx.log().debug("processLakehouseSchemas completed for module={}", moduleName);
+                    }
+                })
+                .doOnError(throwable ->
+                        dnpContextRx.log().error("unexpected error while loading Schemas", throwable)
                 );
     }
 
@@ -471,7 +535,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private Completable createLakehouseDbTables(Vertx vertx, ModuleContext moduleContext,
-                                                    DnpContextRx dnpContextRx) {
+                                                DnpContextRx dnpContextRx) {
         var schemasList = AwsHub.getInstance(vertx, moduleContext, logger)
                 .getSchemaValidator(SchemaType.LAKEHOUSE)
                 .getAllSchemas();
@@ -480,37 +544,28 @@ public class DnpContextRxImpl implements DnpContextRx {
             contextLogger.debug("Schemas for lakehouse size :{}", schemasList.size());
         }
 
-        String adminUser = WvUtils.LH_ADMIN_USER;
-
-        return getLakehouseUserDetails(adminUser, dnpContextRx)
-                .flatMapCompletable(passphrase -> {
-                            //Create lakehouse Admin client with the admin privileges
-                            LakehouseClientRxImpl lakehouseClientRx = new LakehouseClientRxFactory(dnpContextRx.log(),
-                                    dnpContextRx).createAdminClient(vertx, getLakeHouseHost(), getLakeHousePort(),
-                                    adminUser, passphrase);
-                            return Observable.fromIterable(schemasList)
-                                    .flatMapCompletable(schema ->
-                                            checkAndCreateLakehouseDb(lakehouseClientRx, schema, dnpContextRx)
-                                                    .doOnError(e -> contextLogger.error("checkAndCreateLakehouseDb"
-                                                            + " failed for id={}", schema.getSchemaId(), e))
-                                                    .onErrorReturnItem(false)
-                                                    .flatMap(dbExists ->
-                                                            checkAndCreateLakehouseTable(lakehouseClientRx, schema,
-                                                                    dnpContextRx)
-                                                                    .doOnError(e -> contextLogger.error(
-                                                                            "checkAndCreateLakehouseTable fail schema="
-                                                                                    + schema.getSchemaId(), e))
-                                                                    .onErrorReturnItem(false))
-                                                    .doOnSuccess(finalResult -> {
-                                                        if (dnpContextRx.log().isDebugEnabled()) {
-                                                            contextLogger.debug("createLakehouseDbTables Success "
-                                                                    + "id={}", schema.getSchemaId());
-                                                        }
-                                                    })
-                                                    .ignoreElement()
-                                    );
-                        }
-                );
+        return createLakehouseClientWithCredentialRefresh(vertx, dnpContextRx.log(), dnpContextRx, LH_ADMIN_USER, true)
+                .flatMapCompletable(lakehouseClientRx -> Observable.fromIterable(schemasList)
+                        .flatMapCompletable(schema ->
+                                checkAndCreateLakehouseDb(lakehouseClientRx, schema, dnpContextRx)
+                                        .doOnError(e -> contextLogger.error("checkAndCreateLakehouseDb"
+                                                + " failed for id= " +  schema.getSchemaId(), e))
+                                        .onErrorReturnItem(false)
+                                        .flatMap(dbExists ->
+                                                checkAndCreateLakehouseTable(lakehouseClientRx, schema,
+                                                        dnpContextRx)
+                                                        .doOnError(e -> contextLogger.error(
+                                                                "checkAndCreateLakehouseTable fail schema="
+                                                                        + schema.getSchemaId(), e))
+                                                        .onErrorReturnItem(false))
+                                        .doOnSuccess(finalResult -> {
+                                            if (dnpContextRx.log().isDebugEnabled()) {
+                                                contextLogger.debug(() -> "createLakehouseDbTables Success "
+                                                        + "id=" + schema.getSchemaId());
+                                            }
+                                        })
+                                        .ignoreElement()
+                        ));
     }
 
     private Single<Boolean> checkAndCreateLakehouseDb(LakehouseClientRxImpl lakehouseClientRx,
@@ -532,8 +587,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         String dbName = getDbNameFromSchema(schema);
 
         return lakehouseClientRx.createTableIfNotExists(schema, dbName, tableName, new WriteContext())
-                .doOnError(e -> dnpContextRx.log().error("tableExists failed for tableName:" + tableName
-                        + "dbName" + dbName, e))
+                .doOnError(e -> dnpContextRx.log().error("Error while creating lakehouse table :" + tableName
+                        + " dbName:" + dbName, e))
                 .doOnSuccess(result -> {
                     if (dnpContextRx.log().isDebugEnabled()) {
                         dnpContextRx.log().debug("created table:{} for db :{}", tableName, dbName);

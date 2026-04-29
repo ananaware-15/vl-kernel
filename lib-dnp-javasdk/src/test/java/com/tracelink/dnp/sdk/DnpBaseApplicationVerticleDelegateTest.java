@@ -120,6 +120,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                     // 1 for startup, 7 event processors, 3 message processors, 2 error processors.
                     Mockito.verify(verticle, Mockito.times(17)).getMemcachedClientDelegateMap();
                     verify(MPFConfigRetriever.getInstance(), times(1)).setTlContext(notNull());
+                    verify(MPFConfigRetriever.getInstance(), times(1)).startFeatureFlagRefreshIfNeeded();
                     verifyStatic(FeatureToggleClient.class, times(1));
                     FeatureToggleClient.initialize((DnpContextRx) argThat(arg -> arg instanceof DnpContextRx));
                 })
@@ -158,6 +159,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                     // 1 for startup, 1 event processors, 3 message processors, 1 error processors.
                     Mockito.verify(verticle, Mockito.times(7)).getMemcachedClientDelegateMap();
                     verify(MPFConfigRetriever.getInstance(), times(1)).setTlContext(notNull());
+                    verify(MPFConfigRetriever.getInstance(), times(1)).startFeatureFlagRefreshIfNeeded();
                     verifyStatic(FeatureToggleClient.class, times(1));
                     FeatureToggleClient.initialize((DnpContext) argThat(arg -> arg instanceof DnpContext));
                 })
@@ -198,6 +200,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                     // + 1 more call since the JS delegate overrides onInitialize leading to createStartupContext called which leads to getMemcachedClientDelegateMap called 1 more time
                     Mockito.verify(verticle, Mockito.times(8)).getMemcachedClientDelegateMap();
                     verify(MPFConfigRetriever.getInstance(), times(1)).setTlContext(notNull());
+                    verify(MPFConfigRetriever.getInstance(), times(1)).startFeatureFlagRefreshIfNeeded();
                     verifyStatic(FeatureToggleClient.class, times(1));
                     // js context is converted to rx before FeatureToggleClient.initialize
                     FeatureToggleClient.initialize((DnpContextRx) argThat(arg -> arg instanceof DnpContextRx));

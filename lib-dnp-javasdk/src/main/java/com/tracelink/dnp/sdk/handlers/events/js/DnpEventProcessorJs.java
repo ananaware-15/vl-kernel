@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
-import com.tracelink.dnp.utils.cfg.FeatureFlagCache;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -121,8 +120,7 @@ public class DnpEventProcessorJs
                 .withApplicationCoordinator(coordinator)
                 .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
-        return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build()
-                .doOnSuccess(this::setConfigurationOptionsByFeatureFlags);
+        return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();
     }
 
     @Override
@@ -175,19 +173,6 @@ public class DnpEventProcessorJs
         } else {
             return Single.just(true);
         }
-    }
-
-    private void setConfigurationOptionsByFeatureFlags(TLContext context) {
-        DnpContextRx contextRx = ((DnpContextJs) context).contextRx();
-
-        JavaScriptOptions.getAllFeatureFlags().forEach(flag -> {
-            boolean check = FeatureToggleClient.check(flag.name(), flag.isEnabled(), contextRx);
-            boolean exist = FeatureFlagCache.checkFlag(flag);
-            if (check != exist) {
-                context.log().info("{} feature flag enabled: {}", flag.name(), check);
-                FeatureFlagCache.setFlag(flag.name(), check);
-            }
-        });
     }
 
     private static String getHandlerClassNameFromTopic(String topic) {

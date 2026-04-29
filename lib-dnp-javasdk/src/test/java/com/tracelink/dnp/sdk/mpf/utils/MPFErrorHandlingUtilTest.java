@@ -269,7 +269,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         metrics = mock(MetricClient.class);
         when(context.metric()).thenReturn(metrics);
         when(contextImp.metric()).thenReturn(metrics);
-        when(metrics.timer(any(), anyString(), anyList())).thenReturn(timer);
+        when(metrics.timer(any(), anyString(), anyList(), anyBoolean())).thenReturn(timer);
         counter = mock(Counter.class);
         when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
         when(context.log()).thenReturn(contextLogger);

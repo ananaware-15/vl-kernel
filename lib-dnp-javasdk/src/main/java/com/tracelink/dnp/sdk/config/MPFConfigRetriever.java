@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -24,34 +24,44 @@ import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.utils.MPFRedisClient;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 import io.micrometer.core.instrument.Counter;
+import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.jetbrains.annotations.TestOnly;
 
+import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_DEDICATED_MPF_REDIS_CLIENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_79873_MPF_BLOCK_CONSUMPTION_ON_SQS_ERROR_DEFAULT;
 
 /**
- * Class to retrieve MPF metadata info from Redis
+ * Class to retrieve MPF metadata info from Redis and MPF feature flags
  */
 public class MPFConfigRetriever implements TLCache {
 
@@ -71,7 +81,12 @@ public class MPFConfigRetriever implements TLCache {
 
     private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
+    private volatile boolean initializedRefreshPeriodic = false;
     private TLContext tlContext;
+    private Vertx vertx;
+    protected static final long REFRESH_FEATURE_FLAG_INTERVAL_MS = Duration.ofMinutes(5).toMillis();
+    private final AtomicBoolean revokeBeforeReassigningPartitionToSameConsumer =
+            new AtomicBoolean(TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT_DEFAULT);
 
     private MPFConfigRetriever() {
     }
@@ -106,6 +121,7 @@ public class MPFConfigRetriever implements TLCache {
             this.redisCache = getCache(10_000, 1, TimeUnit.MINUTES);
             getAppMsgInfoFailuresCounter = ContainerMetricRegistry.getInstance()
                     .counter("appmsginfo.retrieval.failures");
+            this.vertx = vertx;
             initialized = true;
         }
     }
@@ -138,16 +154,8 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if message state should be used, false otherwise
      */
     public boolean useMessageState() {
-        return runFeatureFlagCheck(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false);
-    }
-
-    /**
-     * Check the FeatureToggleClient to determine whether to use the service ID in timers.
-     *
-     * @return True if service ID in timers should be used, false otherwise
-     */
-    public boolean useServiceIdInTimers() {
-        return runFeatureFlagCheck(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false);
+        return runFeatureFlagCheck(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE,
+                TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT);
     }
 
     private void validateContextForFlagCheck() {
@@ -164,7 +172,16 @@ public class MPFConfigRetriever implements TLCache {
      */
     public boolean useRedisOffsetManagement() {
         return runFeatureFlagCheck(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT,
-                Boolean.parseBoolean(System.getProperty(TL_59440_MPF_REDIS_OFFSET_MANAGEMENT)));
+                TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT);
+    }
+
+    /**
+     * Indicate if overlapping assigned partitions should be manually revoked before assignment.
+     *
+     * @return True if overlapping assigned partitions should be revoked before assignment, else false.
+     */
+    public boolean revokeBeforeReassigningPartitionToSameConsumer() {
+        return revokeBeforeReassigningPartitionToSameConsumer.get();
     }
 
     /**
@@ -205,6 +222,43 @@ public class MPFConfigRetriever implements TLCache {
         }
 
         return defaultValue;
+    }
+
+    /**
+     * Refresh feature flags once the context is available and start timer to continue refreshing if not done already.
+     */
+    public void startFeatureFlagRefreshIfNeeded() {
+        if (!initializedRefreshPeriodic) {
+            synchronized (this) {
+                if (!initializedRefreshPeriodic) {
+                    refreshFeatureFlags();
+                    initializedRefreshPeriodic = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * Check and refresh the current state of feature flags whose values need to be accessed while on the event loop.
+     * Sets 5-minute timer to periodically refresh these feature flag values.
+     */
+    private void refreshFeatureFlags() {
+        Completable.defer(() -> {
+            if (Objects.nonNull(tlContext) && !TLMessagePipelineManager.isPodShuttingDown()) {
+                return Completable.fromAction(() -> revokeBeforeReassigningPartitionToSameConsumer.set(
+                        runFeatureFlagCheck(TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT,
+                                revokeBeforeReassigningPartitionToSameConsumer.get())));
+            }
+            return Completable.complete();
+        }).onErrorComplete(err -> {
+            Optional.ofNullable(tlContext).map(TLContext::log)
+                    .ifPresent(logger -> logger.error("Failed to refresh MPF feature flags.", err));
+            return true;
+        }).doFinally(() -> {
+            if (!TLMessagePipelineManager.isPodShuttingDown()) {
+                vertx.setTimer(REFRESH_FEATURE_FLAG_INTERVAL_MS, ign -> refreshFeatureFlags());
+            }
+        }).subscribeOn(Schedulers.io()).subscribe();
     }
 
     /**

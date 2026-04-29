@@ -155,7 +155,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         ctx.getClass().getName(), DnpContextRx.class.getName(),
                                         DnpContext.class.getName(), DnpContextJs.class.getName())));
                     }
-                })
+                }).doOnComplete(() -> MPFConfigRetriever.getInstance().startFeatureFlagRefreshIfNeeded())
                 .andThen(Completable.defer(() -> loadSchemasToCacheRepo(moduleContext, scannerResults).ignoreElement()))
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> logRegisterError("event handlers", err))

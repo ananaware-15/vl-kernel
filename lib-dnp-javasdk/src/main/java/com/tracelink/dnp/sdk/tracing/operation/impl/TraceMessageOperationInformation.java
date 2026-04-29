@@ -4,7 +4,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 
 /**
- * OperationInformation implementation corresponding to the Process Message operation
+ * OperationInformation implementation corresponding to the Process Message and Send Message operation
  * (Opus SDK processing of an async message off Kafka via MPF).
  */
 public class TraceMessageOperationInformation extends OperationInformation {

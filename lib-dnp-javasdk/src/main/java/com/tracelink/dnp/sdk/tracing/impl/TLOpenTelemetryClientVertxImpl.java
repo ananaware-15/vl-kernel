@@ -24,8 +24,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 
-import static org.apache.commons.lang3.StringUtils.isEmpty;
-
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
     private static final ProcessEventOperationTagExtractor PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE
@@ -380,11 +378,9 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     (key, value) -> {
                                         if (headers != null) {
                                             if (HEADER_TRACE_PARENT.equals(key)) {
-                                                    //&& isEmpty(headers.getTraceparent())) {
                                                 headers.setTraceparent(value);
                                             }
                                             if (HEADER_TRACE_STATE.equals(key)) {
-                                                    //&& isEmpty(headers.getTracestate())) {
                                                 headers.setTracestate(value);
                                             }
                                         }
@@ -405,14 +401,14 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     /**
      * Notify OpenTelemetry via Vert.x that an MPF message has been sent, thus ending the span.
      *
-     * @param operation             - the operation object containing the span
-     * @param operationInformation  - the Process Message operation info
-     * @param failure               - optional throwable if the operation failed
+     * @param operation            - the operation object containing the span
+     * @param operationInformation - the Process Message operation info
+     * @param failure              - optional throwable if the operation failed
      * @return Try containing the success value of the operation
      */
     public Try<Void> endMessageSending(TLOperation operation,
-                                          TraceMessageOperationInformation operationInformation,
-                                          Throwable failure) {
+                                       TraceMessageOperationInformation operationInformation,
+                                       Throwable failure) {
         if (tracer != null) {
             return Try.run(() ->
                             tracer.receiveResponse(

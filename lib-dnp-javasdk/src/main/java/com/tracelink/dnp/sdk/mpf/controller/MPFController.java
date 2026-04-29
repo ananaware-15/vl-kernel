@@ -873,14 +873,14 @@ public class MPFController {
                                                  KafkaConsumerRecord<String, String> consumerRecord,
                                                  boolean isFirstCall, Timer.Sample sample) {
         MessageAdapter adapter = holder.getMessageAdapter();
-        Map<String, Pair<MessageUtils.SendSpanContext, Message>> procesingIdToSpanContextMap =
+        Map<String, Pair<MessageUtils.SendSpanContext, Message>> processingIdToSpanContextMap =
                 buildSendSpanContextByMessageProcessingIdMap(adapter, messages, openTelemetryClient);
         return adapter.uploadMessagesToS3(messages)
                 .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList)
                         .map(outboundKafkaList -> Pair.of(kafkaMessageList, outboundKafkaList)))
                 .flatMapCompletable(pair ->
                         processOutgoingMessages(adapter, pair.getLeft(), pair.getRight(),
-                                procesingIdToSpanContextMap, consumerRecord))
+                                processingIdToSpanContextMap, consumerRecord))
                 .onErrorResumeNext(err -> {
                     if (isFirstCall && !MPFErrorHandlingUtil.isErrorMessageType(adapter.getMessageType(),
                             pipelineManager.getModuleContext().getApplicationName())) {
@@ -906,7 +906,7 @@ public class MPFController {
                                                 .map(outboundKafkaList ->
                                                         Pair.of(kafkaMessageList, outboundKafkaList)))
                                 .flatMapCompletable(pair -> processOutgoingMessages(adapter,
-                                        pair.getKey(), pair.getRight(), procesingIdToSpanContextMap, consumerRecord));
+                                        pair.getKey(), pair.getRight(), processingIdToSpanContextMap, consumerRecord));
                     }
                 });
     }

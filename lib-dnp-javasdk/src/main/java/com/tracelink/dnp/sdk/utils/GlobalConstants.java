@@ -42,8 +42,6 @@ public class GlobalConstants {
     public static final String TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE
             = "TL_67844_DISABLE_UNBOUNDED_QUERIES_FOR_WRITE_ONCE";
 
-    public static final String TL_44514_MPFDLQ_MANAGER_SUPPORT = "TL_44514_MPFDLQManagerSupport";
-    public static final boolean DEFAULT_MPFDLQ_MANAGER_SUPPORT = false;
     public static final String TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_CREATE
             = "TL_73449_WVESEnableDocExistenceCheckOnCreate";
     public static final String TL_73449_WV_ES_ENABLE_DOC_EXISTENCE_CHECK_ON_UPDATE

@@ -93,10 +93,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPFDLQ_MANAGER_SUPPORT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_44514_MPFDLQ_MANAGER_SUPPORT;
 
 /**
  * Message adapter for version 2 of MPF.
@@ -266,7 +264,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     return shouldSaveToS3;
                 })
                 .flatMap(shouldSaveToS3 -> {
-                    if (!shouldSaveToS3 || (!isDlqManagerSupported(tlContext) && isErrorMessageForDLQ(uploadMessage))) {
+                    if (!shouldSaveToS3 || isErrorMessageForDLQ(uploadMessage)) {
                         return Single.fromCallable(() -> {
                             uploadMessage.setS3VersionId(null);
                             return MessageKeyUtils.determineS3MessageKey(uploadMessage);
@@ -336,7 +334,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     .orElse((int) outgoingMessage.getTotalMessageSize());
             messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
                     + outgoingMessage.getTotalMessageSize());
-            if (!isDlqManagerSupported(tlContext) && isMessageForDLQ) {
+            if (isMessageForDLQ) {
                 messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
                         + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
                 outgoingMessage.setStack(null);
@@ -800,10 +798,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         MessageKeyUtils.determineS3MessageKey(incomingMessage))
                 .ignoreElement();
 
-        return uploadStep.andThen(
-                Single.defer(() -> isDlqManagerSupported(tlContext)
-                        ? createDlqMessage(config, incomingMessage, error)
-                        : createLegacyDlqMessage(incomingMessage, error)));
+        return uploadStep.andThen(Single.defer(() -> createDlqMessage(config, incomingMessage, error)));
     }
 
     /**
@@ -832,45 +827,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 return message;
             });
     }
-
     /**
-     * Construct and return the Legacy DLQ message
+     * Return true because DLQ manager support is always enabled.
      *
-     * @param incomingMessage Message body
-     * @param error The error that occurred
-     *
-     * @return DLQ Message
-     */
-    private Single<Message> createLegacyDlqMessage(Message incomingMessage, Throwable error) {
-        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
-                        mpfS3Helper, this.moduleContext)
-                .map(message -> {
-                    incomingMessage.setMessageType(MPFErrorHandlingUtil
-                            .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-                    return message;
-                });
-    }
-
-    /**
-     * Return true if Dlq Manager is set to receive messages. False if dlq topic will only be used.
-     *
-     * @param tlContext the context used to consult the feature toggle client.  If null or not instanceof DnpContext
-     *                  or DnpContextRx, then false will be returned without calling the FT client.
-     * @return true if dlq manager support is active, false otherwise
+     * @param tlContext unused
+     * @return true
      */
     protected boolean isDlqManagerSupported(TLContext tlContext) {
-        if (tlContext instanceof DnpContext) {
-            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, DEFAULT_MPFDLQ_MANAGER_SUPPORT,
-                    (DnpContext) tlContext);
-        } else if (tlContext instanceof DnpContextRx) {
-            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, DEFAULT_MPFDLQ_MANAGER_SUPPORT,
-                    (DnpContextRx) tlContext);
-        } else if (tlContext instanceof DnpContextJs) {
-            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, DEFAULT_MPFDLQ_MANAGER_SUPPORT,
-                    ((DnpContextJs) tlContext).contextRx());
-        }
-
-        return DEFAULT_MPFDLQ_MANAGER_SUPPORT;
+        return true;
     }
 
     /**
@@ -1041,3 +1005,4 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .withEnvironment(EnvironmentUtils.getNamespace()));
     }
 }
+

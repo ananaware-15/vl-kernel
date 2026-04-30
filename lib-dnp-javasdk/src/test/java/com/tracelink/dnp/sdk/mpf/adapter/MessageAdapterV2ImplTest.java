@@ -734,7 +734,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testDLQFeatureFlagCheckContextNull() {
-        assertFalse(spiedMessageAdapter.isDlqManagerSupported(null));
+        assertTrue(spiedMessageAdapter.isDlqManagerSupported(null));
     }
 
     @Test

@@ -1244,7 +1244,7 @@ public class MPFErrorHandlingUtil {
             trimLegacyDlqMessagePayload(errorPayload, messageError);
         }
 
-        return Single.just(messageInError.getTransactionObjectId())
+        return Maybe.fromCallable(() -> messageInError.getTransactionObjectId())
                 .filter(StringUtils::isNotBlank)
                 .flatMap(id -> mpfs3Helper.getTransactionWorkflowObject(messageInError,
                         moduleContext.getApplicationName()))

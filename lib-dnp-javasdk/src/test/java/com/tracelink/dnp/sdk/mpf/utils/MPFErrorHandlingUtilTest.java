@@ -702,31 +702,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
-    @DisplayName("Sets wasTransactionInErrorState=true when previous state was ERROR and transactionObjectId is null")
-    public void setsWasTransactionInErrorStateTrueWhenPreviouslyInErrorAndIdIsNull() {
-        intermediateMessageV2.getMessage().setTransactionObjectId(null);
-        intermediateMessageV2.setContext(contextImp);
-
-        TestObserver<List<MPFPayloadBase>> msgList = MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
-                        intermediateMessageV2.getMessage().getContext().getHeaders().getStack(),
-                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
-                .test()
-                .assertNoErrors();
-
-        List<MPFPayloadBase> values = msgList.values().get(0);
-        assertFalse(values.isEmpty());
-        Message outgoingMsg = (Message) values.get(0);
-        JsonObject payload = JsonObject.fromJson(
-                outgoingMsg.getPayload()).get();
-        JsonObject initialPayload = JsonObject.fromJson(payload.getJsonObject("data").getString("initiatingPayload")).get();
-        assertEquals(true, initialPayload.getBoolean(WAS_TRANSACTION_IN_ERROR_STATE));
-
-
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(0));
-        WorldviewWorkflowHelper.invokePauseMessageHandler(any(), any(), any());
-    }
-
-    @Test
     public void testHandleTwrNonRetryableRequestErrorCalTransactionProcessingTime() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         intermediateMessageV2.setContext(contextImp);

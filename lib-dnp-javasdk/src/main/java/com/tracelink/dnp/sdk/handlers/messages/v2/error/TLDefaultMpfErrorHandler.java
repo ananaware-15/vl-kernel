@@ -139,37 +139,21 @@ public class TLDefaultMpfErrorHandler implements
             String errorMessage) {
         TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         Map<String, Object> additionalData = message.getPayload().getAdditionalProperties();
-        Map<String, Object> additionalPayloadWrapperData = message.getPayloadWrapper()
-                .getPayload().getAdditionalProperties();
-        Map<String, Object> additionalDataProperties = message.getPayloadWrapper()
-                .getPayload().getData().getAdditionalProperties();
-        dnpContextRx.log().info("additionalData is " + additionalData);
-        dnpContextRx.log().info("additionalPayloadWrapperData is " + additionalPayloadWrapperData);
-        dnpContextRx.log().info("additionalDataProperties is " + additionalDataProperties);
-        return JsonObject.fromJson(
-                        String.valueOf(message.getPayloadWrapper().getPayload().getData().getInitiatingPayload()))
-                .toSingle()
-                .flatMap(transactionObject -> {
-                    dnpContextRx.log().debug("Initiating payload is : " + transactionObject);
-                    if (transactionObject.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
-                        boolean wasTransactionInErrorState = Boolean.parseBoolean(
-                                String.valueOf(
-                                        transactionObject.getValue(WAS_TRANSACTION_IN_ERROR_STATE, false)
-                                )
-                        );
-                        String processStatus = transactionObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                .getString(JsonAttributes.PROCESS_STATUS);
-                        if (wasTransactionInErrorState
-                                || !processStatus.equals(TransactionProcessStatus.ERROR.value())) {
-                            return Single.error(getMPFException(dnpContextRx, message.getPayload()));
-                        }
-                        TLObject tlObject = TLJsonObject.tlFromJson(transactionObject.toString()).get();
+        return Single.just(additionalData)
+                .flatMap(additionalPropertiesData -> {
+                    String wasTransactionInErrorState =
+                            String.valueOf(additionalPropertiesData.getOrDefault(
+                                    WAS_TRANSACTION_IN_ERROR_STATE, null));
+                    String processStatus = String.valueOf(additionalPropertiesData.getOrDefault(
+                            PROCESS_STATUS, null));
+                    if (!Boolean.parseBoolean(wasTransactionInErrorState) && processStatus.equals(
+                            TransactionProcessStatus.ERROR.value())) {
                         TLRequestMessageV2 deciderMessage = new TLRequestMessageV2()
                                 .withMessageService(
                                         message.getPayloadWrapper().getPayload()
                                                 .getData().getInitiatingMessageService())
                                 .withMessageType(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)
-                                .withPayload(tlObject);
+                                .withPayload(new TLJsonObject());
                         return Single.just(response.withRequest(deciderMessage));
                     }
                     return Single.error(getMPFException(dnpContextRx, message.getPayload()));

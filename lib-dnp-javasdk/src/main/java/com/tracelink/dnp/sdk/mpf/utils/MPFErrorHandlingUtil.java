@@ -579,7 +579,6 @@ public class MPFErrorHandlingUtil {
                     }
                     transactionDetails.put(PROCESS_STATUS, status);
                     workflowObject.put(WAS_TRANSACTION_IN_ERROR_STATE , wasTransactionInErrorState);
-                    messageInError.withPayload(workflowObject.toString());
 
                     return Maybe.just(context)
                             .flatMap(tlContext -> {
@@ -1253,8 +1252,8 @@ public class MPFErrorHandlingUtil {
                     errorPayload.withAdditionalProperty(JsonAttributes.PROCESS_STATUS,
                             workflowObject.at(TRANSACTION_DETAILS, JsonObject.class)
                                     .getString(JsonAttributes.PROCESS_STATUS));
-                    errorPayload.withAdditionalProperty(WAS_TRANSACTION_IN_ERROR_STATE,
-                            workflowObject.getBoolean(WAS_TRANSACTION_IN_ERROR_STATE));
+                    errorPayload.withAdditionalProperty(WAS_TRANSACTION_IN_ERROR_STATE, Boolean.parseBoolean(
+                            String.valueOf(workflowObject.getValue(WAS_TRANSACTION_IN_ERROR_STATE, false))));
                     return errorPayload;
                 })
                 .defaultIfEmpty(errorPayload)

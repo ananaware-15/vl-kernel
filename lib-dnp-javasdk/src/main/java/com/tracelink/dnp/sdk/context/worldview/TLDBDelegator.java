@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.CacheLockAcquisitionException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -78,6 +79,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import com.tracelink.wvcache.CacheException;
+import com.tracelink.wvcache.LockAcquisitionException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
@@ -1066,6 +1068,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
             dnpException = (DnpException) th;
         } else if (th instanceof CacheException) {
             dnpException = cacheExceptionToDnpException((CacheException) th);
+        } else if (th instanceof LockAcquisitionException) {
+            CacheException ex = new CacheException(
+                    CacheException.Code.LOCK_FAILURE, CacheException.Code.LOCK_FAILURE.name(),th);
+            dnpException = cacheExceptionToDnpException(ex);
         } else if (th instanceof WvDbException) {
             dnpException = dbExceptionToDnpException((WvDbException) th);
         } else if (th instanceof WvWriteException) {
@@ -1160,6 +1166,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 break;
             case LOADER_WRITE:
                 dnpException = writeExceptionToDnpException((WvWriteException) ex.getCause());
+                break;
+            case LOCK_FAILURE:
+                dnpException = new CacheLockAcquisitionException(code.name(),ex);
                 break;
             case SERVER_BUSY:
             case SERVER_UNREACHABLE:

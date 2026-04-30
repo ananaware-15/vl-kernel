@@ -48,6 +48,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -884,6 +885,27 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .assertComplete()
                 .assertNoErrors()
                 .assertValue(expected); // message skipped due to redis failure
+    }
+
+    @Test
+    public void testExternalApplicationCoordinator() {
+        try (var coordinator = new ExternalMessageClientImpl.ExternalApplicationCoordinator()) {
+            coordinator.executeEntity(null, null, 0, "")
+                    .test()
+                    .assertError(NotImplementedException.class);
+
+            coordinator.executeEntityUndecoded(null, null, 0, "")
+                    .test()
+                    .assertError(NotImplementedException.class);
+
+            coordinator.executeNOOP(null, null)
+                    .test()
+                    .assertError(NotImplementedException.class);
+
+            coordinator.verifySource(null)
+                    .test()
+                    .assertError(NotImplementedException.class);
+        }
     }
 
     private Single<ExternalMessageClient> createClient() {

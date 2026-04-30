@@ -827,6 +827,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 return message;
             });
     }
+
     /**
      * Return true because DLQ manager support is always enabled.
      *

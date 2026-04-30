@@ -15,6 +15,10 @@ import io.reactivex.Single;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
 
+/**
+ * TWR ErrorRouting Handler created to call error BTPA
+ * Created by kdhage on 29April2026
+ */
 public class TWRErrorRoutingHandler implements TLDeciderMessageHandlerRxV2<SingleMessage<TLJsonObject>> {
 
     /**
@@ -25,7 +29,6 @@ public class TWRErrorRoutingHandler implements TLDeciderMessageHandlerRxV2<Singl
     @Override
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                     SingleMessage<TLJsonObject> message) {
-        dnpContextRx.log().info("TWRErrorRoutingHandler called.");
         return sendErrorDeciderRequest(dnpContextRx, message);
     }
 

@@ -306,8 +306,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         getType(), messageProcessors.size()))
                 .ignoreElements()
                 .andThen(Completable.defer(() -> registerTransactionWorkflowHandlers(config)))
-                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(config, scanRecords)))
-                .andThen(Completable.defer(() -> registerTwrErrorRoutingHandler(config)));
+                .andThen(Completable.defer(() -> registerWorldviewMessageHandlers(config, scanRecords)));
     }
 
     /**
@@ -323,7 +322,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     if (doesAppHaveMessageService) {
                         return registerTransactionMainRuntimeHandler(config)
                                 .andThen(Completable.defer(() ->
-                                        registerTransactionTransitionRuntimeHandler(config)));
+                                        registerTransactionTransitionRuntimeHandler(config)))
+                                .andThen(Completable.defer(() ->
+                                        registerTwrErrorRoutingHandler(config)));
                     } else {
                         return Completable.complete();
                     }
@@ -574,7 +575,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         MessageHandler messageHandler = new MessageHandler();
         messageHandler.setHandlerType("decider");
         messageHandler.setMessageType(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE);
-        messageHandler.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
+        messageHandler.setMessageService(DEFAULT_TRANSACTION_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);

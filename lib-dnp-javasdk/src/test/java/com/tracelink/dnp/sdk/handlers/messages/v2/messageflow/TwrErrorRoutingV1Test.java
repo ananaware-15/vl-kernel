@@ -1,20 +1,17 @@
 /*
- * Copyright (C) 2025. TraceLink Inc.
+ * Copyright (C) 2026. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
-import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
-import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.headers.MessageHeaders;
-import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.metric.MetricClient;
@@ -27,7 +24,6 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
-import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.models.TLJsonObject;
 
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -39,7 +35,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLS3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
-import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
@@ -54,7 +49,6 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -64,7 +58,6 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -75,12 +68,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1Test.TRANSACTION_ID;
-
-import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.ERROR_MESSAGE;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
 import static org.mockito.ArgumentMatchers.any;
@@ -92,7 +82,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Test class for message error handling utils.
- * Created on 31MAR2022
+ * Created on 29April2026
  *
  * @author Alex Stucki
  */
@@ -102,7 +92,6 @@ import static org.mockito.Mockito.when;
 @PrepareForTest({Utils.class, MPFPayloadScanner.class, SchemasRepo.class, WorldviewWorkflowHelper.class,})
 public class TwrErrorRoutingV1Test extends MPFTestBaseHelper {
     private TWRErrorRoutingHandler handler;
-    private TWRErrorRoutingHandler spyHandler;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private TLJsonObject transformablePayload;
     private DnpContextRx context = mock(DnpContextRx.class);
@@ -112,18 +101,7 @@ public class TwrErrorRoutingV1Test extends MPFTestBaseHelper {
     private static S3ClientRxImpl s3ClientRx;
     private static TLS3ClientRxImpl tls3ClientRx;
     private static WorldviewClientRxImpl worldviewRx;
-    private final SolutionClient solution = mock(SolutionClient.class);
-    private final ElasticsearchClientRx elasticSearchClientRx = mock(ElasticsearchClientRx.class);
     private final String DEFAULT_OBJECT_TYPE = "appname:objectType";
-    private static MessageHeaders messageHeaders;
-    private static TransportClientRx transportClient;
-    private static MessageClientRx messageClient;
-    private static MetricClient metrics;
-    private static Timer timer = mock(Timer.class);
-    private static Counter counter = mock(Counter.class);
-    //private static SolutionClient solution;
-    private static InOrder inOrder;
-    private ArgumentCaptor<JsonObject> jsonObjectCaptor;
 
     @BeforeClass
     public static void beforeClass() {
@@ -148,7 +126,6 @@ public class TwrErrorRoutingV1Test extends MPFTestBaseHelper {
         redisClient = mock(RedisClient.class);
         handler = new TWRErrorRoutingHandler();
         ContextLogger logger = mock(ContextLogger.class);
-        jsonObjectCaptor = ArgumentCaptor.forClass(JsonObject.class);
         when(context.log()).thenReturn(logger);
         when(context.headers()).thenReturn(headers);
         when(context.headers().event()).thenReturn(eventHeaders);

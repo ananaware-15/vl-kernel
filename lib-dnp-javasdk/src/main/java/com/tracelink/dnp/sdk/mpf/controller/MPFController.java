@@ -1136,9 +1136,6 @@ public class MPFController {
         } else if (StringUtils.equals(messageType, GlobalConstants.MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE)) {
             return getFqnForDefaultHandler(messageAdapter)
                     .flatMap(pair -> {
-                        pipelineManager.getContextLogger().debug(() ->
-                                String.format("document object routing: pair.left: %s, "
-                                        + "pair.right: %s", pair.getLeft(), pair.getRight()));
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);
@@ -1274,12 +1271,8 @@ public class MPFController {
                                     messageHandlerFQN);
                             String defaultDeciderFQN;
                             if (messageType.equals(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)) {
-                                pipelineManager.getContextLogger().info(
-                                        "inside else loop to replace the message service");
                                 defaultDeciderFQN = messageHandlerFQN.getKey()
                                         .replace(messageAdapter.getMessageService(), DEFAULT_TRANSACTION_SERVICE);
-                                pipelineManager.getContextLogger().info("defaultDeciderFQN value is "
-                                        + defaultDeciderFQN);
                             } else {
                                 // look up if there is a default decider
                                 defaultDeciderFQN = messageHandlerFQN.getKey()

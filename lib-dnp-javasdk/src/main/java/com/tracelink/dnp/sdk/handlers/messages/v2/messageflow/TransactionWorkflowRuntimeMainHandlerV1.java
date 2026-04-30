@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -1250,7 +1249,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      *         execution of the error decider request
      */
     public Single<TLDeciderReturnV2> sendErrorDeciderRequest(DnpContextRx context, JsonObject workflowObject) {
-        context.log().info("sendErrorDeciderRequest is called inside mainHandler");
         TLJsonObject transaction = TLJsonObject.of(workflowObject.getMap());
         Map<String, Object> map = transaction.getMap();
         Object dataObject = map.get(JsonAttributes.DATA);

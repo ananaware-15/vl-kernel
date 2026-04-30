@@ -646,13 +646,8 @@ public class MessageUtils {
         if (Objects.isNull(businessObject)) {
             return;
         }
-        if (StringUtils.isEmpty(businessObject)) {
-            header.setBusinessObject(null);
-            return;
-        }
-        if (StringUtils.isNotBlank(businessObject)) {
-            header.setBusinessObject(businessObject);
-        }
+        businessObject = StringUtils.defaultIfBlank(businessObject, null);
+        header.setBusinessObject(businessObject);
     }
 
 

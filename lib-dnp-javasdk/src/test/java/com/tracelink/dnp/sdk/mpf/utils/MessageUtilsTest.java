@@ -1156,6 +1156,18 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testUpdateBusinessObjectIfNeededWithBlankBusinessObjectSetsNull() {
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                .withBusinessObject("existingBusinessObject");
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject("   "));
+
+        MessageUtils.updateBusinessObjectIfNeeded(header, messageOptions);
+
+        assertNull(header.getBusinessObject());
+    }
+
+    @Test
     public void testUpdateBusinessObjectIfNeededWithValueUpdatesBusinessObject() {
         String newBusinessObject = "newBusinessObject";
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();

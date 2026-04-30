@@ -1136,6 +1136,9 @@ public class MPFController {
         } else if (StringUtils.equals(messageType, GlobalConstants.MPF_WORLDVIEW_DOCUMENT_OBJECT_MESSAGE_TYPE)) {
             return getFqnForDefaultHandler(messageAdapter)
                     .flatMap(pair -> {
+                        pipelineManager.getContextLogger().debug(() ->
+                                String.format("document object routing: pair.left: %s, "
+                                        + "pair.right: %s", pair.getLeft(), pair.getRight()));
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);
@@ -1143,9 +1146,6 @@ public class MPFController {
         } else if (StringUtils.equals(messageType, MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)) {
             return getFqnForDefaultHandler(messageAdapter)
                     .flatMap(pair -> {
-                        pipelineManager.getContextLogger().debug(() ->
-                                String.format("document object routing: pair.left: %s, "
-                                        + "pair.right: %s", pair.getLeft(), pair.getRight()));
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);

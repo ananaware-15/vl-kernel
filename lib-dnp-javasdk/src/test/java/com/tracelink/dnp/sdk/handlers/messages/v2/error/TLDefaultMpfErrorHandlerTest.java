@@ -157,6 +157,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withInitiatingMessageType(initMsgType)
                 .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
                 .withInitiatingPayload(Json.encode(genericTLObject)));
+        payloadV2.withAdditionalProperty(WAS_TRANSACTION_IN_ERROR_STATE, false);
+        payloadV2.withAdditionalProperty(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR);
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(false));
         message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
@@ -233,6 +235,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withInitiatingMessageType(initMsgType)
                 .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
                 .withInitiatingPayload(Json.encode(genericTLObject)));
+        payloadV2.withAdditionalProperty(WAS_TRANSACTION_IN_ERROR_STATE, false);
+        payloadV2.withAdditionalProperty(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR);
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
         message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.networknt.schema.JsonSchemaException;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -82,7 +83,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class, Schedulers.class, EventUtils.class})
+@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class, Schedulers.class, EventUtils.class, EnvironmentUtils.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 

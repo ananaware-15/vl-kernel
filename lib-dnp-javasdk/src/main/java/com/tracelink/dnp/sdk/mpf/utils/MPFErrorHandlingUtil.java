@@ -1225,6 +1225,10 @@ public class MPFErrorHandlingUtil {
         MessageError messageError = getMessageError(error, moduleContext);
         HeadersInternalRequestHeaderV2 headerToUse = Optional.ofNullable(updatedHeader).orElse(
                 messageInError.getContext().getHeaders());
+
+        // Preserve original business context for ERROR_RESPONSE in case it was modified before error occurred
+        headerToUse.setBusinessObject(messageInError.getContext().getHeaders().getBusinessObject());
+
         if (!wasHandlerInvoked) {
             CallStackUtils.pushMessageToCallStack(moduleContext, logger, messageInError, headerToUse);
         }

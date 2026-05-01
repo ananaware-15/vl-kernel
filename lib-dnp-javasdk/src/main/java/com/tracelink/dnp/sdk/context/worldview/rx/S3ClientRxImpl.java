@@ -642,7 +642,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                     S3Options s3Options) {
         String versionId = getVersionId(s3TypeEnum, s3Options);
         Flowable<ByteBuffer> action = getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
-                .filter(metadata -> hasAccess(keyRelative, true, metadata))
+                .filter(metadata -> hasAccess(keyRelative, false, metadata))
                 .switchIfEmpty(Maybe.error(accessDeniedException()))
                 .flatMapSingle(metadata -> getObjectAsStreamInternal(s3TypeEnum, keyRelative, versionId))
                 .flatMapPublisher(Flowable::fromPublisher)

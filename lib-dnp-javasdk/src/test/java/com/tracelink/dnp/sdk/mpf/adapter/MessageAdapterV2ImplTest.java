@@ -435,7 +435,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
 
         verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
-        verify(mpfs3HelperImpl).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -655,7 +655,13 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         String appDLQName = "app-name:dead-letter-queue";
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
-        Message outgoingMessageClone = outgoingMessage.clone();
+        Message outgoingMessageClone = outgoingMessage.clone()
+                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
+        outgoingMessageClone.getContext().getHeaders().setStack(null);
+        outgoingMessageClone.getContext().getHeaders().getContext().setAuthzToken(null);
+        outgoingMessageClone.setMessageReplayTimes(null);
+        outgoingMessageClone.setMessageState(null);
+        outgoingMessageClone.setContextVariables(null);
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
@@ -697,7 +703,13 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageNoAppDLQ() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        Message outgoingMessageClone = outgoingMessage.clone();
+        Message outgoingMessageClone = outgoingMessage.clone()
+                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
+        outgoingMessageClone.getContext().getHeaders().setStack(null);
+        outgoingMessageClone.getContext().getHeaders().getContext().setAuthzToken(null);
+        outgoingMessageClone.setMessageReplayTimes(null);
+        outgoingMessageClone.setMessageState(null);
+        outgoingMessageClone.setContextVariables(null);
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)

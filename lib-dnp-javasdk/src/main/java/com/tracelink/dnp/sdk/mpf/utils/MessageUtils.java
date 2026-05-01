@@ -236,6 +236,7 @@ public class MessageUtils {
         timerPublishedMessageHeader.setLicensePlate(factHolder.getLicensePlate());
         timerPublishedMessageHeader.setLocalizationCode(factHolder.getLocalizationCode());
         timerPublishedMessageHeader.setProcessNetworkId(factHolder.getProcessNetworkId());
+        timerPublishedMessageHeader.setBusinessObject(factHolder.getBusinessObject());
         timerPublishedMessageHeader.setContextualOwner(factHolder.getContextualOwner());
         timerPublishedMessageHeader.getContext().setOwnerId(factHolder.getOwnerId());
         timerPublishedMessageHeader.setServiceId(factHolder.getServiceId());
@@ -628,6 +629,25 @@ public class MessageUtils {
                 && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
             header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
         }
+    }
+
+    /**
+     * Update the businessObject if it has been changed via messageOptions.
+     *
+     * @param header         Request Headers Internal
+     * @param messageOptions Message Options object
+     */
+    public static void updateBusinessObjectIfNeeded(HeadersInternalRequestHeaderV2 header,
+                                                      MessageOptions messageOptions) {
+        if (Objects.isNull(messageOptions.getHeadersOverride())) {
+            return;
+        }
+        String businessObject = messageOptions.getHeadersOverride().getBusinessObject();
+        if (Objects.isNull(businessObject)) {
+            return;
+        }
+        businessObject = StringUtils.defaultIfBlank(businessObject, null);
+        header.setBusinessObject(businessObject);
     }
 
 

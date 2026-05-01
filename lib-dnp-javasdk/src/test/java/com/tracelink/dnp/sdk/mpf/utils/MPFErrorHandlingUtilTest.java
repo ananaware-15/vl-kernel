@@ -678,9 +678,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @Test
     public void testHandleTwrNonRetryableRequestError() {
-//        message = MPFBaseUtil.createMockTransactionMessage(contextLogger);
-//        intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs)
-//                .withContextLogger(contextLogger);
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         intermediateMessageV2.setContext(contextImp);
 

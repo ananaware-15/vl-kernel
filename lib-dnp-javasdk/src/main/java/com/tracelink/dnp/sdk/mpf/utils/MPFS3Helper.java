@@ -1110,11 +1110,7 @@ public class MPFS3Helper {
      */
     public static String generateStaticS3KeyForV2Message(String messageProcessingId, String ownerId,
                                                    String publishedDate, String dataspace) {
-        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
-            return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
-        } else {
-            return MPFS3Client.generateStaticLegacyKeyV2(messageProcessingId, ownerId, publishedDate, dataspace);
-        }
+        return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
     }
 
     /**
@@ -1143,14 +1139,7 @@ public class MPFS3Helper {
      */
     public static String generateTransferS3KeyForV2Message(String messageProcessingId, String ownerId,
                                                          String publishedDate, String dataspace) {
-        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
-            String key = MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
-            return key;
-        } else {
-            String key = MPFS3Client.generateTransferLegacyKeyV2(messageProcessingId, ownerId, publishedDate,
-                    dataspace);
-            return key;
-        }
+        return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
     }
 
     /**

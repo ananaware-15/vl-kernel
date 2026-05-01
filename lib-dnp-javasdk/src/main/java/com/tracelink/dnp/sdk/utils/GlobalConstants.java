@@ -48,7 +48,6 @@ public class GlobalConstants {
             = "TL_73449_WVESEnableDocExistenceCheckOnUpdate";
     public static final String TL_89156_WV_ES_ENABLE_DSL_BASED_QUERY_STRING_PARSING
             = "TL_89156_WVDslQueryParsing";
-    public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
     public static final String TL_59440_MPF_REDIS_OFFSET_MANAGEMENT = "TL_59440_MPFRedisOffsetManagement";
     public static final boolean TL_59440_MPF_REDIS_OFFSET_MANAGEMENT_DEFAULT = true;
     public static final String TL_59440_DEDICATED_MPF_REDIS_CLIENT = "TL_59440_DedicatedMPFRedisClient";

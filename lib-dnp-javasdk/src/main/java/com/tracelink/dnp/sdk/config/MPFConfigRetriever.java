@@ -50,7 +50,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_102584_REVOKE_PARTITION_BEFORE_REASSIGNMENT_DEFAULT;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_59440_DEDICATED_MPF_REDIS_CLIENT;
@@ -134,17 +133,8 @@ public class MPFConfigRetriever implements TLCache {
         this.tlContext = context;
     }
 
-    /**
-     * Check the FeatureToggleClient to determine whether to use the new s3 prefix format or not.
-     *
-     * @return True if new format should be used, else false
-     */
     public boolean useNewS3Prefix() {
-        return runFeatureFlagCheck(TL_13854_NEW_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem());
-    }
-
-    private boolean getUseNewPrefixValueFromSystem() {
-        return Boolean.parseBoolean(System.getProperty(TL_13854_NEW_MPF_S3_PREFIX));
+        return true;
     }
 
     /**

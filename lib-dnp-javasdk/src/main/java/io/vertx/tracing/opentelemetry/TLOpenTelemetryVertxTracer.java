@@ -192,6 +192,8 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 span.setStatus(StatusCode.ERROR, failure.getMessage() != null
                         ? failure.getMessage()
                         : failure.getClass().getSimpleName());
+                span.setAttribute("error", true);
+                span.setAttribute("opus.error.class", failure.getClass().getName());
             }
             if (response != null) {
                 Pair<Attributes, String> attributesAndProcessingId = processTags(response, tagExtractor, client);

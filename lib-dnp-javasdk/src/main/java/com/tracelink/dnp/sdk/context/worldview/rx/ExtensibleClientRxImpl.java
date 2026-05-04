@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleSearchResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
@@ -62,12 +63,12 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     /**
      * Searches through the extensible client.
      *
-     * @param queryString the query string to execute
+     * @param query the lucene query
      * @param readContext the read context to apply
      * @return a single containing the search result
      */
     @Override
-    public Single<SearchResult> search(String queryString, ReadContext readContext) {
+    public Single<SearchResult> search(Query query, ReadContext readContext) {
         ExtensibleSearchResultImpl result = new ExtensibleSearchResultImpl();
         dnpContextRx.log().info("ExtensibleClient search request called  for type: " + type);
         return Single.just(result);

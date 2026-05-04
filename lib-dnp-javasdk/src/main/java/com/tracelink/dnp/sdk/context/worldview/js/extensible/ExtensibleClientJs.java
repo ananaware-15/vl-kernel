@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
@@ -59,21 +60,21 @@ public class ExtensibleClientJs {
     /**
      * Searches documents through the extensible client.
      *
-     * @param queryString the query string to execute
+     * @param query the query string to execute
      * @param readContext the search options to apply, or null to use defaults
      * @return a JavaScript promise for the search result
      */
     @JsFunction(description = "Searches through the extensible client.",
             parameters = {
-                    @JsParameter(type = String.class, name = "queryString", description = "The query string."),
+                    @JsParameter(type = Query.class, name = "query", description = "The lucene query."),
                     @JsParameter(type = ReadContext.class, name = "searchOptions",
                             description = "The extensible search options.")
             },
             returnType = @JsReturnType(type = Promise.class, genericType = SearchResult.class,
                     description = "The extensible search result."))
     @HostAccess.Export
-    public Value search(String queryString, ReadContext readContext) {
-        return jsJava.toAsyncObject(extensibleClientRx.search(queryString,
+    public Value search(Query query, ReadContext readContext) {
+        return jsJava.toAsyncObject(extensibleClientRx.search(query,
                 readContext == null ? ReadContext.builder().build() : readContext));
     }
 

@@ -1515,6 +1515,27 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return getObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
+    protected Single<Pair<Map<String, String>, JsonObject>> getModeledObjectAndMetadataInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        return getObjectInternal(s3TypeEnum, keyRelative, versionId)
+                .map(getObjectResponse -> {
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(
+                            S3Utils.convertMetadataKeysToCamelCase(getObjectResponse.response().metadata()));
+                    JsonObject objectFromStore =
+                            S3Utils.convertGetResponseToJsonObject(contextLogger, getObjectResponse);
+                    return Pair.of(metadata, objectFromStore);
+                })
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative, versionId),
+                        () -> Single.error(ex),
+                        Single.class));
+    }
+
+    protected Single<Pair<Map<String, String>, JsonObject>> getModeledObjectAndMetadataInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative, null);
+    }
+
     /**
      * internal implementation to get object as bytes
      *

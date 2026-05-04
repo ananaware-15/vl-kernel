@@ -98,6 +98,7 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
@@ -181,6 +182,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -286,7 +288,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(contextImp.getRedisClient()).thenReturn(redisClient);
         s3StaticMessageCaptor = ArgumentCaptor.forClass(Message.class);
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        message = MPFBaseUtil.createMockTransactionMessage(contextLogger);
         adapter = mock(MessageAdapterV2Impl.class);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs)
                 .withContextLogger(contextLogger);

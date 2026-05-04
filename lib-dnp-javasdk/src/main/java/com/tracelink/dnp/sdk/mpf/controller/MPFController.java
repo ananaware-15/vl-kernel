@@ -74,6 +74,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
@@ -1142,6 +1143,13 @@ public class MPFController {
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);
                     });
+        } else if (StringUtils.equals(messageType, MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)) {
+            return getFqnForDefaultHandler(messageAdapter)
+                    .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
         } else if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
             // Means this is pub sub for fact
             if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
@@ -1261,9 +1269,15 @@ public class MPFController {
                         if (messageHandlersRepo instanceof TLDeciderHandlersRepo) {
                             messageAdapter.getMessageLogger().debug("Lookup default decider for {}",
                                     messageHandlerFQN);
-                            // look up if there is a default decider
-                            String defaultDeciderFQN = messageHandlerFQN.getKey()
-                                    .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
+                            String defaultDeciderFQN;
+                            if (messageType.equals(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)) {
+                                defaultDeciderFQN = messageHandlerFQN.getKey()
+                                        .replace(messageAdapter.getMessageService(), DEFAULT_TRANSACTION_SERVICE);
+                            } else {
+                                // look up if there is a default decider
+                                defaultDeciderFQN = messageHandlerFQN.getKey()
+                                        .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
+                            }
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
                             messageAdapter.getMessageLogger().debug("Looking up default error handler");

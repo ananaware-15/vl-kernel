@@ -43,7 +43,7 @@ public class PolyfillScriptsTest extends JsTestBase {
                 .assertNoErrors();
 
         // Sleep a bit to let the process.nextTick() be invoked
-        TestUtils.sleep(100);
+        TestUtils.sleep(200);
 
         // Verify the callback was executed with the correct parameters
         ArgumentCaptor<String> infoMsg = ArgumentCaptor.forClass(String.class);

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview.js.extensible;
 
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
@@ -66,38 +65,6 @@ public class ExtensibleClientJsTest {
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
         Value actual = extensibleClientJs.upsert("payload", null);
-
-        assertThat(actual, is(expected));
-        assertThat(captor.getValue(), notNullValue());
-    }
-
-    @Test
-    public void testDeleteUsesProvidedWriteContext() {
-        WriteContext writeContext = WriteContext.builder().build();
-        DeleteResult deleteResult = Mockito.mock(DeleteResult.class);
-        Value expected = Value.asValue("delete-promise");
-
-        Mockito.when(extensibleClientRx.delete(eq("doc-id"), same(writeContext)))
-                .thenReturn(Single.just(deleteResult));
-        Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
-
-        Value actual = extensibleClientJs.delete("doc-id", writeContext);
-
-        assertThat(actual, is(expected));
-        Mockito.verify(extensibleClientRx).delete("doc-id", writeContext);
-    }
-
-    @Test
-    public void testDeleteBuildsDefaultWriteContextWhenNull() {
-        DeleteResult deleteResult = Mockito.mock(DeleteResult.class);
-        Value expected = Value.asValue("delete-promise");
-        ArgumentCaptor<WriteContext> captor = ArgumentCaptor.forClass(WriteContext.class);
-
-        Mockito.when(extensibleClientRx.delete(eq("doc-id"), captor.capture()))
-                .thenReturn(Single.just(deleteResult));
-        Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
-
-        Value actual = extensibleClientJs.delete("doc-id", null);
 
         assertThat(actual, is(expected));
         assertThat(captor.getValue(), notNullValue());

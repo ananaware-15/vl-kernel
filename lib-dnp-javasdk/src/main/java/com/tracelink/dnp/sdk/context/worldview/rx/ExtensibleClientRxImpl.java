@@ -3,13 +3,11 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleSearchResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
@@ -60,20 +58,6 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     public Single<WriteResult> upsert(String payload, WriteContext writeContext) {
         ExtensibleWriteResultImpl result = new ExtensibleWriteResultImpl();
         dnpContextRx.log().info("ExtensibleClient upsert request called  for type: " + type);
-        return Single.just(result);
-    }
-
-    /**
-     * Deletes a payload using the extensible client.
-     *
-     * @param id the payload identifier to delete
-     * @param writeContext the write context to apply
-     * @return a single containing the delete result
-     */
-    @Override
-    public Single<DeleteResult> delete(String id, WriteContext writeContext) {
-        ExtensibleDeleteResultImpl result = new ExtensibleDeleteResultImpl();
-        dnpContextRx.log().info("ExtensibleClient delete request called  for type: " + type);
         return Single.just(result);
     }
 

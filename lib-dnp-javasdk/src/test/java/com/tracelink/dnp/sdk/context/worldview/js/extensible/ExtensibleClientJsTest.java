@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Value;
@@ -68,31 +69,33 @@ public class ExtensibleClientJsTest {
 
     @Test
     public void testSearchUsesProvidedReadContext() {
+        Query query = new Query();
         ReadContext readContext = ReadContext.builder().build();
         SearchResult searchResult = Mockito.mock(SearchResult.class);
         Value expected = Value.asValue("search-promise");
 
-        Mockito.when(extensibleClientRx.search(eq("query"), same(readContext)))
+        Mockito.when(extensibleClientRx.search(any(), same(readContext)))
                 .thenReturn(Single.just(searchResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
-        Value actual = extensibleClientJs.search("query", readContext);
+        Value actual = extensibleClientJs.search(query, readContext);
 
         assertThat(actual, is(expected));
-        Mockito.verify(extensibleClientRx).search("query", readContext);
+        Mockito.verify(extensibleClientRx).search(query, readContext);
     }
 
     @Test
     public void testSearchBuildsDefaultReadContextWhenNull() {
+        Query query = new Query();
         SearchResult searchResult = Mockito.mock(SearchResult.class);
         Value expected = Value.asValue("search-promise");
         ArgumentCaptor<ReadContext> captor = ArgumentCaptor.forClass(ReadContext.class);
 
-        Mockito.when(extensibleClientRx.search(eq("query"), captor.capture()))
+        Mockito.when(extensibleClientRx.search(any(), captor.capture()))
                 .thenReturn(Single.just(searchResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
-        Value actual = extensibleClientJs.search("query", null);
+        Value actual = extensibleClientJs.search(query, null);
 
         assertThat(actual, is(expected));
         assertThat(captor.getValue(), notNullValue());

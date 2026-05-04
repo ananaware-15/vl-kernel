@@ -8,12 +8,16 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResu
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.polyglot.js.Promise;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -95,9 +99,11 @@ public class ExtensibleClientJs {
             returnType = @JsReturnType(type = Promise.class, genericType = SearchResult.class,
                     description = "The extensible search result."))
     @HostAccess.Export
-    public Value search(Query query, ReadContext readContext) {
-        return jsJava.toAsyncObject(extensibleClientRx.search(query,
-                readContext == null ? ReadContext.builder().build() : readContext));
+    public Value search(TLJsonObject query, ReadContext readContext) {
+        var result = toLuceneQuerySafe(query)
+                .flatMap(qry -> extensibleClientRx.search(qry,
+                        readContext == null ? ReadContext.builder().build() : readContext));
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -119,5 +125,12 @@ public class ExtensibleClientJs {
     public Value get(String id, ReadContext readContext) {
         return jsJava.toAsyncObject(extensibleClientRx.get(id,
                 readContext == null ? ReadContext.builder().build() : readContext).toSingle());
+    }
+
+    private static Single<Query> toLuceneQuerySafe(TLJsonObject query) {
+        return Try.ofNullable(query)
+                .mapException(ex -> new BadRequestException("Query cannot be null or undefined"))
+                .flatMap(obj -> obj.mapTo(Query.class))
+                .toSingle();
     }
 }

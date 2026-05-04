@@ -17,12 +17,13 @@ import org.graalvm.polyglot.HostAccess;
  * Worldview client for js.
  */
 public class WorldviewClientJs {
+    private final WorldviewClientRx worldview;
+    private final PolyglotInterop jsJava;
     private final TLDBClientJs tldbClient;
     private final S3ClientJs s3Client;
     private final MemcachedClientJs memcachedClient;
     private final ElasticsearchClientJs elasticsearchClient;
     private final TLS3ClientJs tls3ClientJs;
-    private final ExtensibleClientJs extensibleClientJs;
 
     /**
      * Constructor for worldview js client.
@@ -31,12 +32,13 @@ public class WorldviewClientJs {
      * @param jsJava - The javascript promise transformer.
      */
     public WorldviewClientJs(WorldviewClientRx worldview, PolyglotInterop jsJava) {
+        this.worldview = worldview;
+        this.jsJava = jsJava;
         this.tldbClient = new TLDBClientJs(worldview.tldb(), jsJava);
         this.s3Client = new S3ClientJs(worldview.s3(), jsJava);
         this.memcachedClient = new MemcachedClientJs(worldview.memcached(), jsJava);
         this.elasticsearchClient = new ElasticsearchClientJs((worldview.elasticsearch()), jsJava);
         this.tls3ClientJs = new TLS3ClientJs((worldview.tls3()), jsJava);
-        this.extensibleClientJs = new ExtensibleClientJs((worldview.extensible("")), jsJava);
     }
 
     /**
@@ -126,6 +128,6 @@ public class WorldviewClientJs {
                     description = "The extensible client instance."))
     @HostAccess.Export
     public ExtensibleClientJs extensible(String type) {
-        return extensibleClientJs;
+        return new ExtensibleClientJs(worldview.extensible(type), jsJava);
     }
 }

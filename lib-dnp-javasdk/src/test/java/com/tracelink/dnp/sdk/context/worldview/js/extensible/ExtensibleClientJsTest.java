@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResul
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Value;
 import org.junit.Before;
@@ -141,7 +142,7 @@ public class ExtensibleClientJsTest {
         Value expected = Value.asValue("get-promise");
 
         Mockito.when(extensibleClientRx.get(eq("doc-id"), same(readContext)))
-                .thenReturn(Single.just(readResult));
+                .thenReturn(Maybe.just(readResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
         Value actual = extensibleClientJs.get("doc-id", readContext);
@@ -157,7 +158,7 @@ public class ExtensibleClientJsTest {
         ArgumentCaptor<ReadContext> captor = ArgumentCaptor.forClass(ReadContext.class);
 
         Mockito.when(extensibleClientRx.get(eq("doc-id"), captor.capture()))
-                .thenReturn(Single.just(readResult));
+                .thenReturn(Maybe.just(readResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
         Value actual = extensibleClientJs.get("doc-id", null);

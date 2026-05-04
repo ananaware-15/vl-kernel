@@ -118,6 +118,6 @@ public class ExtensibleClientJs {
     @HostAccess.Export
     public Value get(String id, ReadContext readContext) {
         return jsJava.toAsyncObject(extensibleClientRx.get(id,
-                readContext == null ? ReadContext.builder().build() : readContext));
+                readContext == null ? ReadContext.builder().build() : readContext).toSingle());
     }
 }

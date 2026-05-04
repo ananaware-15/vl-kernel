@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleDeleteResultImpl
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleSearchResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 /**
@@ -98,10 +99,10 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      * @return a single containing the read result
      */
     @Override
-    public Single<ReadResult> get(String id, ReadContext readContext) {
+    public Maybe<ReadResult> get(String id, ReadContext readContext) {
         ExtensibleReadResultImpl result = new ExtensibleReadResultImpl();
         dnpContextRx.log().info("ExtensibleClient get request called  for type: " + type);
-        return Single.just(result);
+        return Maybe.just(result);
     }
 
 }

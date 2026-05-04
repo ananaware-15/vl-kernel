@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.extensible;
 
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.custompersister.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
@@ -54,6 +55,27 @@ public class ExtensibleClientJs {
     @HostAccess.Export
     public Value upsert(String payload, WriteContext writeContext) {
         return jsJava.toAsyncObject(extensibleClientRx.upsert(payload,
+                writeContext == null ? WriteContext.builder().build() : writeContext));
+    }
+
+    /**
+     * Deletes a document through the extensible client.
+     *
+     * @param id the identifier of the document to delete
+     * @param writeContext the write options to apply, or null to use defaults
+     * @return a JavaScript promise for the delete result
+     */
+    @JsFunction(description = "Deletes a document through the extensible client.",
+            parameters = {
+                    @JsParameter(type = String.class, name = "id", description = "The document identifier."),
+                    @JsParameter(type = WriteContext.class, name = "writeContext",
+                            description = "The extensible write options.")
+            },
+            returnType = @JsReturnType(type = Promise.class, genericType = DeleteResult.class,
+                    description = "The extensible delete result."))
+    @HostAccess.Export
+    public Value delete(String id, WriteContext writeContext) {
+        return jsJava.toAsyncObject(extensibleClientRx.delete(id,
                 writeContext == null ? WriteContext.builder().build() : writeContext));
     }
 

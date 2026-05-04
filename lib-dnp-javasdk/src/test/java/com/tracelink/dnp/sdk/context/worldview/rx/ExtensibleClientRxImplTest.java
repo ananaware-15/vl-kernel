@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.custompersister.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
@@ -57,6 +58,15 @@ public class ExtensibleClientRxImplTest {
         assertNotNull(actual);
         assertNotNull(actual.responseMetadata());
         Mockito.verify(contextLogger).info("ExtensibleClient upsert request called  for type: " + EXPECTED_TYPE);
+    }
+
+    @Test
+    public void testDeleteReturnsExpectedResponse() {
+        DeleteResult actual = client.delete("id-1", writeContext).blockingGet();
+
+        assertNotNull(actual);
+        assertNotNull(actual.keys());
+        Mockito.verify(contextLogger).info("ExtensibleClient delete request called  for type: " + EXPECTED_TYPE);
     }
 
     @Test

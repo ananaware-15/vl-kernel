@@ -88,10 +88,10 @@ public class TLDefaultMpfErrorHandler implements
     @Override
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                     SingleMessage<EnvironmentManagerMpfErrorPayloadV2> message) {
-        dnpContextRx.log().debug("PNW ID for TLDefaultMpfErrorHandler {}",
-                dnpContextRx.headers().event().processNetworkId());
+        dnpContextRx.log().debug("PNW ID {} and transactionObjectId {} for TLDefaultMpfErrorHandler",
+                dnpContextRx.headers().event().processNetworkId(),
+                message.getPayloadWrapper().getTransactionObjectId());
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
-        dnpContextRx.log().debug("TransactionObjectId is " + message.getPayloadWrapper().getTransactionObjectId());
         if (message.getPayloadWrapper().getMessageError().isRetryableError()) {
             if (message.getPayload().getData().getCurrentRetryCount() <= retrialConfiguration.getMaxRetryCount()) {
                 return getDeciderReturnForRetry(dnpContextRx, message.getPayload().getData().getInitiatingPayload(),

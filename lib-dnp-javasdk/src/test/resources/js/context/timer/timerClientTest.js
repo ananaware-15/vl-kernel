@@ -16,6 +16,8 @@ function handleEvent(context, event) {
             return testTimer(context, event);
         case 'testTimerWithPromise':
             return testTimerWithPromise(context, event);
+        case 'testTimerWithNullCallback':
+            return testTimerWithNullCallback(context, event);
         case 'testCancelTimer':
             return testCancelTimer(context, event);
         case 'testGlobalSetInterval':
@@ -79,6 +81,18 @@ function testTimerWithPromise(context, event) {
 
     return {
         'timerId': timerId
+    };
+}
+
+function testTimerWithNullCallback(context, event) {
+    const errors = [];
+    try {
+        context.timer().timer(event.initialDelay, null);
+    } catch (e) {
+        errors.push({name: e.name, message: e.message});
+    }
+    return {
+        'errors': errors
     };
 }
 

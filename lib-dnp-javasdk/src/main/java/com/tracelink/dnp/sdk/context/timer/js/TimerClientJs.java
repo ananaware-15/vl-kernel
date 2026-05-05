@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.timer.js;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
@@ -23,6 +24,9 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 public class TimerClientJs {
+
+    @VisibleForTesting
+    static final String BAD_CALLBACK = "Timer callback must be a function";
 
     private static final long EXEC_TIMEOUT_MS = 120000L;
     private final TimerClientRx delegate;
@@ -190,7 +194,7 @@ public class TimerClientJs {
             throw new IllegalStateException("TimerClientJs not initialized");
         }
         if (handler == null || !handler.canExecute()) {
-            throw new IllegalArgumentException("Timer callback must be a function");
+            throw new IllegalArgumentException(BAD_CALLBACK);
         }
     }
 

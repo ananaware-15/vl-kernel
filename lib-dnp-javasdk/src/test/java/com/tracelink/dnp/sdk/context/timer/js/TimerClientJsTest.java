@@ -216,6 +216,29 @@ public class TimerClientJsTest extends JsTestBase {
     }
 
     @Test
+    public void testTimerWithNullCallback() {
+        long delay = 10;
+        String testName = "testTimerWithNullCallback";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay)))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("errors"), is(true));
+                    var errors = res.getJsonArray("errors");
+                    assertThat(errors.size(), is(1));
+                    var error = errors.getJsonObject(0);
+                    assertThat(error.getString("name"), is(IllegalArgumentException.class.getName()));
+                    assertThat(error.getString("message"), is(TimerClientJs.BAD_CALLBACK));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
     public void testCancelTimer() throws InterruptedException {
         AtomicLong timerToCancelId = new AtomicLong();
 

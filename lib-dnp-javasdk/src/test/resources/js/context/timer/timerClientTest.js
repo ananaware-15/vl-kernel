@@ -70,15 +70,11 @@ function testTimer(context, event) {
 function testTimerWithPromise(context, event) {
     let timerId = context.timer().timer(event.initialDelay, async ctx => {
         ctx.log().info(`Timer callback for ${event.testName}`);
+
         const start = Date.now();
-
-        await new Promise(resolve => setTimeout(resolve, event.periodicDelay));
-        let diff = Date.now() - start;
-        ctx.log().warn(`After first delay of ${event.periodicDelay}:${diff}`);
-
-        await new Promise(resolve => setTimeout(resolve, event.periodicDelay));
-        diff = Date.now() - start;
-        ctx.log().warn(`After second delay of ${event.periodicDelay}:${diff}`);
+        const exists = await ctx.worldview().s3().doesObjectExist('DYNAMIC', 'foo.bar');
+        const diff = Date.now() - start;
+        ctx.log().warn(`doesObjectExist (${exists}):${diff}`);
     });
 
     return {

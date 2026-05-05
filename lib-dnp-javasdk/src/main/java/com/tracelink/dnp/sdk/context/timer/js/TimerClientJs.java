@@ -202,12 +202,14 @@ public class TimerClientJs {
     private void handlerAccept(ContextLogger logger, Value handler, long timerId) {
         if (contextRef.isActive()) {
             var context = contextRef.contents();
+            context.enter();
             try {
                 logger = (logger instanceof ContextLoggerJs) ? logger : new ContextLoggerJs(logger);
                 DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, logger);
                 executor.execute(context, EXEC_TIMEOUT_MS, handler, dnpContextJs)
                         .blockingGet();
             } finally {
+                context.leave();
                 releaseTimer(timerId);
             }
         } else {

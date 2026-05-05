@@ -745,11 +745,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testDLQFeatureFlagCheckContextNull() {
-        assertTrue(spiedMessageAdapter.isDlqManagerSupported(null));
-    }
-
-    @Test
     public void testErrorKafkaMessageNoDLQ() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);

@@ -133,10 +133,6 @@ public class MPFConfigRetriever implements TLCache {
         this.tlContext = context;
     }
 
-    public boolean useNewS3Prefix() {
-        return true;
-    }
-
     /**
      * Check the FeatureToggleClient to determine whether to use the message state in memcached
      *

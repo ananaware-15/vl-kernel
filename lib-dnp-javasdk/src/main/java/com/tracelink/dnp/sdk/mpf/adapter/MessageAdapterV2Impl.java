@@ -264,7 +264,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     return shouldSaveToS3;
                 })
                 .flatMap(shouldSaveToS3 -> {
-                    if (!shouldSaveToS3 || isErrorMessageForDLQ(uploadMessage)) {
+                    if (!shouldSaveToS3) {
                         return Single.fromCallable(() -> {
                             uploadMessage.setS3VersionId(null);
                             return MessageKeyUtils.determineS3MessageKey(uploadMessage);
@@ -334,19 +334,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     .orElse((int) outgoingMessage.getTotalMessageSize());
             messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
                     + outgoingMessage.getTotalMessageSize());
-            if (isMessageForDLQ) {
-                messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
-                        + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
-                outgoingMessage.setStack(null);
-                outgoingMessage.setRetrialConfiguration(null);
-                outgoingMessage.setS3Details(null);
-                outgoingMessage.setS3MessageFile(null);
-                outgoingMessage.getContext().getHeaders().setStack(null);
-                outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
-                outgoingMessage.setMessageReplayTimes(null);
-                outgoingMessage.setMessageState(null);
-                outgoingMessage.setContextVariables(null);
-            } else if (messageSize < kafkaStoragePayloadSize) {
+            if (messageSize < kafkaStoragePayloadSize) {
                 messageLogger.debug("Message size < {}. Storing message payload in kafka. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             } else {
@@ -829,16 +817,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Return true because DLQ manager support is always enabled.
-     *
-     * @param tlContext unused
-     * @return true
-     */
-    protected boolean isDlqManagerSupported(TLContext tlContext) {
-        return true;
-    }
-
-    /**
      * Default authZ token for messages that weren't retrieved from S3 and are being sent to DLQ
      *
      * @param message Message being sent to DLQ
@@ -1006,4 +984,3 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .withEnvironment(EnvironmentUtils.getNamespace()));
     }
 }
-

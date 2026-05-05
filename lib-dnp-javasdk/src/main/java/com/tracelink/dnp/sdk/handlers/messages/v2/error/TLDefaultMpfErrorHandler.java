@@ -8,10 +8,9 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.worldview.s3.S3Options;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
@@ -21,24 +20,28 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
-import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT_VALUE_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.PROCESS_STATUS;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
 
 /**
@@ -85,8 +88,9 @@ public class TLDefaultMpfErrorHandler implements
     @Override
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                     SingleMessage<EnvironmentManagerMpfErrorPayloadV2> message) {
-        dnpContextRx.log().debug("PNW ID for TLDefaultMpfErrorHandler {}",
-                dnpContextRx.headers().event().processNetworkId());
+        dnpContextRx.log().debug("PNW ID {} and transactionObjectId {} for TLDefaultMpfErrorHandler",
+                dnpContextRx.headers().event().processNetworkId(),
+                message.getPayloadWrapper().getTransactionObjectId());
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
         if (message.getPayloadWrapper().getMessageError().isRetryableError()) {
             if (message.getPayload().getData().getCurrentRetryCount() <= retrialConfiguration.getMaxRetryCount()) {
@@ -100,7 +104,7 @@ public class TLDefaultMpfErrorHandler implements
                         retrialConfiguration.getMaxRetryCount(),
                         message.getMessageProcessingId()
                 );
-                return sendErrorDeciderRequest(dnpContextRx, message, errorMessage);
+                return sendTwrDeciderRequest(dnpContextRx, message, errorMessage);
             } else {
                 dnpContextRx.log().error("Default Error Message Handler. Retry count: {} has exceeded "
                                 + "maxRetryCount: {} for messageProcessingId: {}",
@@ -114,7 +118,7 @@ public class TLDefaultMpfErrorHandler implements
                     "Default Error Message Handler. Error is not retry-able for messageProcessingId: %s",
                     message.getMessageProcessingId()
             );
-            return sendErrorDeciderRequest(dnpContextRx, message, errorMessage);
+            return sendTwrDeciderRequest(dnpContextRx, message, errorMessage);
         } else {
             dnpContextRx.log().error("Default Error Message Handler. Error is not retry-able for "
                     + "messageProcessingId: {}", message.getMessageProcessingId());
@@ -130,25 +134,29 @@ public class TLDefaultMpfErrorHandler implements
      * @param errorMessage error message
      * @return Decider Return
      */
-    private Single<TLDeciderReturnV2> sendErrorDeciderRequest(
+    private Single<TLDeciderReturnV2> sendTwrDeciderRequest(
             DnpContextRx dnpContextRx, SingleMessage<EnvironmentManagerMpfErrorPayloadV2> message,
             String errorMessage) {
-        return dnpContextRx.worldview().s3().getModeledObject(
-                        S3TypeEnum.STATIC, message.getPayloadWrapper().getTransactionObjectId(),
-                        S3Options.builder().withEnableOptimisticLocking(true).build())
-                .toSingle() //When empty response it throws the error
-                .flatMap(transactionObject -> {
-                    boolean wasTransactionInErrorState = Boolean.parseBoolean(
-                            transactionObject.getString(WAS_TRANSACTION_IN_ERROR_STATE));
-                    String status = transactionObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                            .getString(JsonAttributes.PROCESS_STATUS);
-                    if (wasTransactionInErrorState
-                            || !status.equals(TransactionProcessStatus.ERROR.value())) {
-                        return Single.error(getMPFException(dnpContextRx, message.getPayload()));
+        TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        Map<String, Object> additionalData = message.getPayload().getAdditionalProperties();
+        return Single.just(additionalData)
+                .flatMap(additionalPropertiesData -> {
+                    String wasTransactionInErrorState =
+                            String.valueOf(additionalPropertiesData.getOrDefault(
+                                    WAS_TRANSACTION_IN_ERROR_STATE, null));
+                    String processStatus = String.valueOf(additionalPropertiesData.getOrDefault(
+                            PROCESS_STATUS, null));
+                    if (!Boolean.parseBoolean(wasTransactionInErrorState) && processStatus.equals(
+                            TransactionProcessStatus.ERROR.value())) {
+                        TLRequestMessageV2 deciderMessage = new TLRequestMessageV2()
+                                .withMessageService(
+                                        message.getPayloadWrapper().getPayload()
+                                                .getData().getInitiatingMessageService())
+                                .withMessageType(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)
+                                .withPayload(new TLJsonObject());
+                        return Single.just(response.withRequest(deciderMessage));
                     }
-                    return new TransactionWorkflowRuntimeMainHandlerV1()
-                            .withRedisClient(((DnpContextRxImpl) dnpContextRx).getRedisClient())
-                            .sendErrorDeciderRequest(dnpContextRx, transactionObject);
+                    return Single.error(getMPFException(dnpContextRx, message.getPayload()));
                 })
                 .onErrorResumeNext(err -> {
                     dnpContextRx.log().error(errorMessage);

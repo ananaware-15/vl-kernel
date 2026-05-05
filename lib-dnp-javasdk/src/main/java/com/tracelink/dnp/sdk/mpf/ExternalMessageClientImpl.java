@@ -25,6 +25,10 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.mpfdlqmanager.markmessageaspoisonv1.MessageProcessingIdOwnerIdTypeDefinition;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.ApplicationEntity;
+import com.tracelink.dnp.polyglot.DnpGuestContext;
+import com.tracelink.dnp.polyglot.PolyglotSource;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -51,6 +55,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
@@ -651,6 +656,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier())
                 .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(Maps.newConcurrentMap())
+                .withApplicationCoordinator(new ExternalApplicationCoordinator())
                 .buildRx()
                 .map(DnpContextRx.class::cast);
     }
@@ -710,5 +716,40 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                     );
                                 })
                 );
+    }
+
+    static class ExternalApplicationCoordinator implements ApplicationCoordinator {
+        @Override
+        public <T> Single<T> executeEntity(ApplicationEntity<T> entity,
+                                           DnpGuestContext dnpContext,
+                                           long timeoutMs,
+                                           String functionName,
+                                           Object... functionArgs) {
+            return Single.error(new NotImplementedException());
+        }
+
+        @Override
+        public <T> Single<String> executeEntityUndecoded(ApplicationEntity<T> entity,
+                                                         DnpGuestContext dnpContext,
+                                                         long timeoutMs,
+                                                         String functionName,
+                                                         Object... functionArgs) {
+            return Single.error(new NotImplementedException());
+        }
+
+        @Override
+        public Completable executeNOOP(ApplicationEntity<?> entity, DnpGuestContext dnpContext) {
+            return Completable.error(new NotImplementedException());
+        }
+
+        @Override
+        public Completable verifySource(PolyglotSource source) {
+            return Completable.error(new NotImplementedException());
+        }
+
+        @Override
+        public void close() {
+            // Do nothing
+        }
     }
 }

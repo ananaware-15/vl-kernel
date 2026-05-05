@@ -189,6 +189,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
                                 MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage()),
                                 mpfIntermediateMessage.getMessage().getTransactionObjectId(),
+                                activityReturn.getMessageOptions(),
                                 populateRetrialDefaultsIfNeeded(activityReturn.getMessageOptions())
                                         .getRetrialConfiguration(),
                                 mpfIntermediateMessage.getMessage().getParentProcessingId(),

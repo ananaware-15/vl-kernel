@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -1282,7 +1281,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     }
 
                     if (requestList.isEmpty()) {
-                        return Single.error(new NotFoundException(
+                        return Single.error(new InternalServerErrorException(
                                 "ErrorMessageType is not defined in workflowVersion."));
                     }
                     return Single.just(deciderReturnV2);

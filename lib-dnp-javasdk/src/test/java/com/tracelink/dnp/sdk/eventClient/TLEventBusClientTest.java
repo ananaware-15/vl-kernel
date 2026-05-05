@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -130,6 +131,9 @@ public class TLEventBusClientTest {
         TestUtils.setupMicrometerMetrics();
 
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
+
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(TLEventBusClientTest.class);
+        FeatureFlagClientProviderImpl.initialize(logger).blockingAwait();
 
         // Start Redis server
         RedisServerForTest.beforeClassUnique();

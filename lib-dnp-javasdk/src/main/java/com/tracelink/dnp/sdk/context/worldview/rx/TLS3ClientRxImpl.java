@@ -37,8 +37,10 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -214,35 +216,37 @@ public class TLS3ClientRxImpl extends BaseS3Client implements TLS3ClientRx {
                                                                 JsonObject jsonObject, S3Options s3Options,
                                                                 ElasticsearchClientRx elasticsearchClientRx,
                                                                 ESIndexTypeEnum esIndexTypeEnum) {
-        return doesObjectExistInternal(s3TypeEnum, keyRelative)
-                .flatMap(exists -> {
-                    if (exists) {
-                        return getObjectMetadata(s3TypeEnum, keyRelative)
-                                .map(metadata -> {
-                                    boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
-                                    if (!hasAccess) {
-                                        throw accessDeniedException();
-                                    }
-                                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
-                                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
-                                    if (s3Options != null
-                                            && s3Options.getEnableOptimisticLocking()) {
-                                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject,
-                                                metadata);
-                                    }
-                                    return metadata;
-                                })
-                                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
-                                .flatMap(objectFromStore -> upsertModeledObjectInternal(s3TypeEnum, keyRelative,
-                                        jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum,
-                                        objectFromStore, true));
-                    } else {
+        return getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative)
+                .flatMap(result -> {
+                    Map<String, String> metadata = result.getLeft();
+                    JsonObject objectFromStore = result.getRight();
+
+                    boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
+                    if (!hasAccess) {
+                        throw accessDeniedException();
+                    }
+                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+                    if (s3Options != null
+                            && s3Options.getEnableOptimisticLocking()) {
+                        validateDataVersionForOptimisticLocking(keyRelative, jsonObject, metadata);
+                    }
+                    return upsertModeledObjectInternal(s3TypeEnum, keyRelative,
+                            jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum,
+                            objectFromStore, true);
+                })
+                .onErrorResumeNext(ex -> {
+                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                            && (ex.getMessage().contains("NoSuchKeyException")
+                            || ex.getMessage().contains("The specified version does not exist")
+                            || ex.getMessage().contains("Invalid version id specified")))) {
                         s3FileToBeCheckedOnOldPath.remove(keyRelative);
                         initializeDataVersionForCreate(jsonObject, s3Options);
                         return upsertModeledObjectInternal(s3TypeEnum, keyRelative,
                                 jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum, null, false);
                     }
+                    return Single.error(ex);
                 });
     }
 

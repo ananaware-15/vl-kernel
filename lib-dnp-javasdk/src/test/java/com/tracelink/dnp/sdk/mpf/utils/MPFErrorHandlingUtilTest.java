@@ -98,6 +98,7 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
@@ -181,6 +182,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -286,7 +288,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(contextImp.getRedisClient()).thenReturn(redisClient);
         s3StaticMessageCaptor = ArgumentCaptor.forClass(Message.class);
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        message = MPFBaseUtil.createMockTransactionMessage(contextLogger);
         adapter = mock(MessageAdapterV2Impl.class);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs)
                 .withContextLogger(contextLogger);
@@ -3106,10 +3108,17 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         Map<String, String> args = Maps.newHashMap();
         args.put("key1", "val1");
         args.put("key2", "val2");
+        String originalBusinessObject = "{\"key\":\"originalBusinessObject\"}";
+        String updatedBusinessObject = "{\"key\":\"updatedBusinessObject\"}";
+        responseMessage.getContext().getHeaders().setBusinessObject(originalBusinessObject);
+        HeadersInternalRequestHeaderV2 updatedHeader = Json.decodeValue(
+                io.vertx.core.json.Json.encode(responseMessage.getContext().getHeaders()),
+                HeadersInternalRequestHeaderV2.class).get();
+        updatedHeader.setBusinessObject(updatedBusinessObject);
 
         MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
                 .withContextLogger(contextLogger)
-                .withUpdatedHeader(responseMessage.getContext().getHeaders());
+                .withUpdatedHeader(updatedHeader);
 
         String newContextualOwner = "newContextualOwner";
         mockResponseIntermediateMessageV2.getUpdatedHeader().setContextualOwner(newContextualOwner);
@@ -3125,11 +3134,13 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertTrue(mockResponseIntermediateMessageV2.getOriginalContextualOwner().isPresent());
         assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getOriginalContextualOwner().get());
         assertEquals(CONTEXTUAL_OWNER_ID, mockResponseIntermediateMessageV2.getUpdatedHeader().getContextualOwner());
+        assertEquals(originalBusinessObject, mockResponseIntermediateMessageV2.getUpdatedHeader().getBusinessObject());
         assertFalse(msgList.values().isEmpty());
         List<MPFPayloadBase> values = msgList.values().get(0);
         assertFalse(values.isEmpty());
         Message outgoingMsg = (Message) values.get(0);
         assertEquals(CONTEXTUAL_OWNER_ID, outgoingMsg.getContext().getHeaders().getContextualOwner());
+        assertEquals(originalBusinessObject, outgoingMsg.getContext().getHeaders().getBusinessObject());
     }
 
     @Test

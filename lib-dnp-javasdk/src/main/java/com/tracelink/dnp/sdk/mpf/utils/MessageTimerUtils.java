@@ -114,6 +114,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 true,
                                 logger,
                                 header.getProcessNetworkId(),
+                                header.getBusinessObject(),
                                 messageOptions.getRetrialConfiguration().getMaxRetryCount(),
                                 messageOptions.getRetrialConfiguration().getParkBackOffInSeconds(),
                                 Collections.emptyList(),
@@ -201,17 +202,26 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 parkBackOffInSeconds, maxRetryCount);
 
         String processNetworkId = header.getProcessNetworkId();
+        // Preserve original businessObject for timers created for error retry
+        String businessObject = mpfIntermediateMessage.getMessage().getContext().getHeaders().getBusinessObject();
 
         Optional<MPFS3TagFile> tagFile;
         if (Objects.nonNull(timerMessage.getMessageOptions())) {
             if (Objects.nonNull(timerMessage.getMessageOptions().getHeadersOverride())) {
                 processNetworkId = timerMessage.getMessageOptions().getHeadersOverride().getProcessNetworkId();
+
+                String overrideBusinessObject = timerMessage.getMessageOptions()
+                        .getHeadersOverride().getBusinessObject();
+                businessObject = Objects.isNull(overrideBusinessObject)
+                        ? businessObject
+                        : (StringUtils.isBlank(overrideBusinessObject) ? null : overrideBusinessObject);
             }
             tagFile = Optional.ofNullable(timerMessage.getMessageOptions().getMpfS3TagFile());
         } else {
             tagFile = Optional.empty();
         }
         String finalProcessNetworkId = processNetworkId;
+        String finalBusinessObject = businessObject;
         return MultiRegionMessageUtils.getAvailableTLRegions(contextLogger)
                 .flatMapCompletable(availableRegions ->
                         Completable.fromAction(() ->
@@ -223,7 +233,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         timerMessage.getMsUntilExecute())
                                 .andThen(Single.defer(() -> createTimerMessagePayload(header,
                                         message.getCurrentRetryCount(), timerMessage, translateClient, disableTranslate,
-                                        contextLogger, finalProcessNetworkId,
+                                        contextLogger, finalProcessNetworkId, finalBusinessObject,
                                         validatedRetrialConfig.getMaxRetryCount(),
                                         validatedRetrialConfig.getParkBackOffInSeconds(),
                                         updatedMessageStack,
@@ -337,7 +347,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     private static Single<Message> createTimerMessagePayload(
             HeadersInternalRequestHeaderV2 header, int currentRetryCount, TLTimerMessageV2 timerMessage,
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger,
-            String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
+            String finalProcessNetworkId, String finalBusinessObject, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, String transactionObjectId,
             String destinationRegion, String messageKey, String parentProcessingID, MessageError messageError,
             String targetApplication, Long messageProcessingStartedTime) {
@@ -354,13 +364,13 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         Map<String, Object> finalHeaderStack = headerStack;
         String finalLp = lp;
         List<MessageStackEntry> finalUpdatedMessageStack = updatedMessageStack;
-        boolean useLatestTimerMessageType = MPFConfigRetriever.getInstance().useServiceIdInTimers();
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> new TimerPayloadBuilder()
                         .withAuthZToken(header.getContext().getAuthzToken())
                         .withLicensePlate(finalLp)
                         .withLocalizationCode(header.getLocalizationCode())
                         .withProcessNetworkIdentifier(finalProcessNetworkId)
+                        .withBusinessObject(finalBusinessObject)
                         .withContextualOwner(header.getContextualOwner())
                         .withMessageKey(messageKey)
                         .withOwnerIdentifier(header.getContext().getOwnerId())
@@ -382,9 +392,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         .withMessageProcessingStartedTime(messageProcessingStartedTime)
                         .buildTimerPayload())
                         .flatMap(timerMessagePayload -> NotificationMessageUtils.createFactMessage(contextLogger,
-                                useLatestTimerMessageType
-                                        ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE
-                                        : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE,
+                                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE,
                                 timerMessagePayload,
                                 header,
                                 disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),

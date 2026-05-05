@@ -2265,7 +2265,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .assertError(NotFoundException.class);
 
         // verify metrics
-        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 2);
+        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test

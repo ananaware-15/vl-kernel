@@ -1079,6 +1079,31 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void activityResponseBusinessObjectOverrideTest() {
+        String existingBusinessObject = "{\"key\":\"existingValue\"}";
+        String responseBusinessObject = "{\"key\":\"modifiedValue\"}";
+        message.getContext().getHeaders().setBusinessObject(existingBusinessObject);
+
+        MessagePayload messagePayload = new MessagePayload().withId("1231231");
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(messagePayload)
+                .withMessageOptions(new MessageOptions()
+                        .withHeadersOverride(new EventClientRx.HeadersOverride()
+                                .withBusinessObject(responseBusinessObject)));
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messages -> responseBusinessObject.equals(
+                        ((Message) messages.get(0)).getContext().getHeaders().getBusinessObject()));
+    }
+
+    @Test
     public void activityPositiveUpdatePayloadTest() {
         try {
             Class clazz = PresignedUrlTestClass.class;

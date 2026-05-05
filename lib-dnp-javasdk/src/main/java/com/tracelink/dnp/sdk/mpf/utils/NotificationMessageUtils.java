@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateBusinessObjectIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateAndCreateRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
@@ -168,6 +169,7 @@ public class NotificationMessageUtils {
                             validateMessageOptions(messageOptions, availableTLRegions, logger);
                             populateRetrialDefaultsIfNeeded(messageOptions);
                             updateProcessNetworkIdIfNeeded(header, messageOptions);
+                            updateBusinessObjectIfNeeded(header, messageOptions);
                         })).andThen(Single.defer(() ->
                         MultiRegionMessageUtils.getCurrentTLRegion(logger)))
                 .flatMap(currentRegionOptional -> {

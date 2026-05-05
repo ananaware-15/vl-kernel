@@ -8,6 +8,7 @@ import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanBuilder;
+import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Scope;
 import io.opentelemetry.context.propagation.ContextPropagators;
@@ -188,6 +189,11 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         try {
             if (failure != null) {
                 span.recordException(failure);
+                span.setStatus(StatusCode.ERROR, failure.getMessage() != null
+                        ? failure.getMessage()
+                        : failure.getClass().getSimpleName());
+                span.setAttribute("error", true);
+                span.setAttribute("opus.error.class", failure.getClass().getName());
             }
             if (response != null) {
                 Pair<Attributes, String> attributesAndProcessingId = processTags(response, tagExtractor, client);

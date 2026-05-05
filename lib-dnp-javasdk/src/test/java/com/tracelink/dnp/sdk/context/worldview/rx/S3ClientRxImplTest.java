@@ -77,6 +77,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
@@ -87,13 +88,16 @@ import software.amazon.awssdk.services.s3.model.Tagging;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1298,6 +1302,84 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .assertComplete(); // expecting empty
     }
 
+    /**
+     * To test that a large modeled object can be retrieved as a stream and reconstructed into the original object.
+     */
+    @Test
+    public void testGetModeledObjectAsStream() throws Exception {
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GET_MODELED_OBJECT_AS_STREAM);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GET_MODELED_OBJECT_AS_STREAM);
+
+        String testKey = "testGetModeledObjectAsStream";
+
+        // To create a large payload
+        String address = "123 New Street".repeat(100000);
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", address)
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
+
+        s3ClientRxUnderTest.getModeledObjectAsStream(S3TypeEnum.DYNAMIC, testKey, S3Options.builder().build())
+                .reduce(new StringBuilder(), (sb, buffer) -> {
+                    byte[] chunk = new byte[buffer.remaining()];
+                    buffer.get(chunk);
+                    return sb.append(new String(chunk, StandardCharsets.UTF_8));
+                })
+                .map(StringBuilder::toString)
+                .map(JsonObject::fromJson)
+                .map(Try::get)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors()
+                .assertValue(response -> response.getJsonObject("data").equals(jsonObject.getJsonObject("data")));
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GET_MODELED_OBJECT_AS_STREAM, previousCounterValues, previousTimerValues, 1, 0);
+
+        // Clean up - delete the test file
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors()
+                .assertValue(true);
+    }
+
+    /**
+     * To test that retrieving a modeled object as a stream fails when the requested key does not exist.
+     */
+    @Test
+    public void testGetModeledObjectAsStream_InvalidKey() {
+        String testKey = "testGetModeledObjectAsStream_InvalidKey";
+
+        s3ClientRxUnderTest.getModeledObjectAsStream(S3TypeEnum.DYNAMIC, testKey, S3Options.builder().build())
+                .test()
+                .awaitCount(1)
+                .assertError(CompletionException.class)
+                .assertError(error -> error.getCause() instanceof NoSuchKeyException);
+    }
+
     @Test
     public void testGetUnmodeledObjectAsBytes() throws Exception {
         // get previous metrics
@@ -1328,6 +1410,96 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .assertValueCount(0)
                 .assertNoErrors()
                 .assertComplete(); // expecting empty
+    }
+
+    /**
+     * To test that a large unmodeled object can be retrieved as a stream and reconstructed into the original object.
+     */
+    @Test
+    public void testGetUnmodeledObjectAsStream() throws Exception {
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_STREAM);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_STREAM);
+
+        String testKey = "testGetUnmodeledObjectAsStream";
+
+        // To create a large payload
+        byte[] testByteArray = "Hello World!".repeat(100000).getBytes();
+
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, testByteArray, S3Options.builder().build())
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
+
+        s3ClientRxUnderTest.getUnmodeledObjectAsStream(S3TypeEnum.DYNAMIC, testKey)
+                .reduce(new ByteArrayOutputStream(), (output, buffer) -> {
+                    byte[] chunk = new byte[buffer.remaining()];
+                    buffer.get(chunk);
+                    output.write(chunk, 0, chunk.length);
+                    return output;
+                })
+                .map(ByteArrayOutputStream::toByteArray)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors()
+                .assertValue(bytes -> Arrays.equals(bytes, testByteArray));
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_STREAM, previousCounterValues, previousTimerValues, 1, 0);
+
+        // Clean up - delete the test file
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors()
+                .assertValue(true);
+    }
+
+    /**
+     * To test that retrieving an unmodeled object as a stream fails when the requested key does not exist.
+     */
+    @Test
+    public void testGetUnmodeledObjectAsStream_InvalidKey() {
+        String testKey = "testGetUnmodeledObjectAsStream_InvalidKey";
+
+        s3ClientRxUnderTest.getUnmodeledObjectAsStream(S3TypeEnum.DYNAMIC, testKey)
+                .test()
+                .awaitCount(1)
+                .assertError(CompletionException.class)
+                .assertError(error -> error.getCause() instanceof NoSuchKeyException);
+    }
+
+    /**
+     * To test that retrieving an empty unmodeled object as a stream completes without fail and yields empty.
+     */
+    @Test
+    public void testGetUnmodeledObjectAsStream_EmptyObject() {
+        String testKey = "testGetUnmodeledObjectAsStream_EmptyObject";
+
+        byte[] testByteArray = "".getBytes();
+
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, testByteArray, S3Options.builder().build())
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
+
+        s3ClientRxUnderTest.getUnmodeledObjectAsStream(S3TypeEnum.DYNAMIC, testKey)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(0)
+                .assertComplete(); // expecting empty
+
+        // Clean up - delete the test file
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors()
+                .assertValue(true);
     }
 
     @Test

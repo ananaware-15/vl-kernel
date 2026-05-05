@@ -48,6 +48,7 @@ import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -470,12 +471,52 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Maybe<JsonObject> getModeledObject(String id, S3Options s3Options) {
 
         return getS3BucketTypeAndKeyRelative(id)
                 .flatMap(bucketAndKeyRelativePair ->
                         getModeledObject(S3TypeEnum.valueOf(bucketAndKeyRelativePair.getLeft()),
+                                bucketAndKeyRelativePair.getRight(),
+                                s3Options));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Flowable<ByteBuffer> getModeledObjectAsStream(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                         S3Options s3Options) {
+        contextLogger.debug("Invoked getObjectAsStream on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        if (isEmpty(keyRelative)) {
+            return Flowable.error(emptyKeyRelativeException());
+        }
+
+        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
+                && s3Options.getVersionId() != null
+                ? s3Options.getVersionId()
+                : LATEST_VERSION_GUID;
+
+        Flowable<ByteBuffer> action =
+                getModeledObjectAsStreamWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
+        return wrapInMetricsFlowable(action, S3MetricsEnum.GET_MODELED_OBJECT_AS_STREAM);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Flowable<ByteBuffer> getModeledObjectAsStream(String id, S3Options s3Options) {
+
+        return getS3BucketTypeAndKeyRelative(id)
+                .flatMapPublisher(bucketAndKeyRelativePair ->
+                        getModeledObjectAsStream(S3TypeEnum.valueOf(bucketAndKeyRelativePair.getLeft()),
                                 bucketAndKeyRelativePair.getRight(),
                                 s3Options));
     }
@@ -524,6 +565,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 });
     }
 
+    private Flowable<ByteBuffer> getModeledObjectAsStreamWithFullKeyWithVersion(String fullKeyWithVersion) {
+        var s3PathComponents = getS3ObjectPathComponents(fullKeyWithVersion);
+        var s3TypeEnum = s3PathComponents.getLeft();
+        var keyRelative = s3PathComponents.getMiddle();
+        var versionId = LATEST_VERSION_GUID.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
+
+        return getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
+                .filter(metadata -> hasAccess(keyRelative, true, metadata))
+                .switchIfEmpty(Maybe.error(accessDeniedException()))
+                .flatMapSingle(metadata -> getObjectAsStreamInternal(s3TypeEnum, keyRelative, versionId))
+                .flatMapPublisher(Flowable::fromPublisher)
+                .onErrorResumeNext((Throwable ex) -> handleExceptionFlowable(ex, s3TypeEnum, keyRelative));
+    }
+
     /**
      * {@inheritDoc}
      */
@@ -564,6 +619,41 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Flowable<ByteBuffer> getUnmodeledObjectAsStream(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                           S3Options s3Options) {
+        contextLogger.debug("Invoked getUnmodeledObjectAsStream on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        if (isEmpty(keyRelative)) {
+            return Flowable.error(emptyKeyRelativeException());
+        }
+
+        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+        return getUnmodeledObjectAsStreamInternal(s3TypeEnum, keyRelative, s3Options);
+    }
+
+    private Flowable<ByteBuffer> getUnmodeledObjectAsStreamInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                    S3Options s3Options) {
+        String versionId = getVersionId(s3TypeEnum, s3Options);
+        Flowable<ByteBuffer> action = getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
+                .filter(metadata -> hasAccess(keyRelative, false, metadata))
+                .switchIfEmpty(Maybe.error(accessDeniedException()))
+                .flatMapSingle(metadata -> getObjectAsStreamInternal(s3TypeEnum, keyRelative, versionId))
+                .flatMapPublisher(Flowable::fromPublisher)
+                .onErrorResumeNext((Throwable ex) -> fallbackWithExceptionHandling(
+                        ex,
+                        keyRelative,
+                        () -> getUnmodeledObjectAsStreamInternal(s3TypeEnum, keyRelative, s3Options),
+                        () -> handleExceptionFlowable(ex, s3TypeEnum, keyRelative),
+                        Flowable.class));
+
+        return wrapInMetricsFlowable(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_STREAM);
     }
 
     /**

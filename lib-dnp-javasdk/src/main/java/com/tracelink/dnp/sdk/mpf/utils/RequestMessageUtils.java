@@ -51,6 +51,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlate;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateBusinessObjectIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
@@ -610,6 +611,7 @@ public class RequestMessageUtils {
                             validateMessageOptions(messageOptions, availableTlRegions, logger);
                             populateRetrialDefaultsIfNeeded(messageOptions);
                             updateProcessNetworkIdIfNeeded(header, messageOptions);
+                            updateBusinessObjectIfNeeded(header, messageOptions);
                         })).andThen(Single.defer(() ->
                         MultiRegionMessageUtils.getCurrentTLRegion(logger)));
     }
@@ -695,6 +697,7 @@ public class RequestMessageUtils {
      * @param messageRequestDetail         - message request details to preserve
      * @param requestS3MessageKey          - s3MessageKey of request message where response will be stored
      * @param transactionObjectId          - Workflow states for message
+     * @param messageOptions               - Message options for response
      * @param retryConfig                  - retry configuration on the message
      * @param parentProcessingId           - parent processing ID
      * @param mpfs3TagFile                 - File to tag for response message
@@ -709,9 +712,10 @@ public class RequestMessageUtils {
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
                                                         String requestS3MessageKey, String transactionObjectId,
+                                                        MessageOptions messageOptions,
                                                         MessageRetrialConfiguration retryConfig,
                                                         String parentProcessingId, MPFS3TagFile mpfs3TagFile) {
-        return MultiRegionMessageUtils.getCurrentTLRegion(logger)
+        return getCurrentTLRegionAndUpdateBusinessObject(logger, header, messageOptions)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(messageType)
                         .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
@@ -776,6 +780,7 @@ public class RequestMessageUtils {
                         timerHolder.getMessageKey(),
                         //TODO TL-31138 add transaction id for timers
                         "",
+                        new MessageOptions(),
                         retrialConfig,
                         timerHolder.getParentProcessingId(),
                         null)
@@ -793,6 +798,24 @@ public class RequestMessageUtils {
                         .map(message -> message.withMessageError(timerHolder.getMessageError()))
 
                 );
+    }
+
+    /**
+     * Get current TL region and update business object on headers from message options.
+     *
+     * @param logger         - Context logger
+     * @param header         - Headers for the message being created
+     * @param messageOptions - Message config options
+     * @return Single of optional string region
+     */
+    private static Single<Optional<String>> getCurrentTLRegionAndUpdateBusinessObject(
+            ContextLogger logger, HeadersInternalRequestHeaderV2 header, MessageOptions messageOptions) {
+        MessageOptions messageOptionsToUse = Optional.ofNullable(messageOptions).orElse(new MessageOptions());
+        return MultiRegionMessageUtils.getCurrentTLRegion(logger)
+                .map(currentTLRegion -> {
+                    updateBusinessObjectIfNeeded(header, messageOptionsToUse);
+                    return currentTLRegion;
+                });
     }
 
 

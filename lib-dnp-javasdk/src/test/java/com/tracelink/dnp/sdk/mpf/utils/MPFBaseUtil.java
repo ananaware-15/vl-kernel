@@ -900,7 +900,7 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
+                        MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID,
                                 DATASPACE), null, new MessageOptions(), new MessageRetrialConfiguration(),
                         stack.get(stack.size() - 1).getMessageProcessingId(), null)
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)

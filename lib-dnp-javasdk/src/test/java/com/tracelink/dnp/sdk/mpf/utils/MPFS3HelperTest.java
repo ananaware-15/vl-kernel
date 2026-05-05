@@ -281,7 +281,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
         verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(
                 MPFS3Helper.generateStaticS3KeyForV2Message(parentEntry.getMessageProcessingId(), parentEntry.getOwnerId(),
-                        parentEntry.getMessageProcessingStartedTime(), parentEntry.getDataspace())),
+                        parentEntry.getDataspace())),
                 eq(parentEntry.getS3VersionId()), any(ContextLogger.class));
     }
 

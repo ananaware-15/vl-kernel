@@ -216,9 +216,9 @@ public class TimerClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void testTimerWithNullCallback() {
+    public void testTimerWithInvalidCallback() {
         long delay = 10;
-        String testName = "testTimerWithNullCallback";
+        String testName = "testTimerWithInvalidCallback";
         Single.just(testName)
                 .observeOn(Schedulers.io())
                 .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay)))
@@ -226,8 +226,13 @@ public class TimerClientJsTest extends JsTestBase {
                 .map(res -> {
                     assertThat(res.containsKey("errors"), is(true));
                     var errors = res.getJsonArray("errors");
-                    assertThat(errors.size(), is(1));
-                    var error = errors.getJsonObject(0);
+                    assertThat(errors.size(), is(2));
+
+                    JsonObject error = errors.getJsonObject(0);
+                    assertThat(error.getString("name"), is(IllegalArgumentException.class.getName()));
+                    assertThat(error.getString("message"), is(TimerClientJs.BAD_CALLBACK));
+
+                    error = errors.getJsonObject(1);
                     assertThat(error.getString("name"), is(IllegalArgumentException.class.getName()));
                     assertThat(error.getString("message"), is(TimerClientJs.BAD_CALLBACK));
                     return res;

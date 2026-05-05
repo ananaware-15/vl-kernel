@@ -14,6 +14,8 @@ function handleEvent(context, event) {
             return testSchedulePeriodicTask2(context, event);
         case 'testTimer':
             return testTimer(context, event);
+        case 'testTimerWithPromise':
+            return testTimerWithPromise(context, event);
         case 'testCancelTimer':
             return testCancelTimer(context, event);
         case 'testGlobalSetInterval':
@@ -58,6 +60,25 @@ function testTimer(context, event) {
     let timerId = context.timer().timer(event.initialDelay, ctx => {
         ctx.log().info(`Timer callback for ${event.testName}`);
         ctx.timer().timer(event.initialDelay + 1, logMessage);
+    });
+
+    return {
+        'timerId': timerId
+    };
+}
+
+function testTimerWithPromise(context, event) {
+    let timerId = context.timer().timer(event.initialDelay, async ctx => {
+        ctx.log().info(`Timer callback for ${event.testName}`);
+        const start = Date.now();
+
+        await new Promise(resolve => setTimeout(resolve, event.periodicDelay));
+        let diff = Date.now() - start;
+        ctx.log().warn(`After first delay of ${event.periodicDelay}:${diff}`);
+
+        await new Promise(resolve => setTimeout(resolve, event.periodicDelay));
+        diff = Date.now() - start;
+        ctx.log().warn(`After second delay of ${event.periodicDelay}:${diff}`);
     });
 
     return {

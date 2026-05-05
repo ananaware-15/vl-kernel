@@ -27,9 +27,11 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -168,6 +170,51 @@ public class TimerClientJsTest extends JsTestBase {
         Mockito.verify(childLogger, Mockito.times(2)).info(msgCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), is("Timer callback for " + testName));
         assertThat(msgCaptor.getAllValues().get(1), is("Timer callback logMessage"));
+    }
+
+    @Test
+    public void testTimerWithPromise() throws InterruptedException {
+        long delay = 10;
+        long periodicDelay = 50;
+        String testName = "testTimerWithPromise";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay, periodicDelay)))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("timerId"), is(true));
+                    assertThat(res.getLong("timerId"), is(not(0L)));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // Force scheduled task to run and wait for it to complete
+        TestUtils.sleep(periodicDelay * 3);
+        timerClientExecutorService.shutdown();
+        boolean term = timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS);
+        assertThat(term, is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(childLogger).info(msgCaptor.capture());
+        assertThat(msgCaptor.getValue(), is("Timer callback for " + testName));
+
+        msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(childLogger, Mockito.times(2)).warn(msgCaptor.capture());
+        List<String> logs = msgCaptor.getAllValues();
+        assertThat(logs.getFirst(), is(startsWith("After first delay of " + periodicDelay)));
+        String[] parts = logs.getFirst().split(":");
+        assertThat(parts.length, is(2));
+        long diff = Long.parseLong(parts[1]);
+        assertThat(diff, is(greaterThan(periodicDelay)));
+
+        assertThat(logs.getLast(), is(startsWith("After second delay of " + periodicDelay)));
+        parts = logs.getLast().split(":");
+        assertThat(parts.length, is(2));
+        diff = Long.parseLong(parts[1]);
+        assertThat(diff, is(greaterThan(periodicDelay * 2)));
     }
 
     @Test

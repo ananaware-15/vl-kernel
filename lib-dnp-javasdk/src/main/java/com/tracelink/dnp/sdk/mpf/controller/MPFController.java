@@ -865,7 +865,7 @@ public class MPFController {
                                                  KafkaConsumerRecord<String, String> consumerRecord,
                                                  boolean isFirstCall, Timer.Sample sample) {
         MessageAdapter adapter = holder.getMessageAdapter();
-        Map<String, Pair<MessageUtils.SendSpanContext, Message>> processingIdToSpanContextMap =
+        Map<String, MessageUtils.SendSpanContext> processingIdToSpanContextMap =
                 buildSendSpanContextByMessageProcessingIdMap(adapter, messages, openTelemetryClient);
         return adapter.uploadMessagesToS3(messages)
                 .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList)
@@ -992,7 +992,7 @@ public class MPFController {
     private Completable processOutgoingMessages(MessageAdapter messageAdapter,
                                                 Map<String, MPFPayloadBase> kafkaMessageList,
                                                 List<KafkaOutboundMessageWrapper> outputMessages,
-                                                Map<String, Pair<MessageUtils.SendSpanContext, Message>> spanContextMap,
+                                                Map<String, MessageUtils.SendSpanContext> spanContextMap,
                                                 KafkaConsumerRecord<String, String> consumerRecord) {
         var messageLogger = messageAdapter.getMessageLogger();
         if (outputMessages.isEmpty()) {
@@ -1020,13 +1020,10 @@ public class MPFController {
                                     var msg = kafkaMessageList.get(wrapper.getS3MessageKey());
                                     if (msg != null) {
                                         var processingId = ((Message) msg).getMessageProcessingId();
-                                        var pair = spanContextMap.get(processingId);
-                                        if (Objects.nonNull(pair)) {
-                                            var spanContext = pair.getKey();
-                                            if (nonNull(spanContext) && nonNull(spanContext.getOperation())) {
-                                                endSpan(openTelemetryClient, messageLogger,
-                                                        spanContext.getOperation(), spanContext.getOpInfo(), ex);
-                                            }
+                                        var spanContext = spanContextMap.get(processingId);
+                                        if (nonNull(spanContext) && nonNull(spanContext.getOperation())) {
+                                            endSpan(openTelemetryClient, messageLogger,
+                                                    spanContext.getOperation(), spanContext.getOpInfo(), ex);
                                         }
                                     }
                                 })

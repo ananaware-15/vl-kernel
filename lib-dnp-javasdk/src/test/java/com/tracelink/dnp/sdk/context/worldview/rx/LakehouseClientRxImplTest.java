@@ -398,6 +398,53 @@ public class LakehouseClientRxImplTest {
     }
 
     @Test
+    public void TestDropTableSuccess() {
+        RowSet<Row> selectRowSet = mock(RowSet.class);
+        RowSet<Row> deleteRowSet = mock(RowSet.class);
+        RowSet<Row> dropRowSet = mock(RowSet.class);
+        RowIterator<Row> iterator = mock(RowIterator.class);
+        Row row = mock(Row.class);
+
+        doReturn(iterator).when(selectRowSet).iterator();
+        when(iterator.hasNext()).thenReturn(true, false);
+        when(iterator.next()).thenReturn(row);
+        when(row.getString("model_name")).thenReturn("test-unit:test_table");
+        when(dropRowSet.rowCount()).thenReturn(0);
+
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean()))
+                .thenReturn(Single.just(selectRowSet), Single.just(deleteRowSet), Single.just(dropRowSet));
+
+        WriteContext writeContext = mock(WriteContext.class);
+        String payload = new JsonObject()
+                .put("database", "test_db")
+                .put("tableName", "test_table")
+                .put("id", "drop-1")
+                .encode();
+
+        BulkResponse response = client.dropTable(payload, writeContext).blockingGet();
+
+        assertEquals(1, response.getTotalItems());
+        assertEquals(1, response.getSuccessfulItems());
+        assertEquals(0, response.getFailedItems());
+        assertFalse(response.hasFailures());
+        assertEquals("drop-table", response.getItems().get(0).getOperation());
+        assertEquals("drop-1", response.getItems().get(0).getId());
+    }
+
+    @Test
+    public void TestDropTableFailureForMalformedPayload() {
+        WriteContext writeContext = mock(WriteContext.class);
+        String payload = "";
+
+        BulkResponse response = client.dropTable(payload, writeContext).blockingGet();
+
+        assertEquals(1, response.getTotalItems());
+        assertEquals(1, response.getFailedItems());
+        assertTrue(response.hasFailures());
+        assertEquals("drop-table", response.getItems().get(0).getOperation());
+    }
+
+    @Test
     public void TestGetRecordsSuccess() {
         Row row1 = mock(Row.class);
         Row row2 = mock(Row.class);

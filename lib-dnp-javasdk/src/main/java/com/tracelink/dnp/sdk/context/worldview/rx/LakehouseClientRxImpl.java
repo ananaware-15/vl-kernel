@@ -42,6 +42,10 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     private static final String OP_UPDATE = "update";
     private static final String OP_DELETE = "delete";
     private static final String OP_GET = "get";
+    private static final String OP_DROP_TABLE = "drop-table";
+    private static final String META_DB = "lakehouse_meta";
+    private static final String META_TABLE = "model_meta";
+    private static final String MODEL_NAME_COLUMN = "model_name";
 
     /* ===== Lakehouse safe limits ===== */
     private static final int MAX_BATCH_ROWS = 10_000;
@@ -91,6 +95,15 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
             throw new IllegalArgumentException("Missing id");
         }
         return id.toString();
+    }
+
+    private String escapeSqlLiteral(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value
+                .replace("\\", "\\\\")
+                .replace("'", "''");
     }
 
     private int recordSize(JsonObject json) {
@@ -396,6 +409,58 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
         return Completable.error(new UnsupportedOperationException("publishGetRecords is not implemented yet."));
     }
 
+    @Override
+    public Single<BulkResponse> dropTable(String payload, WriteContext writeContext) {
+        long start = System.currentTimeMillis();
+        List<BulkItemResponse> items = new ArrayList<>();
+
+        try {
+            JsonObject json = parse(payload);
+            String database = json.getString("database");
+            String table = json.getString("table");
+
+            String itemId = json.containsKey("id")
+                    ? id(json)
+                    : database + "." + table;
+
+            String selectModelNamesSql = "SELECT " + MODEL_NAME_COLUMN
+                    + " FROM " + META_DB + "." + META_TABLE
+                    + " WHERE db_name = '" + escapeSqlLiteral(database) + "'"
+                    + " AND table_name = '" + escapeSqlLiteral(table) + "';";
+
+            String deleteMetadataSql = "DELETE FROM " + META_DB + "." + META_TABLE
+                    + " WHERE db_name = '" + escapeSqlLiteral(database) + "'"
+                    + " AND table_name = '" + escapeSqlLiteral(table) + "';";
+
+            String dropTableSql = "DROP TABLE IF EXISTS `" + database + "`.`" + table + "`;";
+
+            return executeDirect(selectModelNamesSql, true)
+                    .map(this::extractModelNames)
+                    .flatMap(modelNames ->
+                            executeDirect(deleteMetadataSql, true)
+                                    .doOnSuccess(ignore -> LakehouseModelMetaHelper.invalidateCachedModels(modelNames)))
+                    .flatMap(ignore -> executeDirect(dropTableSql, true))
+                    .map(dropResponse -> {
+                        items.add(
+                                BulkItemResponse.builder()
+                                        .id(itemId)
+                                        .operation(OP_DROP_TABLE)
+                                        .affectedRows(dropResponse.rowCount())
+                                        .build()
+                        );
+                        return new BulkResponse(items, System.currentTimeMillis() - start);
+                    });
+        } catch (Exception ex) {
+            items.add(BulkItemResponse.builder()
+                    .id("drop-table")
+                    .operation(OP_DROP_TABLE)
+                    .failureMessage(ex.getMessage())
+                    .build());
+
+            return Single.just(new BulkResponse(items, System.currentTimeMillis() - start));
+        }
+    }
+
     private Single<BulkResponse> modify(
             List<String> payload,
             String op) {
@@ -509,6 +574,17 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
             results.add(map);
         }
         return results;
+    }
+
+    private List<String> extractModelNames(RowSet<Row> rowSet) {
+        List<String> modelNames = new ArrayList<>();
+        for (Row row : rowSet) {
+            String modelName = row.getString(MODEL_NAME_COLUMN);
+            if (modelName != null && !modelName.trim().isEmpty()) {
+                modelNames.add(modelName);
+            }
+        }
+        return modelNames;
     }
 
     private String formatValue(Object value) {

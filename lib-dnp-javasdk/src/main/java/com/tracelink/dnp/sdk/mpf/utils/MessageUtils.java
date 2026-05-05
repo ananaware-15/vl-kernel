@@ -1333,18 +1333,18 @@ public class MessageUtils {
      * @param adapter             message adapter
      * @param messages            messages to start send spans for
      * @param openTelemetryClient OpenTelemetry client
-     * @return map keyed by message processing ID with the send span context and message
+     * @return map keyed by message processing ID with the send span context
      */
-    public static Map<String, Pair<SendSpanContext, Message>> buildSendSpanContextByMessageProcessingIdMap(
+    public static Map<String, SendSpanContext> buildSendSpanContextByMessageProcessingIdMap(
             MessageAdapter adapter, List<MPFPayloadBase> messages, TLOpenTelemetryClientVertxImpl openTelemetryClient) {
-        Map<String, Pair<SendSpanContext, Message>> msgProcesingIdToSpanContext = new HashMap<>();
+        Map<String, SendSpanContext> msgProcessingIdToSpanContext = new HashMap<>();
         messages.forEach(payloadBase -> {
             Message message = (Message) payloadBase;
             startSendSpan(message, adapter, openTelemetryClient)
-                    .map(spanContext -> msgProcesingIdToSpanContext.put(
-                            message.getMessageProcessingId(), Pair.<SendSpanContext, Message>of(spanContext, message)));
+                    .map(spanContext -> msgProcessingIdToSpanContext.put(
+                            message.getMessageProcessingId(), spanContext));
         });
-        return msgProcesingIdToSpanContext;
+        return msgProcessingIdToSpanContext;
     }
 
     /**

@@ -18,6 +18,7 @@ import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseProperties;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -410,62 +411,48 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
         long start = System.currentTimeMillis();
         List<BulkItemResponse> items = new ArrayList<>();
 
-        try {
-            String schemaId = LakehouseQueryUtils.extractSingleLuceneFtsTerm(query).getSchemaId();
-            if (schemaId == null || schemaId.isBlank()) {
-                return Single.just(failedQueryResponse(items, start, "query", "Missing schemaId in query term"));
-            }
+        return Single.fromCallable(() -> LakehouseQueryUtils.extractSingleLuceneFtsTerm(query).getSchemaId())
+                .flatMapMaybe(schemaId -> {
+                    if (schemaId == null || schemaId.isBlank()) {
+                        return Maybe.error(new IllegalArgumentException("Missing schemaId in query term"));
+                    }
+                    return getObjectTypeMetadata(schemaId, logger);
+                })
+                .map(metadata -> {
+                    String luceneFilter = LakehouseQueryUtils.extractLuceneFilter(query);
+                    if (LakehouseQueryUtils.containsSubtypeFilter(luceneFilter)) {
+                        throw new UnsupportedOperationException("Subtype lakehouse query is not implemented yet");
+                    }
+                    String innerQuery = buildInnerQueryFromBaseModel(metadata);
+                    return new LakehouseViewRewrite(innerQuery, metadata).getSelectStatement(query);
+                })
+                .flatMapSingle(sql -> {
+                    logger.info("Lakehouse query SQL -> {}", sql);
+                    return executeDirect(sql, false);
+                })
+                .map(rowSet -> {
+                    List<Map<String, Object>> results = rowSetToList(rowSet);
 
-            return getObjectTypeMetadata(schemaId, logger)
-                    .map(metadata -> {
-                        String luceneFilter = LakehouseQueryUtils.extractLuceneFilter(query);
-                        if (LakehouseQueryUtils.containsSubtypeFilter(luceneFilter)) {
-                            throw new UnsupportedOperationException("Subtype lakehouse query is not implemented yet");
-                        }
-                        String innerQuery = buildInnerQueryFromBaseModel(metadata);
-                        return new LakehouseViewRewrite(innerQuery, metadata).getSelectStatement(query);
-                    })
-                    .flatMapSingle(sql -> {
-                        logger.info("Lakehouse query SQL -> {}", sql);
-                        return executeDirect(sql, false);
-                    })
-                    .map(rowSet -> {
-                        List<Map<String, Object>> results = rowSetToList(rowSet);
+                    items.add(
+                            BulkItemResponse.builder()
+                                    .operation(OP_QUERY)
+                                    .affectedRows(results.size())
+                                    .returnedResults(results)
+                                    .build()
+                    );
 
-                        items.add(
-                                BulkItemResponse.builder()
-                                        .id(schemaId)
-                                        .operation(OP_QUERY)
-                                        .affectedRows(results.size())
-                                        .returnedResults(results)
-                                        .build()
-                        );
-
-                        return new BulkResponse(items, System.currentTimeMillis() - start);
-                    })
-                    .onErrorReturn(ex -> failedQueryResponse(items, start, schemaId, ex.getMessage()));
-
-        } catch (Exception ex) {
-            items.add(
-                    BulkItemResponse.builder()
-                            .id("query")
-                            .operation(OP_QUERY)
-                            .failureMessage(ex.getMessage())
-                            .build()
-            );
-            return Single.just(new BulkResponse(items, System.currentTimeMillis() - start));
-        }
+                    return new BulkResponse(items, System.currentTimeMillis() - start);
+                })
+                .onErrorReturn(ex -> failedQueryResponse(items, start, ex.getMessage()));
     }
 
     private BulkResponse failedQueryResponse(
             List<BulkItemResponse> items,
             long start,
-            String id,
             String message) {
 
         items.add(
                 BulkItemResponse.builder()
-                        .id(id)
                         .operation(OP_QUERY)
                         .failureMessage(message)
                         .build()

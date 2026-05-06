@@ -317,7 +317,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         messageProcessingStartedTime);
                 return MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId,
                         mpfIntermediateMessage.getMessage().getContext().getHeaders().getContext().getOwnerId(),
-                        messageProcessingStartedTime,
                         mpfIntermediateMessage.getMessage().getContext().getHeaders().getDataspace());
             } else {
                 return null;

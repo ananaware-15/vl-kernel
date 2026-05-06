@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.lakehouse.BulkItemResponse;
 import com.tracelink.dnp.api.context.worldview.lakehouse.BulkResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
@@ -459,6 +460,11 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
 
             return Single.just(new BulkResponse(items, System.currentTimeMillis() - start));
         }
+    }
+
+    @Override
+    public Single<BulkResponse> queryRecords(Query query, ReadContext readContext) {
+        return Single.error(new UnsupportedOperationException("queryRecords is not implemented yet."));
     }
 
     private Single<BulkResponse> modify(

@@ -324,7 +324,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
                     return Single.fromCallable(() -> MPFS3Helper.generateStaticS3KeyForV2Message(message.getMessageProcessingId(),
-                            message.getContext().getHeaders().getContext().getOwnerId(), message.getMessageProcessingStartedTime(),
+                            message.getContext().getHeaders().getContext().getOwnerId(),
                             message.getContext().getHeaders().getDataspace()));
                 });
         when(mpfS3Helper.putObjectAsBytes(anyString(), any(), eq(S3TypeEnum.TRANSFER)))

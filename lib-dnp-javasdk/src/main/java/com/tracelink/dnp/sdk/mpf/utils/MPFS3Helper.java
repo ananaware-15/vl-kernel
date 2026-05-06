@@ -1104,32 +1104,12 @@ public class MPFS3Helper {
      *
      * @param messageProcessingId          Message processing id of message.
      * @param ownerId                      owner id partition where message is stored.
-     * @param publishedDate                Date message was published
      * @param dataspace                    dataspace partition where message is stored.
      * @return The s3 key of the message
      */
     public static String generateStaticS3KeyForV2Message(String messageProcessingId, String ownerId,
-                                                   String publishedDate, String dataspace) {
-        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
-            return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
-        } else {
-            return MPFS3Client.generateStaticLegacyKeyV2(messageProcessingId, ownerId, publishedDate, dataspace);
-        }
-    }
-
-    /**
-     * Generate the s3 key that a v2 message will reference and be stored at in the static bucket.
-     *
-     * @param messageProcessingId          Message processing id of message.
-     * @param ownerId                      owner id partition where message is stored.
-     * @param messageProcessingStartedTime Timestamp when message was published
-     * @param dataspace                    dataspace partition where message is stored.
-     * @return The s3 key of the message
-     */
-    public static String generateStaticS3KeyForV2Message(String messageProcessingId, String ownerId,
-                                                         long messageProcessingStartedTime, String dataspace) {
-        String date = getDateFromEpochTime(messageProcessingStartedTime);
-        return generateStaticS3KeyForV2Message(messageProcessingId, ownerId, date, dataspace);
+                                                         String dataspace) {
+        return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
     }
 
     /**
@@ -1137,35 +1117,12 @@ public class MPFS3Helper {
      *
      * @param messageProcessingId          Message processing id of message.
      * @param ownerId                      owner id partition where message is stored.
-     * @param publishedDate                Date message was published
      * @param dataspace                    dataspace partition where message is stored.
      * @return The s3 key of the message
      */
     public static String generateTransferS3KeyForV2Message(String messageProcessingId, String ownerId,
-                                                         String publishedDate, String dataspace) {
-        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
-            String key = MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
-            return key;
-        } else {
-            String key = MPFS3Client.generateTransferLegacyKeyV2(messageProcessingId, ownerId, publishedDate,
-                    dataspace);
-            return key;
-        }
-    }
-
-    /**
-     * Generate the s3 key that a v2 message will reference and be stored at in the transfer bucket.
-     *
-     * @param messageProcessingId          Message processing id of message.
-     * @param ownerId                      owner id partition where message is stored.
-     * @param messageProcessingStartedTime Timestamp when message was published
-     * @param dataspace                    dataspace partition where message is stored.
-     * @return The s3 key of the message
-     */
-    public static String generateTransferS3KeyForV2Message(String messageProcessingId, String ownerId,
-                                                         long messageProcessingStartedTime, String dataspace) {
-        String date = getDateFromEpochTime(messageProcessingStartedTime);
-        return generateTransferS3KeyForV2Message(messageProcessingId, ownerId, date, dataspace);
+                                                           String dataspace) {
+        return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
     }
 
     /**

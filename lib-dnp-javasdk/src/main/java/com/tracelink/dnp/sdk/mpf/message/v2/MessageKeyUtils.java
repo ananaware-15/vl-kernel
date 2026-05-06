@@ -37,7 +37,7 @@ public class MessageKeyUtils {
     public static String determineS3MessageKey(MessageStackEntry msgStackEntry) {
         return StringUtils.isBlank(msgStackEntry.getS3MessageKey())
                 ? generateStaticS3KeyForV2Message(msgStackEntry.getMessageProcessingId(), msgStackEntry.getOwnerId(),
-                msgStackEntry.getMessageProcessingStartedTime(), msgStackEntry.getDataspace())
+                msgStackEntry.getDataspace())
                 : msgStackEntry.getS3MessageKey();
     }
 
@@ -49,7 +49,7 @@ public class MessageKeyUtils {
     private static String createS3MessageKeyForSelf(Message msg) {
         return generateStaticS3KeyForV2Message(msg.getMessageProcessingId(),
                 msg.getContext().getPublishingOwnerId(),
-                msg.getMessageProcessingStartedTime(), msg.getContext().getHeaders().getDataspace());
+                msg.getContext().getHeaders().getDataspace());
     }
 
     /**
@@ -60,7 +60,7 @@ public class MessageKeyUtils {
      */
     public static String createS3TransferMessageKeyForSelf(Message msg) {
         return MPFS3Helper.generateTransferS3KeyForV2Message(msg.getMessageProcessingId(),
-                msg.getContext().getPublishingOwnerId(), msg.getMessageProcessingStartedTime(),
+                msg.getContext().getPublishingOwnerId(),
                 msg.getContext().getHeaders().getDataspace());
     }
 

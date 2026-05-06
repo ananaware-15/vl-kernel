@@ -224,15 +224,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
+        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
         when(MPFS3Helper.generateStaticNewS3KeyForV2Message(anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
-        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
-                .thenCallRealMethod();
-        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
-                .thenCallRealMethod();
-        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
+        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
         when(MPFS3Helper.getDateFromEpochTime(anyLong())).thenCallRealMethod();
 

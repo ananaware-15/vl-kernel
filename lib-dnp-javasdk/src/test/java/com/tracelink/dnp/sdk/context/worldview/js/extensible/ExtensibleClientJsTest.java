@@ -124,7 +124,7 @@ public class ExtensibleClientJsTest {
         Value expected = Value.asValue("get-promise");
 
         Mockito.when(extensibleClientRx.get(eq("doc-id"), same(readContext)))
-                .thenReturn(Maybe.just(readResult));
+                .thenReturn(Single.just(readResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
         Value actual = extensibleClientJs.get("doc-id", readContext);
@@ -140,7 +140,7 @@ public class ExtensibleClientJsTest {
         ArgumentCaptor<ReadContext> captor = ArgumentCaptor.forClass(ReadContext.class);
 
         Mockito.when(extensibleClientRx.get(eq("doc-id"), captor.capture()))
-                .thenReturn(Maybe.just(readResult));
+                .thenReturn(Single.just(readResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
         Value actual = extensibleClientJs.get("doc-id", null);

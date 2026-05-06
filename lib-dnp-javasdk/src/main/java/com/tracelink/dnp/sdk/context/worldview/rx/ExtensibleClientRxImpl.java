@@ -83,10 +83,10 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      * @return a single containing the read result
      */
     @Override
-    public Maybe<ReadResult> get(String id, ReadContext readContext) {
+    public Single<ReadResult> get(String id, ReadContext readContext) {
         ExtensibleReadResultImpl result = new ExtensibleReadResultImpl();
         dnpContextRx.log().info("ExtensibleClient get request called  for type: " + type);
-        return Maybe.just(result);
+        return Single.just(result);
     }
 
 }

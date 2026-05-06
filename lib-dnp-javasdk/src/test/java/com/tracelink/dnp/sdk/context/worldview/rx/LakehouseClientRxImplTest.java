@@ -417,7 +417,7 @@ public class LakehouseClientRxImplTest {
         WriteContext writeContext = mock(WriteContext.class);
         String payload = new JsonObject()
                 .put("database", "test_db")
-                .put("tableName", "test_table")
+                .put("tableName", "test_table_test")
                 .put("id", "drop-1")
                 .encode();
 

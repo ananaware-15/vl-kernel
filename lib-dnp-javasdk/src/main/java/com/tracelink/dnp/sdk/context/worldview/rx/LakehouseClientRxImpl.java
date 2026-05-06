@@ -419,6 +419,13 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
             JsonObject json = parse(payload);
             String database = json.getString("database");
             String table = json.getString("table");
+            if (table == null || table.isBlank()) {
+                table = json.getString("tableName");
+            }
+
+            if (table == null || !table.endsWith("_test")) {
+                throw new IllegalArgumentException("Drop table is allowed only for table names ending with '_test'.");
+            }
 
             String itemId = json.containsKey("id")
                     ? id(json)

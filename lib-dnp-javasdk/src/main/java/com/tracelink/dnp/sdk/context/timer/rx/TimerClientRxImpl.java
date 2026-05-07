@@ -95,15 +95,7 @@ public class TimerClientRxImpl implements TimerClientRx {
         }
     }
 
-    private static class ChildRunnable {
-
-        private final DnpContextRxImpl context;
-        private final Consumer<DnpContextRx> handler;
-
-        ChildRunnable(DnpContextRxImpl context, Consumer<DnpContextRx> handler) {
-            this.context = context;
-            this.handler = handler;
-        }
+    private record ChildRunnable(DnpContextRxImpl context, Consumer<DnpContextRx> handler) {
 
         public void run() {
             run(0);

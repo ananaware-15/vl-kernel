@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -1127,6 +1128,126 @@ public class MessageUtilsTest extends MPFTestBaseHelper {
 
         String inputWithoutUUID = "mpf-test:top-level-decider-messageService";
         assertFalse(MessageUtils.containsUUID(inputWithoutUUID));
+    }
+
+    @Test
+    public void testUpdateBusinessObjectIfNeededWithNullBusinessObjectDoesNothing() {
+        String existingBusinessObject = "existingBusinessObject";
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                .withBusinessObject(existingBusinessObject);
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject(null));
+
+        MessageUtils.updateBusinessObjectIfNeeded(header, messageOptions);
+
+        assertEquals(existingBusinessObject, header.getBusinessObject());
+    }
+
+    @Test
+    public void testUpdateBusinessObjectIfNeededWithEmptyBusinessObjectSetsNull() {
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                .withBusinessObject("existingBusinessObject");
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject(""));
+
+        MessageUtils.updateBusinessObjectIfNeeded(header, messageOptions);
+
+        assertNull(header.getBusinessObject());
+    }
+
+    @Test
+    public void testUpdateBusinessObjectIfNeededWithBlankBusinessObjectSetsNull() {
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                .withBusinessObject("existingBusinessObject");
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject("   "));
+
+        MessageUtils.updateBusinessObjectIfNeeded(header, messageOptions);
+
+        assertNull(header.getBusinessObject());
+    }
+
+    @Test
+    public void testUpdateBusinessObjectIfNeededWithValueUpdatesBusinessObject() {
+        String newBusinessObject = "newBusinessObject";
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject(newBusinessObject));
+
+        MessageUtils.updateBusinessObjectIfNeeded(header, messageOptions);
+
+        assertEquals(newBusinessObject, header.getBusinessObject());
+    }
+
+    @Test
+    public void testRequestResponseBusinessObjectOverrideShouldUpdateHeader() {
+        String existingBusinessObject = "{\"key\":\"existingValue\"}";
+        String responseBusinessObject = "{\"key\":\"modifiedValue\"}";
+
+        Message requestMessage = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        HeadersInternalRequestHeaderV2 header =
+                MPFBaseUtil.createMockHeadersInternalRequestHeader().withBusinessObject(existingBusinessObject);
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject(responseBusinessObject));
+
+        Message responseMessage = RequestMessageUtils.createResponseMessage(contextLogger,
+                        MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE, MPFBaseUtil.DECIDER_MESSAGE_SERVICE,
+                        new MPFBaseUtil.MessagePayload(), requestMessage.getMessageProcessingId(),
+                        requestMessage.getMessageProcessingStartedTime(), header, new PartitionGroupConfiguration(),
+                        Optional.empty(), requestMessage.getStack(), requestMessage.createMessageRequestDetailForSelf(),
+                        requestMessage.getS3MessageKey(), requestMessage.getTransactionObjectId(),
+                        messageOptions, new MessageRetrialConfiguration(),
+                        requestMessage.getStack().get(requestMessage.getStack().size() - 1).getMessageProcessingId(),
+                        null)
+                .blockingGet();
+
+        assertEquals(responseBusinessObject, responseMessage.getContext().getHeaders().getBusinessObject());
+    }
+
+    @Test
+    public void testRequestResponseBusinessObjectEmptyShouldClearHeader() {
+        String existingBusinessObject = "{\"existing\":\"businessObject\"}";
+
+        Message requestMessage = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        HeadersInternalRequestHeaderV2 header =
+                MPFBaseUtil.createMockHeadersInternalRequestHeader().withBusinessObject(existingBusinessObject);
+        MessageOptions messageOptions = new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject(""));
+
+        Message responseMessage = RequestMessageUtils.createResponseMessage(contextLogger,
+                        MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE, MPFBaseUtil.DECIDER_MESSAGE_SERVICE,
+                        new MPFBaseUtil.MessagePayload(), requestMessage.getMessageProcessingId(),
+                        requestMessage.getMessageProcessingStartedTime(), header, new PartitionGroupConfiguration(),
+                        Optional.empty(), requestMessage.getStack(), requestMessage.createMessageRequestDetailForSelf(),
+                        requestMessage.getS3MessageKey(), requestMessage.getTransactionObjectId(),
+                        messageOptions, new MessageRetrialConfiguration(),
+                        requestMessage.getStack().get(requestMessage.getStack().size() - 1).getMessageProcessingId(),
+                        null)
+                .blockingGet();
+
+        assertNull(responseMessage.getContext().getHeaders().getBusinessObject());
+    }
+
+    @Test
+    public void testRequestResponseWithoutOverrideShouldPreserveHeaderBusinessObject() {
+        String existingBusinessObject = "{\"existing\":\"businessObject\"}";
+
+        Message requestMessage = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        HeadersInternalRequestHeaderV2 header =
+                MPFBaseUtil.createMockHeadersInternalRequestHeader().withBusinessObject(existingBusinessObject);
+
+        Message responseMessage = RequestMessageUtils.createResponseMessage(contextLogger,
+                        MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE, MPFBaseUtil.DECIDER_MESSAGE_SERVICE,
+                        new MPFBaseUtil.MessagePayload(), requestMessage.getMessageProcessingId(),
+                        requestMessage.getMessageProcessingStartedTime(), header, new PartitionGroupConfiguration(),
+                        Optional.empty(), requestMessage.getStack(), requestMessage.createMessageRequestDetailForSelf(),
+                        requestMessage.getS3MessageKey(), requestMessage.getTransactionObjectId(),
+                        new MessageOptions(), new MessageRetrialConfiguration(),
+                        requestMessage.getStack().get(requestMessage.getStack().size() - 1).getMessageProcessingId(),
+                        null)
+                .blockingGet();
+
+        assertEquals(existingBusinessObject, responseMessage.getContext().getHeaders().getBusinessObject());
     }
 
     /**

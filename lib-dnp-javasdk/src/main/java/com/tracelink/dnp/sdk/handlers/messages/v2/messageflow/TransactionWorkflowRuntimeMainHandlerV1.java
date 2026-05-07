@@ -10,9 +10,10 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
@@ -83,17 +84,27 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             DnpContextRx context, SingleMessage<TLJsonObject> message) {
         context.log().debug("TRANSACTION WORKFLOW RUNTIME for {}", message.getMessageProcessingId());
         TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        String messageProcessingId = message.getMessageProcessingId();
         setTransactionIdIfObjectIsPrepopulated(context, message);
         return Single.just(message.getPayload())
-                .flatMap(requestObject -> StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
-                            ? Single.just(requestObject)
-                            : getTransactionObject(context, requestObject, message))
-                .flatMap(transaction -> handleWorkflowDelegation(context, message, transaction, response))
-                .map(tlRequestMessageV2 -> {
-                    context.log().debug("Decider message output: {} && {} && {}", tlRequestMessageV2.getMessageType(),
-                            tlRequestMessageV2.getMessageService(), response.getActionType());
-                    return response.withRequest(tlRequestMessageV2);
-                });
+                .flatMap(requestObject -> getTransactionObject(context, requestObject, message))
+                .flatMap(transaction ->
+                        WorldviewWorkflowHelper.handleIdempotencyCheck(context,
+                                        message.getPayloadWrapper().getMessageType(),
+                                        messageProcessingId, response, transaction)
+                                .flatMap(resp -> {
+                                    if (resp.getActionType().equals(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)) {
+                                        return Single.just(resp);
+                                    }
+                                    return handleWorkflowDelegation(context, message, transaction, response)
+                                            .map(tlRequestMessageV2 -> {
+                                                context.log().debug("Decider message output: {} && {} && {}",
+                                                        tlRequestMessageV2.getMessageType(),
+                                                        tlRequestMessageV2.getMessageService(),
+                                                        response.getActionType());
+                                                return response.withRequest(tlRequestMessageV2);
+                                            });
+                                }));
     }
 
     /**
@@ -109,7 +120,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLJsonObject> getTransactionObject(
             DnpContextRx context, TLJsonObject requestObject, SingleMessage<TLJsonObject> message) {
         return context.worldview().s3().getModeledObject(
-                S3TypeEnum.STATIC, message.getPayloadWrapper().getTransactionObjectId(),
+                        S3TypeEnum.STATIC, message.getPayloadWrapper().getTransactionObjectId(),
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .toSingle(new JsonObject())
                 .map(existingObject -> {
@@ -185,6 +196,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS);
         TransitionPostActionStatus tpaStatus = StringUtils.isEmpty(tpaStatusString) ? TransitionPostActionStatus.PENDING
                 : TransitionPostActionStatus.valueOf(tpaStatusString);
+        String messageProcessingId = message.getMessageProcessingId();
+        boolean shouldAppend = MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE
+                .equals(message.getPayloadWrapper().getMessageType());
+        deciderMessage.setMessageOptions(new MessageOptions()
+                .withMpfS3TagFile(new MPFS3TagFile()
+                        .withS3Key(WorldviewWorkflowHelper.buildKeyRelativeWithUuid(
+                                messageProcessingId, transaction.getString(JsonAttributes.ID), shouldAppend))
+                        .withS3TypeEnum(S3TypeEnum.STATIC)
+                        .withShouldAppendTag(Boolean.TRUE)));
         if (StringUtils.isEmpty(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.MESSAGE_SERVICE))) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
@@ -687,12 +707,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             objectType = extractObjectTypeFromPayloadSchemaName(
                     context, message.getPayloadWrapper().getPayloadSchemaName()).getLeft();
         }
-        String id = message.getPayload().getString(JsonAttributes.ID);
+        String id = StringUtils.isNotEmpty(message.getPayload().getString(JsonAttributes.ID))
+                ? message.getPayload().getString(JsonAttributes.ID)
+                : WorldviewWorkflowHelper.generateTransactionS3Id(objectType);
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                 && StringUtils.isNotEmpty(id)
                 && StringUtils.isNotEmpty(objectType)) {
             id = WorldviewWorkflowHelper.convertGuidToS3Identifier(id, objectType);
-            context.log().debug("setTransactionIdIfObjectIsPrepopulated Transaction Id: " + id);
+            message.getPayload().put(JsonAttributes.ID, id);
             String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
             ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(keyRelative);
         }
@@ -1282,7 +1304,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     }
 
                     if (requestList.isEmpty()) {
-                        return Single.error(new NotFoundException(
+                        return Single.error(new InternalServerErrorException(
                                 "ErrorMessageType is not defined in workflowVersion."));
                     }
                     return Single.just(deciderReturnV2);
@@ -1315,7 +1337,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     String errorMessageService = workflowData.getErrorMessageFlowService();
                     if (StringUtils.isNotBlank(errorMessageType) && StringUtils.isNotBlank(errorMessageService)) {
                         context.log().debug("S3 upsert or CTPA execution failed, but error handler configured. "
-                                        + "Routing to {}/{}", errorMessageService, errorMessageType);
+                                + "Routing to {}/{}", errorMessageService, errorMessageType);
                         JsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
                         transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR);
                         String errorMessage = err.getMessage();

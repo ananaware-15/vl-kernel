@@ -269,4 +269,5 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     public void setTransactionObjectId(String id) {
         message.setTransactionObjectId(id);
     }
+
 }

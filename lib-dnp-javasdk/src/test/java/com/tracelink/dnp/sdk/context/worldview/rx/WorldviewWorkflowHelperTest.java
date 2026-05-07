@@ -2560,7 +2560,8 @@ public class WorldviewWorkflowHelperTest {
                 messageKey, response, transaction)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> val.getActionType().equals(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE));
+                .assertValue(val -> val.getActionType().equals(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE))
+                .assertValue(val -> transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE).equals("IN_PROCESS"));// make sure the transaction payload is intact
 
         verify(s3ClientRx, times(1)).getTags(any(), any());
         verify(context.worldview().tls3(), times(0))
@@ -2580,7 +2581,8 @@ public class WorldviewWorkflowHelperTest {
                 messageKey, response, transaction)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> val.getActionType().equals(TLDeciderReturnV2.ActionType.SEND_REQUEST));
+                .assertValue(val -> val.getActionType().equals(TLDeciderReturnV2.ActionType.SEND_REQUEST))
+                .assertValue(val -> transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE).equals("IN_PROCESS"));
 
         verify(s3ClientRx, times(1)).getTags(any(), any());
         verify(context.worldview().tls3(), times(1))
@@ -2600,7 +2602,8 @@ public class WorldviewWorkflowHelperTest {
                 messageKey, response, transaction)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> val.getActionType().equals(TLDeciderReturnV2.ActionType.SEND_REQUEST));
+                .assertValue(val -> val.getActionType().equals(TLDeciderReturnV2.ActionType.SEND_REQUEST))
+                .assertValue(val -> transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE).equals("IN_PROCESS"));
 
         verify(s3ClientRx, times(1)).getTags(any(), any());
         verify(context.worldview().tls3(), times(0))

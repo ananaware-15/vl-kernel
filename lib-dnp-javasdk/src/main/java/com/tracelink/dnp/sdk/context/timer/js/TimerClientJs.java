@@ -1,29 +1,39 @@
 package com.tracelink.dnp.sdk.context.timer.js;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
+import com.tracelink.dnp.polyglot.Language;
 import com.tracelink.dnp.polyglot.PolyglotContext;
-import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import com.tracelink.dnp.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Consumer;
 
 public class TimerClientJs {
 
+    @VisibleForTesting
+    static final String BAD_CALLBACK = "Timer callback must be a function";
+
+    private static final long EXEC_TIMEOUT_MS = 120000L;
     private final TimerClientRx delegate;
     private final List<Long> timerIds = Lists.newArrayList();
     private DnpContextJs dnpContext;
     private ReferenceCountedEnvelope<? extends PolyglotContext> contextRef;
+    private PolyglotExecutor executor;
 
     public TimerClientJs(TimerClientRx delegate) {
         this.delegate = delegate;
@@ -32,6 +42,13 @@ public class TimerClientJs {
     public void init(DnpContextJs dnpContext, ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
         this.dnpContext = dnpContext;
         this.contextRef = contextRef;
+
+        var moduleContext = ((DnpContextRxImpl) dnpContext.contextRx()).getModuleContext();
+        var metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
+        this.executor = PolyglotExecutor.builder()
+                .withLanguage(Language.JavaScript)
+                .withMetricRegistry(metricRegistry)
+                .build();
     }
 
     /**
@@ -60,8 +77,8 @@ public class TimerClientJs {
                     description = "Timer ID"
             ))
     @HostAccess.Export
-    public long schedulePeriodicTask(long delay, Consumer<DnpContextJs> handler) {
-        checkContext();
+    public long schedulePeriodicTask(long delay, Value handler) {
+        verifyCallback(handler);
 
         long id = delegate.schedulePeriodicTask(delay, ctx -> handlerAccept(ctx.log(), handler));
         contextRef.retain();
@@ -101,8 +118,8 @@ public class TimerClientJs {
                     description = "Timer ID"
             ))
     @HostAccess.Export
-    public long schedulePeriodicTask(long initialDelay, long periodicDelay, Consumer<DnpContextJs> handler) {
-        checkContext();
+    public long schedulePeriodicTask(long initialDelay, long periodicDelay, Value handler) {
+        verifyCallback(handler);
 
         long id = delegate.schedulePeriodicTask(initialDelay, periodicDelay,
                 ctx -> handlerAccept(ctx.log(), handler)).get();
@@ -137,8 +154,8 @@ public class TimerClientJs {
                     description = "Timer ID"
             ))
     @HostAccess.Export
-    public long timer(long delay, Consumer<DnpContextJs> handler) {
-        checkContext();
+    public long timer(long delay, Value handler) {
+        verifyCallback(handler);
 
         contextRef.retain();
         AtomicLong idRef = new AtomicLong();
@@ -172,24 +189,29 @@ public class TimerClientJs {
         return delegate.cancelTimer(timerId);
     }
 
-    private void checkContext() {
-        if (Objects.isNull(contextRef)) {
+    private void verifyCallback(Value handler) {
+        if (contextRef == null) {
             throw new IllegalStateException("TimerClientJs not initialized");
+        }
+        if (handler == null || !handler.canExecute()) {
+            throw new IllegalArgumentException(BAD_CALLBACK);
         }
     }
 
-    private void handlerAccept(ContextLogger logger, Consumer<DnpContextJs> handler) {
+    private void handlerAccept(ContextLogger logger, Value handler) {
         handlerAccept(logger, handler, -1);
     }
 
-    private void handlerAccept(ContextLogger logger, Consumer<DnpContextJs> handler, long timerId) {
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    private void handlerAccept(ContextLogger logger, Value handler, long timerId) {
         if (contextRef.isActive()) {
             var context = contextRef.contents();
             context.enter();
             try {
                 logger = (logger instanceof ContextLoggerJs) ? logger : new ContextLoggerJs(logger);
                 DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, logger);
-                handler.accept(dnpContextJs);
+                executor.execute(context, EXEC_TIMEOUT_MS, handler, dnpContextJs)
+                        .blockingGet();
             } finally {
                 context.leave();
                 releaseTimer(timerId);

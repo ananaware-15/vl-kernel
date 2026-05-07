@@ -27,6 +27,7 @@ import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -60,6 +61,7 @@ import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.Flowable;
@@ -85,10 +87,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_RESUBMIT_REQUEST_TYPE;
+import static com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile.MPF_MESSAGE_SENT_TAG;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 
 public class WorldviewWorkflowHelper {
@@ -169,6 +172,7 @@ public class WorldviewWorkflowHelper {
             + "be removed and only if the process status is PAUSED";
     public static final String TRANSACTION_WORKFLOW_CREATE_FAILED = "New Transaction Workflows must be set to "
             + "PENDING_START or SUBMITTED";
+    public static final String TRANSACTION_RESPONSE_DUPLICATION_SUFFIX = "_TWR_RESP";
 
     public enum S3WriteOperation {
         CREATE,
@@ -3233,7 +3237,10 @@ public class WorldviewWorkflowHelper {
      */
     public static String getKeyRelativeFromTransaction(String transactionId) {
         String[] array = StringUtils.split(transactionId, SCHEMA_CONNECTOR);
-        return array[1];
+        if (array.length > 1) {
+            return array[1];
+        }
+        return array[0];
     }
 
     /**
@@ -3542,5 +3549,67 @@ public class WorldviewWorkflowHelper {
         long newPauseDuration = (Instant.now().toEpochMilli() - lastUpdatedDateTime) + currentPauseDuration;
         transactionDetails.put(JsonAttributes.TRANSACTION_PAUSED_DURATION, newPauseDuration);
         return transactionDetails;
+    }
+
+    /**
+     * Extracts the UUID portion from a message key.
+     *
+     * @param messageProcessingId the messageProcessingId containing "-PROCESS-" and a UUID
+     * @param keyRelative keyRelative of transaction payload
+     * @param addResponse Boolean value to add response suffix or not to keyRelative
+     * @return the extracted UUID string
+     */
+    public static String buildKeyRelativeWithUuid(String messageProcessingId, String keyRelative, Boolean addResponse) {
+        String s3Key = getKeyRelativeFromTransaction(
+                keyRelative + "-" + messageProcessingId.split("-PROCESS-")[1]);
+        return addResponse ? s3Key + TRANSACTION_RESPONSE_DUPLICATION_SUFFIX : s3Key;
+    }
+
+    /**
+     * Handles idempotency validation for an incoming message by checking
+     * whether it has already been processed.
+     *
+     * @param context  The DNP reactive context providing access to S3 and other services.
+     * @param messageType  The incoming message mpf message.
+     * @param messageProcessingId the incoming messageProcessingId
+     * @param response Response object to update action type accordingly
+     * @param transaction transaction object
+     * @return A Single emitting the updated TLDeciderReturnV2 after idempotency validation.
+     */
+    public static Single<TLDeciderReturnV2> handleIdempotencyCheck(
+            DnpContextRx context, String messageType, String messageProcessingId, TLDeciderReturnV2 response,
+            TLJsonObject transaction) {
+
+        boolean shouldAppend = MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE
+                .equals(messageType);
+        String keyRelative = WorldviewWorkflowHelper.buildKeyRelativeWithUuid(
+                messageProcessingId, transaction.getString(JsonAttributes.ID), shouldAppend);
+        context.log().debug("keyRelative to fetch tag : " + keyRelative);
+
+        return context.worldview().s3()
+                .getTags(S3TypeEnum.STATIC, keyRelative)
+                .flatMap(tagsMap -> {
+                    context.log().debug("Tag value is : " + tagsMap);
+                    String storedTagValue = tagsMap.get(MPF_MESSAGE_SENT_TAG);
+                    if (StringUtils.isNotBlank(storedTagValue)) {
+                        return Maybe.just(
+                                response.withActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)
+                        );
+                    }
+                    return Maybe.just(response);
+                })
+                .switchIfEmpty(
+                        Maybe.defer(() -> {
+                            context.log().debug("No tags found. Executing upsert.");
+                            return context.worldview().tls3().upsert(S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE,
+                                            keyRelative, transaction, S3Options.builder()
+                                                    .withEnableOptimisticLocking(true)
+                                                    .build())
+                                    .map(ign -> response)
+                                    .toMaybe();
+                        })
+                )
+                .toSingle()
+                .onErrorReturnItem(response);
     }
 }

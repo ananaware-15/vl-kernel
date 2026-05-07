@@ -39,6 +39,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFS3TagFile;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
@@ -66,6 +68,7 @@ import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
+import io.reactivex.Maybe;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -83,6 +86,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,12 +100,14 @@ import io.reactivex.Single;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.APP_OWNER_SOLUTION_ASSOCIATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.RECENTLY_SENT_REBUILD;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.STARTING_DEFAULT_BASE_STATES_DOESNT_HAVE_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.STARTING_SUB_STATE_NOT_SET;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_RESPONSE_DUPLICATION_SUFFIX;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_CREATE_FAILED;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED;
@@ -115,6 +121,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_KEY_NOT_FOUND;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.handleIdempotencyCheck;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.isTransactionWorkflow;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.removeTransactionProcessingFieldsUpdateIntoS3;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.validateTransactionWorkflow;
@@ -2451,6 +2458,25 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
+    public void test_buildKeyRelativeWithUuid() {
+        String transactionKey = "tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000";
+        String mpfS3Key = "mpf-system/95/dataspace=default/ownerid=b2db5557-41c8-499a-90a3-6736294a2e18"
+                + "/test-workflow:automaticWorkflows-PROCESS-95e44fbc-484f-11f1-86b2-4dd15f520079";
+        String keyRelative = WorldviewWorkflowHelper.buildKeyRelativeWithUuid(mpfS3Key, transactionKey, false);
+        assertEquals("KeyRelative generated for idempotency is not match with expected key.", transactionKey + "-95e44fbc-484f-11f1-86b2-4dd15f520079", keyRelative);
+    }
+
+    @Test
+    public void test_buildKeyRelativeWithUuidWhenAddSuffixIsTrue() {
+        String transactionKey = "tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000";
+        String mpfS3Key = "mpf-system/95/dataspace=default/ownerid=b2db5557-41c8-499a-90a3-6736294a2e18"
+                + "/test-workflow:automaticWorkflows-PROCESS-95e44fbc-484f-11f1-86b2-4dd15f520079";
+        String keyRelative = WorldviewWorkflowHelper.buildKeyRelativeWithUuid(mpfS3Key, transactionKey, true);
+        assertEquals("KeyRelative generated for idempotency is not match with expected key.",
+                transactionKey + "-95e44fbc-484f-11f1-86b2-4dd15f520079" + TRANSACTION_RESPONSE_DUPLICATION_SUFFIX, keyRelative);
+    }
+
+    @Test
     public void test_calculateTransactionProcessingTime() {
         JsonObject expectedDetails = new TLJsonObject()
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value())
@@ -2517,6 +2543,68 @@ public class WorldviewWorkflowHelperTest {
         verify(context.worldview().tls3(), times(2))
                 .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
 
+    }
+
+    @Test
+    public void test_checkIdempotencyWhenTagIsPresent() {
+        TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        JsonObject transactionJson = mockedTransactionWorkflow();
+        TLJsonObject transaction = TLJsonObject.of(transactionJson.getMap());
+        String messageKey = "test-workflow:automaticWorkflows-PROCESS-95e44fbc-484f-11f1-86b2-4dd15f520079";
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value());
+        when(s3ClientRx.getTags(any(), any())).thenReturn(Maybe.just(
+                Collections.singletonMap(MPFS3TagFile.MPF_MESSAGE_SENT_TAG, "s3key")
+        ));
+        handleIdempotencyCheck(context, MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
+                messageKey, response, transaction)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.getActionType().equals(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE));
+
+        verify(s3ClientRx, times(1)).getTags(any(), any());
+        verify(context.worldview().tls3(), times(0))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
+    }
+
+    @Test
+    public void test_checkIdempotencyWhenTagIsNotPresentShouldUpsert() {
+        TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        JsonObject transactionJson = mockedTransactionWorkflow();
+        TLJsonObject transaction = TLJsonObject.of(transactionJson.getMap());
+        String messageKey = "test-workflow:automaticWorkflows-PROCESS-95e44fbc-484f-11f1-86b2-4dd15f520079";
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value());
+        when(s3ClientRx.getTags(any(), any())).thenReturn(Maybe.empty());
+        handleIdempotencyCheck(context, MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
+                messageKey, response, transaction)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.getActionType().equals(TLDeciderReturnV2.ActionType.SEND_REQUEST));
+
+        verify(s3ClientRx, times(1)).getTags(any(), any());
+        verify(context.worldview().tls3(), times(1))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
+    }
+
+    @Test
+    public void test_checkIdempotencyWhenTagIsEmpty() {
+        TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        JsonObject transactionJson = mockedTransactionWorkflow();
+        TLJsonObject transaction = TLJsonObject.of(transactionJson.getMap());
+        String messageKey = "test-workflow:automaticWorkflows-PROCESS-95e44fbc-484f-11f1-86b2-4dd15f520079";
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value());
+        when(s3ClientRx.getTags(any(), any())).thenReturn(Maybe.just(Collections.emptyMap()));
+        handleIdempotencyCheck(context, MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
+                messageKey, response, transaction)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.getActionType().equals(TLDeciderReturnV2.ActionType.SEND_REQUEST));
+
+        verify(s3ClientRx, times(1)).getTags(any(), any());
+        verify(context.worldview().tls3(), times(0))
+                .upsert(eq(S3TypeEnum.STATIC), eq(ESIndexTypeEnum.MUTABLE), anyString(), any(), any());
     }
 
     private PutObjectResponse createPutObjectResponse() {

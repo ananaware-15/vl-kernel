@@ -459,12 +459,12 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                                         logger.info("DeletedModel_metaEntries.affectedRows={},database={}, table={}",
                                                 deleteResponse.rowCount(), database, finalTable);
                                         if (modelNames.isEmpty()) {
-                                            logger.info("No model names found for cache invalidation. database={}, table={}",
+                                            logger.info("NoModel names found cache invalidation database={}, table={}",
                                                     database, finalTable);
                                         } else {
                                             logger.info("Invalidating cache for model names: {}", modelNames);
                                             LakehouseModelMetaHelper.invalidateCachedModels(modelNames);
-                                            logger.info("Cache invalidation invoked successfully for {} model name(s).",
+                                            logger.info("Cache invalidation invoked successfully for {} model name(s)",
                                                     modelNames.size());
                                         }
                                     }))

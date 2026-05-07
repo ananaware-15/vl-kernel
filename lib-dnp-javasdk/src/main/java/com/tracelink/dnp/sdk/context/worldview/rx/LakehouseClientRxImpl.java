@@ -416,6 +416,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
         List<BulkItemResponse> items = new ArrayList<>();
 
         try {
+            logger.info("Received dropTable request. payload={}", payload);
             JsonObject json = parse(payload);
             String database = json.getString("database");
             String table = json.getString("table");
@@ -430,6 +431,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
             String itemId = json.containsKey("id")
                     ? id(json)
                     : database + "." + table;
+            logger.info("Validated dropTable request. database={}, table={}, itemId={}", database, table, itemId);
 
             String selectModelNamesSql = "SELECT " + MODEL_NAME_COLUMN
                     + " FROM " + META_DB + "." + META_TABLE
@@ -442,12 +444,34 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
 
             String dropTableSql = "DROP TABLE IF EXISTS `" + database + "`.`" + table + "`;";
 
+            String finalTable = table;
             return executeDirect(selectModelNamesSql, true)
+                    .doOnSuccess(selectResponse -> logger.info(
+                            "Queried model_meta entries. matchedRows={}, database={}, table={}",
+                            selectResponse.rowCount(), database, finalTable))
                     .map(this::extractModelNames)
+                    .doOnSuccess(modelNames -> logger.info(
+                            "Resolved model names from model_meta for cache invalidation. count={}, modelNames={}",
+                            modelNames.size(), modelNames))
                     .flatMap(modelNames ->
                             executeDirect(deleteMetadataSql, true)
-                                    .doOnSuccess(ignore -> LakehouseModelMetaHelper.invalidateCachedModels(modelNames)))
-                    .flatMap(ignore -> executeDirect(dropTableSql, true))
+                                    .doOnSuccess(deleteResponse -> {
+                                        logger.info("DeletedModel_metaEntries.affectedRows={},database={}, table={}",
+                                                deleteResponse.rowCount(), database, finalTable);
+                                        if (modelNames.isEmpty()) {
+                                            logger.info("No model names found for cache invalidation. database={}, table={}",
+                                                    database, finalTable);
+                                        } else {
+                                            logger.info("Invalidating cache for model names: {}", modelNames);
+                                            LakehouseModelMetaHelper.invalidateCachedModels(modelNames);
+                                            logger.info("Cache invalidation invoked successfully for {} model name(s).",
+                                                    modelNames.size());
+                                        }
+                                    }))
+                    .flatMap(ignore -> executeDirect(dropTableSql, true)
+                            .doOnSuccess(dropResponse -> logger.info(
+                                    "Drop table query executed. database={}, table={}, affectedRows={}",
+                                    database, finalTable, dropResponse.rowCount())))
                     .map(dropResponse -> {
                         items.add(
                                 BulkItemResponse.builder()
@@ -456,9 +480,13 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                                         .affectedRows(dropResponse.rowCount())
                                         .build()
                         );
-                        return new BulkResponse(items, System.currentTimeMillis() - start);
+                        long took = System.currentTimeMillis() - start;
+                        logger.info("dropTable flow completed. database={}, table={}, tookInMillis={}",
+                                database, finalTable, took);
+                        return new BulkResponse(items, took);
                     });
         } catch (Exception ex) {
+            logger.error("dropTable flow failed. payload={}, error={}", payload, ex.getMessage());
             items.add(BulkItemResponse.builder()
                     .id("drop-table")
                     .operation(OP_DROP_TABLE)

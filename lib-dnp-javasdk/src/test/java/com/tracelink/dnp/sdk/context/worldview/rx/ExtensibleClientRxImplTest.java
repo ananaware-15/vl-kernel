@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResu
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -69,7 +70,7 @@ public class ExtensibleClientRxImplTest {
 
     @Test
     public void testSearchReturnsExpectedResponse() {
-        SearchResult actual = client.search("field:value", readContext).blockingGet();
+        SearchResult actual = client.search(new Query(), readContext).blockingGet();
 
         assertNotNull(actual);
         assertNotNull(actual.responseMetadata());

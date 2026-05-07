@@ -6,7 +6,11 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Value;
 import org.junit.Before;
@@ -68,33 +72,48 @@ public class ExtensibleClientJsTest {
 
     @Test
     public void testSearchUsesProvidedReadContext() {
+        TLJsonObject queryJson = Mockito.mock(TLJsonObject.class);
+        Query query = new Query();
         ReadContext readContext = ReadContext.builder().build();
         SearchResult searchResult = Mockito.mock(SearchResult.class);
         Value expected = Value.asValue("search-promise");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Single<SearchResult>> singleCaptor = ArgumentCaptor.forClass(Single.class);
 
-        Mockito.when(extensibleClientRx.search(eq("query"), same(readContext)))
+        Mockito.when(queryJson.mapTo(Query.class)).thenReturn(Try.of(() -> query));
+        Mockito.when(extensibleClientRx.search(same(query), same(readContext)))
                 .thenReturn(Single.just(searchResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
-        Value actual = extensibleClientJs.search("query", readContext);
+        Value actual = extensibleClientJs.search(queryJson, readContext);
 
         assertThat(actual, is(expected));
-        Mockito.verify(extensibleClientRx).search("query", readContext);
+        Mockito.verify(polyglotInterop).toAsyncObject(singleCaptor.capture());
+        singleCaptor.getValue().test().assertNoErrors();
+        Mockito.verify(extensibleClientRx).search(query, readContext);
     }
 
     @Test
     public void testSearchBuildsDefaultReadContextWhenNull() {
+        TLJsonObject query = Mockito.mock(TLJsonObject.class);
+        Query mappedQuery = new Query();
         SearchResult searchResult = Mockito.mock(SearchResult.class);
         Value expected = Value.asValue("search-promise");
         ArgumentCaptor<ReadContext> captor = ArgumentCaptor.forClass(ReadContext.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Single<SearchResult>> singleCaptor = ArgumentCaptor.forClass(Single.class);
 
-        Mockito.when(extensibleClientRx.search(eq("query"), captor.capture()))
+        Mockito.when(query.mapTo(Query.class)).thenReturn(Try.of(() -> mappedQuery));
+        Mockito.when(extensibleClientRx.search(same(mappedQuery), any(ReadContext.class)))
                 .thenReturn(Single.just(searchResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
-        Value actual = extensibleClientJs.search("query", null);
+        Value actual = extensibleClientJs.search(query, null);
 
         assertThat(actual, is(expected));
+        Mockito.verify(polyglotInterop).toAsyncObject(singleCaptor.capture());
+        singleCaptor.getValue().test().assertNoErrors();
+        Mockito.verify(extensibleClientRx).search(same(mappedQuery), captor.capture());
         assertThat(captor.getValue(), notNullValue());
     }
 

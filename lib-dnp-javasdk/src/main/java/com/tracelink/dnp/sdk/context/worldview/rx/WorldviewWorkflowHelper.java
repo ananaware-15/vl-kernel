@@ -3580,10 +3580,14 @@ public class WorldviewWorkflowHelper {
             DnpContextRx context, String messageType, String messageProcessingId, TLDeciderReturnV2 response,
             TLJsonObject transaction) {
 
+        TLJsonObject transactionPayload = transaction.copy();
+        transactionPayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "");
+        transactionPayload.put(JsonAttributes.WORKFLOW_SUB_STATE, "");
+
         boolean shouldAppend = MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE
                 .equals(messageType);
         String keyRelative = WorldviewWorkflowHelper.buildKeyRelativeWithUuid(
-                messageProcessingId, transaction.getString(JsonAttributes.ID), shouldAppend);
+                messageProcessingId, transactionPayload.getString(JsonAttributes.ID), shouldAppend);
         context.log().debug("keyRelative to fetch tag : " + keyRelative);
 
         return context.worldview().s3()
@@ -3602,7 +3606,7 @@ public class WorldviewWorkflowHelper {
                         Maybe.defer(() -> {
                             context.log().debug("No tags found. Executing upsert.");
                             return context.worldview().tls3().upsert(S3TypeEnum.STATIC, ESIndexTypeEnum.MUTABLE,
-                                            keyRelative, transaction, S3Options.builder()
+                                            keyRelative, transactionPayload, S3Options.builder()
                                                     .withEnableOptimisticLocking(true)
                                                     .build())
                                     .map(ign -> response)

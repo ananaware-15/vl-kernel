@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleSearchResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 /**
@@ -23,11 +24,9 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     /**
      * Creates an extensible client.
      * @param dnpContextRx the dnpContextRx
-     * @param type extensible client type
      */
-    public ExtensibleClientRxImpl(DnpContextRx dnpContextRx, String type) {
+    public ExtensibleClientRxImpl(DnpContextRx dnpContextRx) {
         this.dnpContextRx = dnpContextRx;
-        this.type = type;
     }
 
     public void setType(String type) {
@@ -38,10 +37,6 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
         return type;
     }
 
-    DnpContextRx getDnpContextRx() {
-        return dnpContextRx;
-    }
-
     /**
      * Builds an extensible client from the supplied builder.
      *
@@ -49,7 +44,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      * @return the constructed extensible client
      */
     public static ExtensibleClientRx build(ExtensibleClientRxBuilder builder) {
-        return new ExtensibleClientRxImpl(builder.getDnpContextRx(), builder.getType());
+        return new ExtensibleClientRxImpl(builder.getDnpContextRx());
     }
 
     /**

@@ -1,11 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+import io.reactivex.Single;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -18,11 +19,9 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.notNullValue;
-import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -31,52 +30,30 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class WorldviewClientRxImplTest {
 
     DnpContextRx dn = Mockito.mock(DnpContextRx.class);
-
     @Test
-    public void testExtensibleCachesClientPerType() {
-        PowerMockito.mockStatic(CircuitBreakerProxy.class);
-        PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString()))
-                .thenAnswer(invocation -> invocation.getArguments()[0]);
-        ContextLogger contextLogger = Mockito.mock(ContextLogger.class);
-        Mockito.when(dn.log()).thenReturn(contextLogger);
-
-        ExtensibleClientRxImpl extensibleClientRx = Mockito.spy(new ExtensibleClientRxImpl(dn,null));
-        WorldviewClientRx worldviewClientRx = WorldviewClientRxImpl.builder()
-                .withExtensibleClient(extensibleClientRx)
-                .build();
-
-        ExtensibleClientRx ordersClientFirst = worldviewClientRx.extensible("orders");
-        ExtensibleClientRx ordersClientSecond = worldviewClientRx.extensible("orders");
-        ExtensibleClientRx shipmentsClient = worldviewClientRx.extensible("shipments");
-
-        assertThat(ordersClientFirst, is(sameInstance(ordersClientSecond)));
-        assertThat(shipmentsClient, is(not(sameInstance(ordersClientFirst))));
-    }
-
-    @Test
-    public void testExtensibleClientPreservesTypeAcrossCalls() {
+    public void testExtensibleReturnsConfiguredClient() {
         PowerMockito.mockStatic(CircuitBreakerProxy.class);
         PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString()))
                 .thenAnswer(invocation -> invocation.getArguments()[0]);
 
-        ContextLogger contextLogger = Mockito.mock(ContextLogger.class);
-        Mockito.when(dn.log()).thenReturn(contextLogger);
-
-        ExtensibleClientRxImpl extensibleClientRx = Mockito.spy(new ExtensibleClientRxImpl(dn,null));
+        ExtensibleClientRxImpl extensibleClientRx = Mockito.spy(new ExtensibleClientRxImpl(dn));
+        WriteResult writeResult = Mockito.mock(WriteResult.class);
         WriteContext writeContext = WriteContext.builder().build();
 
+        Mockito.doReturn(Single.just(writeResult))
+                .when(extensibleClientRx).upsert(eq("payload"), eq(writeContext));
+
         WorldviewClientRx worldviewClientRx = WorldviewClientRxImpl.builder()
                 .withExtensibleClient(extensibleClientRx)
                 .build();
 
-        ExtensibleClientRx ordersClient = worldviewClientRx.extensible("orders");
-        ExtensibleClientRx shipmentsClient = worldviewClientRx.extensible("shipments");
-        worldviewClientRx.extensible("orders");
+        ExtensibleClientRx actual = worldviewClientRx.extensible("custom-type");
 
-        assertThat(((ExtensibleClientRxImpl) ordersClient).getType(), is("orders"));
-        assertThat(((ExtensibleClientRxImpl) shipmentsClient).getType(), is("shipments"));
-        assertThat(ordersClient.upsert("payload", writeContext).blockingGet(), is(notNullValue()));
-        Mockito.verify(contextLogger).info("ExtensibleClient upsert request called  for type: orders");
+        assertThat(actual, is((ExtensibleClientRx) extensibleClientRx));
+        Mockito.verify(extensibleClientRx).setType("custom-type");
+
+        assertThat(actual.upsert("payload", writeContext).blockingGet(), is(writeResult));
+        Mockito.verify(extensibleClientRx).upsert("payload", writeContext);
     }
 
 }

@@ -21,10 +21,13 @@ import com.tracelink.dnp.utils.JavaProxyUtils;
 import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.Optional;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class WorldviewClientRxImpl implements WorldviewClientRx {
+    private static final String NULL_EXTENSIBLE_TYPE_KEY = "__NULL_EXTENSIBLE_TYPE__";
 
     private final AthenaClientRx athenaClient;
     private final DynamoClientRx dynamoClient;
@@ -37,8 +40,8 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final S3ClientRx s3Client;
     private final TLDBClientRx tldbClient;
     private final TLS3ClientRx tls3Client;
-    private final ExtensibleClientRx extensibleClientRx;
-    private final Consumer<String> setExtensibleClientType;
+    private final DnpContextRx extensibleClientContext;
+    private final Map<String, ExtensibleClientRx> extensibleClientsByType;
     private final Consumer<String> changeOwnerId;
     private final Consumer<String> changeContextualOwnerId;
     private final Supplier<S3ClientRxImpl> rawS3Client;
@@ -55,13 +58,10 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.tls3Client = getProxy(builder.tls3Client, TLS3ClientRx.class);
         this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
         this.lakehouseClientRx = getProxy(builder.lakehouseClientRx, LakehouseClientRx.class);
-        this.extensibleClientRx = getProxy(builder.extensibleClient, ExtensibleClientRx.class);
-
-        this.setExtensibleClientType = (type) -> {
-            if (builder.extensibleClient instanceof ExtensibleClientRxImpl) {
-                ((ExtensibleClientRxImpl) builder.extensibleClient).setType(type);
-            }
-        };
+        this.extensibleClientContext = (builder.extensibleClient instanceof ExtensibleClientRxImpl)
+                ? ((ExtensibleClientRxImpl) builder.extensibleClient).getDnpContextRx()
+                : null;
+        this.extensibleClientsByType = new ConcurrentHashMap<>();
 
         changeOwnerId = (ownerToBe) -> {
             S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) builder.s3Client;
@@ -97,13 +97,10 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.redshiftClient = client.redshift();
         ExtensibleClientRx rawExtensibleClient = getProxyTarget(client.extensible(null),
                 ExtensibleClientRx.class, logger);
-        this.extensibleClientRx = getProxy(rawExtensibleClient, ExtensibleClientRx.class);
-        this.setExtensibleClientType = (type) -> {
-            if (rawExtensibleClient instanceof ExtensibleClientRxImpl) {
-                ((ExtensibleClientRxImpl) rawExtensibleClient).setType(type);
-            }
-        };
-
+        this.extensibleClientContext = (rawExtensibleClient instanceof ExtensibleClientRxImpl)
+                ? ((ExtensibleClientRxImpl) rawExtensibleClient).getDnpContextRx()
+                : null;
+        this.extensibleClientsByType = new ConcurrentHashMap<>();
         // Clone ES client
         ElasticsearchClientRx esClient = getProxyTarget(client.elasticsearch(), ElasticsearchClientRx.class, logger);
         var newEsClient = Try.success(esClient)
@@ -237,8 +234,9 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
      */
     @Override
     public ExtensibleClientRx extensible(String type) {
-        setExtensibleClientType.accept(type);
-        return extensibleClientRx;
+        String cacheKey = (type == null) ? NULL_EXTENSIBLE_TYPE_KEY : type;
+        return extensibleClientsByType.computeIfAbsent(cacheKey,
+                ignored -> getProxy(createExtensibleClientForType(type), ExtensibleClientRx.class));
     }
 
     public void changeOwnerId(String ownerToBe) {
@@ -251,6 +249,13 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
     public S3ClientRxImpl getRawS3Client() {
         return rawS3Client.get();
+    }
+
+    private ExtensibleClientRx createExtensibleClientForType(String type) {
+        if (extensibleClientContext == null) {
+            throw new IllegalStateException("Extensible client context is unavailable");
+        }
+        return new ExtensibleClientRxImpl(extensibleClientContext, type);
     }
 
     private <T> T getProxy(T target, Class<T> interfaceType) {

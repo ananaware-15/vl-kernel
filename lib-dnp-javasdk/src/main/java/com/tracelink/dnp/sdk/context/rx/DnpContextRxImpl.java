@@ -25,7 +25,6 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -61,7 +60,6 @@ import com.tracelink.dnp.sdk.context.worldview.factory.TLS3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.LakehouseClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
-import com.tracelink.dnp.sdk.context.worldview.rx.ExtensibleClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapterImpl;
@@ -361,8 +359,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                     var s3Client = getS3(vertx, moduleContext, tokenClient, redisClient,
                             cacheAdapter,
                             this, isLinking, s3ClientOwner);
-                    var extensibleClient = getExtensibleClient(vertx, moduleContext, tokenClient, redisClient,
-                            this, isLinking);
                     var esClient = getElasticsearch(vertx,
                             headers.event(),
                             this.log(),
@@ -375,11 +371,16 @@ public class DnpContextRxImpl implements DnpContextRx {
                             tokenClient, redisClient, cacheAdapter,
                             isLinking, s3ClientOwner, s3Client, esClient);
                     var wvClientRx = WorldviewClientRxImpl.builder()
+                            .withVertx(vertx)
+                            .withDnpContextRx(this)
+                            .withModuleContext(moduleContext)
+                            .withTokenClient(tokenClient)
+                            .withRedisClient(redisClient)
+                            .withLinking(isLinking)
                             .withMemcached(memcachedClientRx)
                             .withS3(s3Client)
                             .withElasticsearch(esClient)
-                            .withTLS3Client(tlS3Client)
-                            .withExtensibleClient(extensibleClient);
+                            .withTLS3Client(tlS3Client);
                     return Pair.of(wvClientRx, memcachedClientRx);
                 })
                 .flatMapMaybe(pair -> {
@@ -718,40 +719,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                         false));
 
         return new S3ClientRxFactory(bldr).createClient();
-    }
-
-    /**
-     * Builds the extensible worldview client for the current DNP context.
-     *
-     * @param vertx the Vert.x instance
-     * @param moduleContext the module context
-     * @param tokenClient the auth token client
-     * @param redisClient the Redis client
-     * @param dnpContextRx the reactive DNP context
-     * @param isLinking whether linking is enabled
-     * @return the constructed extensible client
-     */
-    private static ExtensibleClientRx getExtensibleClient(Vertx vertx,
-                                                          ModuleContext moduleContext,
-                                                          TLAuthzTokenClient tokenClient,
-                                                          RedisClient redisClient,
-                                                          DnpContextRx dnpContextRx,
-                                                          boolean isLinking) {
-        ExtensibleClientRxBuilder bldr = new ExtensibleClientRxBuilder();
-        bldr.withVertx(vertx)
-                .withDnpContextRx(dnpContextRx)
-                .withModuleContext(moduleContext)
-                .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
-                .withContextLogger(dnpContextRx.log())
-                .withSolutionClient(dnpContextRx.solution())
-                .withRedisClient(redisClient)
-                .withWvAccessControls(WvAccessControls.create(tokenClient,
-                        isLinking,
-                        moduleContext.getLinkingOff(),
-                        dnpContextRx.log(),
-                        false));
-
-        return bldr.build();
     }
 
     private TLS3ClientRx getTLS3(Vertx vertx,

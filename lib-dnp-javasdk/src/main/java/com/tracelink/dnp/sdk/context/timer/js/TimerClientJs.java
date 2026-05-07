@@ -178,7 +178,7 @@ public class TimerClientJs {
         if (contextRef == null) {
             throw new IllegalStateException("TimerClientJs not initialized");
         }
-        if (handler == null ) {
+        if (handler == null) {
             throw new IllegalArgumentException(BAD_CALLBACK);
         }
     }

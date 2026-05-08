@@ -430,7 +430,7 @@ public class LakehouseClientRxImplTest {
         WriteContext writeContext = mock(WriteContext.class);
         String payload = new JsonObject()
                 .put("database", "test_db")
-                .put("tableName", "test_table_test")
+                .put("tableName", "test_table_Test")
                 .put("id", "drop-1")
                 .encode();
 
@@ -443,7 +443,7 @@ public class LakehouseClientRxImplTest {
         assertEquals("drop-table", response.getItems().get(0).getOperation());
         assertEquals("drop-1", response.getItems().get(0).getId());
         assertEquals(3, executedSql.size());
-        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`test_table_test`"));
+        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`test_table_Test`"));
         assertTrue(executedSql.get(1).contains("SELECT model_name FROM lakehouse_meta.model_meta"));
         assertTrue(executedSql.get(2).contains("DELETE FROM lakehouse_meta.model_meta"));
     }
@@ -454,13 +454,13 @@ public class LakehouseClientRxImplTest {
         when(LakehouseUtils.executeDirect(anyString(), anyBoolean()))
                 .thenAnswer(invocation -> {
                     executedSql.add(invocation.getArgument(0));
-                    return Single.error(new RuntimeException("Unknown table 'test_db.test_table_test'"));
+                    return Single.error(new RuntimeException("Unknown table 'test_db.test_table_Test'"));
                 });
 
         WriteContext writeContext = mock(WriteContext.class);
         String payload = new JsonObject()
                 .put("database", "test_db")
-                .put("tableName", "test_table_test")
+                .put("tableName", "test_table_Test")
                 .put("id", "drop-404")
                 .encode();
 
@@ -473,7 +473,33 @@ public class LakehouseClientRxImplTest {
         assertEquals("drop-404", response.getItems().get(0).getId());
         assertTrue(response.getItems().get(0).getFailureMessage().contains("does not exist"));
         assertEquals(1, executedSql.size());
-        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`test_table_test`"));
+        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`test_table_Test`"));
+    }
+
+    @Test
+    public void TestDropTableFailureForLowerCaseTestSuffix() {
+        List<String> executedSql = new ArrayList<>();
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean()))
+                .thenAnswer(invocation -> {
+                    executedSql.add(invocation.getArgument(0));
+                    return Single.just(mock(RowSet.class));
+                });
+
+        WriteContext writeContext = mock(WriteContext.class);
+        String payload = new JsonObject()
+                .put("database", "test_db")
+                .put("tableName", "test_table_test")
+                .put("id", "drop-lower")
+                .encode();
+
+        BulkResponse response = client.dropTable(payload, writeContext).blockingGet();
+
+        assertEquals(1, response.getTotalItems());
+        assertEquals(1, response.getFailedItems());
+        assertTrue(response.hasFailures());
+        assertEquals("drop-table", response.getItems().get(0).getOperation());
+        assertTrue(response.getItems().get(0).getFailureMessage().contains("ending with 'Test'"));
+        assertEquals(0, executedSql.size());
     }
 
     @Test

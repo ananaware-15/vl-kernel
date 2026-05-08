@@ -424,9 +424,8 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                 table = json.getString("tableName");
             }
 
-            if (table == null || !table.toLowerCase(java.util.Locale.ENGLISH).endsWith("test")) {
-                throw new IllegalArgumentException("Drop table is allowed only for table names ending with 'test'"
-                        + " (case-insensitive)");
+            if (table == null || !table.endsWith("Test")) {
+                throw new IllegalArgumentException("Drop table is allowed only for table names ending with 'Test'");
             }
 
             String itemId = json.containsKey("id")

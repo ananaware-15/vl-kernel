@@ -424,7 +424,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                     return new LakehouseViewRewrite(innerQuery, metadata).getSelectStatement(query);
                 })
                 .flatMapSingle(sql -> {
-                    logger.info("Lakehouse query SQL -> {}", sql);
+                    logger.debug("Lakehouse query SQL -> {}", sql);
                     return executeDirect(sql, false);
                 })
                 .map(rowSet -> {

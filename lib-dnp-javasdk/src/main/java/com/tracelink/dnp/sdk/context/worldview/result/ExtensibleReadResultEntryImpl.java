@@ -25,6 +25,40 @@ public class ExtensibleReadResultEntryImpl implements ReadResultEntry {
     }
 
     /**
+     * Sets the identifier of the document for deserialization use cases.
+     *
+     * @param id the document identifier
+     * @return this entry
+     */
+    public ExtensibleReadResultEntryImpl setId(String id) {
+        this.id = id;
+        return this;
+    }
+
+    /**
+     * Sets the serialized document payload for deserialization use cases.
+     *
+     * @param payload the document payload
+     * @return this entry
+     */
+    public ExtensibleReadResultEntryImpl setPayload(String payload) {
+        this.payload = payload;
+        return this;
+    }
+
+    /**
+     * Sets metadata associated with the document for deserialization use
+     * cases.
+     *
+     * @param metadata the document metadata
+     * @return this entry
+     */
+    public ExtensibleReadResultEntryImpl setMetadata(Map<String, Object> metadata) {
+        this.metadata = metadata;
+        return this;
+    }
+
+    /**
      * Returns the identifier of the document.
      *
      * @return the document identifier

@@ -27,9 +27,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -37,6 +40,7 @@ import static org.hamcrest.Matchers.not;
 public class TimerClientJsTest extends JsTestBase {
 
     private static final String SCRIPT_LOCATION = "src/test/resources/js/context/timer/timerClientTest.js";
+    private static final long S3_DELAY = 100;
 
     private ContextLogger childLogger;
     private JsTestEntity jsEntity;
@@ -48,6 +52,11 @@ public class TimerClientJsTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+
+        Mockito.when(s3ClientRx.doesObjectExist(any(), anyString(), any())).thenAnswer(inv -> {
+            TestUtils.sleep(S3_DELAY);
+            return Single.just(false);
+        });
 
         childLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
@@ -168,6 +177,70 @@ public class TimerClientJsTest extends JsTestBase {
         Mockito.verify(childLogger, Mockito.times(2)).info(msgCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), is("Timer callback for " + testName));
         assertThat(msgCaptor.getAllValues().get(1), is("Timer callback logMessage"));
+    }
+
+    @Test
+    public void testTimerWithPromise() throws InterruptedException {
+        long delay = 10;
+        String testName = "testTimerWithPromise";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay)))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("timerId"), is(true));
+                    assertThat(res.getLong("timerId"), is(not(0L)));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // Force scheduled task to run and wait for it to complete
+        TestUtils.sleep(S3_DELAY * 5);
+        timerClientExecutorService.shutdown();
+        boolean term = timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS);
+        assertThat(term, is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(childLogger).info(msgCaptor.capture());
+        assertThat(msgCaptor.getValue(), is("Timer callback for " + testName));
+
+        msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(childLogger).warn(msgCaptor.capture());
+        String[] parts = msgCaptor.getValue().split(":");
+        assertThat(parts.length, is(2));
+        long diff = Long.parseLong(parts[1]);
+        assertThat(diff, is(greaterThanOrEqualTo(S3_DELAY)));
+    }
+
+    @Test
+    public void testTimerWithInvalidCallback() {
+        long delay = 10;
+        String testName = "testTimerWithInvalidCallback";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay)))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("errors"), is(true));
+                    var errors = res.getJsonArray("errors");
+                    assertThat(errors.size(), is(2));
+
+                    JsonObject error = errors.getJsonObject(0);
+                    assertThat(error.getString("name"), is(IllegalArgumentException.class.getName()));
+                    assertThat(error.getString("message"), is(TimerClientJs.BAD_CALLBACK));
+
+                    error = errors.getJsonObject(1);
+                    assertThat(error.getString("name"), is(IllegalArgumentException.class.getName()));
+                    assertThat(error.getString("message"), is(TimerClientJs.BAD_CALLBACK));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test

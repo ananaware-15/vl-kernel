@@ -168,11 +168,11 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                             : FactGenerator.Action.CREATE;
 
                     if (objectExists) {
-                        contextLogger.info("ExtensibleClient existing object found for key: {}. Update flow will be used.",
-                                fullKey);
+                        contextLogger.info("ExtensibleClient existing object found for key: {}."
+                                        + " Update flow will be used.", fullKey);
                     } else {
-                        contextLogger.info("ExtensibleClient existing object not found for key: {}. New write flow will be used.",
-                                fullKey);
+                        contextLogger.info("ExtensibleClient existing object not found for key: {}. "
+                                        + "New write flow will be used.", fullKey);
                     }
 
                     return preparePipelineContext(
@@ -201,11 +201,12 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                     ExtensiblePipelineContext pipelineContext =
                             (ExtensiblePipelineContext) contextPack.getPipelineRequestContextList().get(0);
                     if (pipelineContext.getAction() == FactGenerator.Action.UPDATE) {
-                        contextLogger.info("ExtensibleClient dummy update flow completed. Object is getting stored for key: {}",
+                        contextLogger.info("ExtensibleClient dummy update flow completed. "
+                                        + "Object is getting stored for key: {}",
                                 pipelineContext.getFullKey());
                     } else {
-                        contextLogger.info("ExtensibleClient dummy create flow completed. Object is getting stored for key: {}",
-                                pipelineContext.getFullKey());
+                        contextLogger.info("ExtensibleClient dummy create flow completed. "
+                                        + "Object is getting stored for key: {}", pipelineContext.getFullKey());
                     }
                     contextLogger.debug("ExtensibleClient dummy persisted payload: {}", payload);
                     return (WriteResult) new ExtensibleWriteResultImpl();

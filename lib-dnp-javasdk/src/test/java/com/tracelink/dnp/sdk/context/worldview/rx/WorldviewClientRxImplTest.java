@@ -36,12 +36,12 @@ public class WorldviewClientRxImplTest {
         PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString()))
                 .thenAnswer(invocation -> invocation.getArguments()[0]);
 
-        ExtensibleClientRxImpl extensibleClientRx = Mockito.spy(new ExtensibleClientRxImpl(dn));
+        ExtensibleClientRxImpl extensibleClientRx = Mockito.mock(ExtensibleClientRxImpl.class);
         WriteResult writeResult = Mockito.mock(WriteResult.class);
         WriteContext writeContext = WriteContext.builder().build();
 
-        Mockito.doReturn(Single.just(writeResult))
-                .when(extensibleClientRx).upsert(eq("payload"), eq(writeContext));
+        Mockito.when(extensibleClientRx.upsert(eq("payload"), eq(writeContext)))
+                .thenReturn(Single.just(writeResult));
 
         WorldviewClientRx worldviewClientRx = WorldviewClientRxImpl.builder()
                 .withExtensibleClient(extensibleClientRx)

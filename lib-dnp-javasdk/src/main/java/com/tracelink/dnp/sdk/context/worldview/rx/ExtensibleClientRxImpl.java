@@ -24,7 +24,10 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
 
     /**
      * Creates an extensible client.
+     *
      * @param dnpContextRx the dnpContextRx
+     * @param worldviewMetricRegistry the worldview metric registry
+     * @param builder the extensible client builder
      */
     public ExtensibleClientRxImpl(
             DnpContextRx dnpContextRx,

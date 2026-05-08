@@ -416,13 +416,9 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
         List<BulkItemResponse> items = new ArrayList<>();
 
         try {
-            logger.info("Received dropTable request. payload={}", payload);
             JsonObject json = parse(payload);
-            String database = json.getString("database");
-            String table = json.getString("table");
-            if (table == null || table.isBlank()) {
-                table = json.getString("tableName");
-            }
+            final String database = json.getString("database");
+            final String table = json.getString("tableName");
 
             if (table == null || !table.endsWith("Test")) {
                 throw new IllegalArgumentException("Drop table is allowed only for table names ending with 'Test'");
@@ -431,8 +427,8 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
             String itemId = json.containsKey("id")
                     ? id(json)
                     : database + "." + table;
-            logger.info("Validated dropTable request. database={}, table={}, itemId={}", database, table, itemId);
-
+            logger.debug(() -> "Validated dropTable request. database=" + database
+                    + ", table=" + table + ", itemId=" + itemId);
             String selectModelNamesSql = "SELECT " + MODEL_NAME_COLUMN
                     + " FROM " + META_DB + "." + META_TABLE
                     + " WHERE db_name = '" + escapeSqlLiteral(database) + "'"
@@ -444,37 +440,39 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
 
             String dropTableSql = "DROP TABLE `" + database + "`.`" + table + "`;";
 
-            String finalDatabase = database;
-            String finalTable = table;
-            logger.info("Starting dropTable flow. database={}, table={}, itemId={}",
-                    finalDatabase, finalTable, itemId);
+            logger.debug(() -> "Starting dropTable flow. database=" + database
+                    + ", table=" + table + ", itemId=" + itemId);
             return executeDirect(dropTableSql, true)
-                    .doOnSuccess(dropResponse -> logger.info(
-                            "Dropped physical table successfully. database={}, table={}, affectedRows={}",
-                            finalDatabase, finalTable, dropResponse.rowCount()))
+                    .doOnSuccess(dropResponse -> logger.debug(() ->
+                            "Dropped physical table successfully. database=" + database
+                                    + ", table=" + table
+                                    + ", affectedRows=" + dropResponse.rowCount()))
                     .flatMap(dropResponse -> executeDirect(selectModelNamesSql, true)
-                            .doOnSuccess(selectResponse -> logger.info(
-                                    "Queried model_meta entries post-drop. matchedRows={}, database={}, table={}",
-                                    selectResponse.rowCount(), finalDatabase, finalTable))
+                            .doOnSuccess(selectResponse -> logger.debug(() ->
+                                    "Queried model_meta entries post-drop. matchedRows="
+                                            + selectResponse.rowCount()
+                                            + ", database=" + database
+                                            + ", table=" + table))
                             .map(this::extractModelNames)
-                            .doOnSuccess(modelNames -> logger.info(
-                                    "Resolved model names for cache invalidation. count={}, modelNames={}",
-                                    modelNames.size(), modelNames))
+                            .doOnSuccess(modelNames -> logger.debug(() ->
+                                    "Resolved model names for cache invalidation. count="
+                                            + modelNames.size()))
                             .flatMap(modelNames -> executeDirect(deleteMetadataSql, true)
-                                    .doOnSuccess(deleteResponse -> logger.info(
-                                            "Deleted model_meta entries. affectedRows={}, database={}, table={}",
-                                            deleteResponse.rowCount(), finalDatabase, finalTable))
+                                    .doOnSuccess(deleteResponse -> logger.debug(() ->
+                                            "Deleted model_meta entries. affectedRows="
+                                                    + deleteResponse.rowCount()
+                                                    + ", database=" + database
+                                                    + ", table=" + table))
                                     .map(ignore -> {
                                         if (modelNames.isEmpty()) {
-                                            logger.info("No model names found for cache invalidation. "
-                                                    + "database={}, table={}",
-                                                    finalDatabase, finalTable);
+                                            logger.debug(() -> "No model names found for cache invalidation. "
+                                                    + "database=" + database + ", table=" + table);
                                         } else {
-                                            logger.info("Invalidating cache for {} model name(s): {}",
-                                                    modelNames.size(), modelNames);
+                                            logger.debug(() -> "Invalidating cache for "
+                                                    + modelNames.size() + " model name(s)");
                                             LakehouseModelMetaHelper.invalidateCachedModels(modelNames);
-                                            logger.info("Cache invalidation completed for database={}, table={}",
-                                                    finalDatabase, finalTable);
+                                            logger.debug(() -> "Cache invalidation completed for database="
+                                                    + database + ", table=" + table);
                                         }
                                         return dropResponse;
                                     })))
@@ -488,15 +486,15 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                         );
                         long took = System.currentTimeMillis() - start;
                         logger.info("dropTable flow completed. database={}, table={}, tookInMillis={}",
-                                finalDatabase, finalTable, took);
+                                database, table, took);
                         return new BulkResponse(items, took);
                     })
                     .onErrorResumeNext(error -> {
                         if (isTableNotFoundError(error)) {
-                            String failureMessage = "Table '" + finalDatabase + "." + finalTable
+                            String failureMessage = "Table '" + database + "." + table
                                     + "' does not exist.";
                             logger.warn("Drop table failed because table is missing. database={}, table={}",
-                                    finalDatabase, finalTable);
+                                    database, table);
                             return Single.just(buildDropTableFailureResponse(
                                     items,
                                     itemId,
@@ -506,7 +504,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
                         return Single.error(error);
                     });
         } catch (Exception ex) {
-            logger.error("dropTable flow failed. payload={}, error={}", payload, ex.getMessage());
+            logger.error("dropTable flow failed. error={}", ex.getMessage());
             items.add(BulkItemResponse.builder()
                     .id("drop-table")
                     .operation(OP_DROP_TABLE)

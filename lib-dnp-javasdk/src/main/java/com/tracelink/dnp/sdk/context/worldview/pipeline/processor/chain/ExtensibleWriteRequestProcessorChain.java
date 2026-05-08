@@ -30,11 +30,11 @@ public class ExtensibleWriteRequestProcessorChain extends ProcessorChain<Pipelin
     public ExtensibleWriteRequestProcessorChain(ContextLogger contextLogger) {
         super(contextLogger);
         // Schema-backed data validation is disabled for now
-        register(DeltaCalculationProcessor::new);
-        register(RuleValidationProcessor::new);
+//        register(DeltaCalculationProcessor::new); // Disabling it because currently we don't have stored object
+//        register(RuleValidationProcessor::new); // Disabling it as it is dependent on Delta calculation
         register(() -> new AccessControlProcessor(contextLogger));
         register(() -> new PreWorkflowProcessor(contextLogger));
-        register(FactMessageProcessor::new);
+//        register(FactMessageProcessor::new); // Disabling it
         register(() -> new PostWorkflowProcessor(contextLogger));
     }
 

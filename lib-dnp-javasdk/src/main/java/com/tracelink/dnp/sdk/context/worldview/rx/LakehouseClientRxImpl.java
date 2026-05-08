@@ -420,8 +420,8 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
             final String database = json.getString("database");
             final String table = json.getString("tableName");
 
-            if (table == null || !table.startsWith("Test")) {
-                throw new IllegalArgumentException("Drop table is allowed only for table names ending with 'Test'");
+            if (table == null || !table.toLowerCase().startsWith("test")) {
+                throw new IllegalArgumentException("Drop table is allowed only for table names starting with 'test'");
             }
 
             String itemId = json.containsKey("id")

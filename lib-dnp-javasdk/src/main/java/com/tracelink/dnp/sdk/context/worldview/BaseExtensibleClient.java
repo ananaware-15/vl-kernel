@@ -68,9 +68,7 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
             String rawPayload,
             WriteContext writeContext) {
 
-        String schemaId = "";
         String subType;
-        int schemaVersion = 0;
         String subTypeFromStoredObject = null;
 
         JsonNode objectFromRequestJson;
@@ -136,8 +134,6 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
         context.setWriteContext(writeContext);
         context.setUpdate(action == FactGenerator.Action.UPDATE);
         context.setObjectId(fullKey);
-        context.setObjectSchemaName(schemaId);
-        context.setObjectSchemaVersion(schemaVersion);
         context.setOnBehalfOfApplication(onBehalfOfApplication);
         context.setObjectFromRequest(objectFromRequestJson);
         context.setObjectFromStore(objectFromStoreJson);

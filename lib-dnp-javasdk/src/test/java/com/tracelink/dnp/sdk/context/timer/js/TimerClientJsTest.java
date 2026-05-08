@@ -182,10 +182,11 @@ public class TimerClientJsTest extends JsTestBase {
     @Test
     public void testTimerWithPromise() throws InterruptedException {
         long delay = 10;
+        long periodicDelay = 100;
         String testName = "testTimerWithPromise";
         Single.just(testName)
                 .observeOn(Schedulers.io())
-                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay)))
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay, periodicDelay)))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
                     assertThat(res.containsKey("timerId"), is(true));
@@ -208,11 +209,20 @@ public class TimerClientJsTest extends JsTestBase {
         assertThat(msgCaptor.getValue(), is("Timer callback for " + testName));
 
         msgCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(childLogger).warn(msgCaptor.capture());
-        String[] parts = msgCaptor.getValue().split(":");
+        Mockito.verify(childLogger, Mockito.times(2)).warn(msgCaptor.capture());
+        List<String> msgs = msgCaptor.getAllValues();
+
+        // The first log is "doesObjectExist (${exists}):${diff}"
+        String[] parts = msgs.getFirst().split(":");
         assertThat(parts.length, is(2));
         long diff = Long.parseLong(parts[1]);
         assertThat(diff, is(greaterThanOrEqualTo(S3_DELAY)));
+
+        // The second log is "Sleep ${diff}"
+        parts = msgs.getLast().split(":");
+        assertThat(parts.length, is(2));
+        diff = Long.parseLong(parts[1]);
+        assertThat(diff, is(greaterThanOrEqualTo(periodicDelay)));
     }
 
     @Test
@@ -226,13 +236,9 @@ public class TimerClientJsTest extends JsTestBase {
                 .map(res -> {
                     assertThat(res.containsKey("errors"), is(true));
                     var errors = res.getJsonArray("errors");
-                    assertThat(errors.size(), is(2));
+                    assertThat(errors.size(), is(1));
 
                     JsonObject error = errors.getJsonObject(0);
-                    assertThat(error.getString("name"), is(IllegalArgumentException.class.getName()));
-                    assertThat(error.getString("message"), is(TimerClientJs.BAD_CALLBACK));
-
-                    error = errors.getJsonObject(1);
                     assertThat(error.getString("name"), is(IllegalArgumentException.class.getName()));
                     assertThat(error.getString("message"), is(TimerClientJs.BAD_CALLBACK));
                     return res;

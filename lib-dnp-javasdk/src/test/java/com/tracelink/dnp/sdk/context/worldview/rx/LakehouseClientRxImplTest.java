@@ -430,7 +430,7 @@ public class LakehouseClientRxImplTest {
         WriteContext writeContext = mock(WriteContext.class);
         String payload = new JsonObject()
                 .put("database", "test_db")
-                .put("tableName", "test_table_Test")
+                .put("tableName", "Test_table_test")
                 .put("id", "drop-1")
                 .encode();
 
@@ -443,7 +443,7 @@ public class LakehouseClientRxImplTest {
         assertEquals("drop-table", response.getItems().get(0).getOperation());
         assertEquals("drop-1", response.getItems().get(0).getId());
         assertEquals(3, executedSql.size());
-        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`test_table_Test`"));
+        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`Test_table_test`"));
         assertTrue(executedSql.get(1).contains("SELECT model_name FROM lakehouse_meta.model_meta"));
         assertTrue(executedSql.get(2).contains("DELETE FROM lakehouse_meta.model_meta"));
     }
@@ -460,7 +460,7 @@ public class LakehouseClientRxImplTest {
         WriteContext writeContext = mock(WriteContext.class);
         String payload = new JsonObject()
                 .put("database", "test_db")
-                .put("tableName", "test_table_Test")
+                .put("tableName", "Test_table_test")
                 .put("id", "drop-404")
                 .encode();
 
@@ -473,7 +473,7 @@ public class LakehouseClientRxImplTest {
         assertEquals("drop-404", response.getItems().get(0).getId());
         assertTrue(response.getItems().get(0).getFailureMessage().contains("does not exist"));
         assertEquals(1, executedSql.size());
-        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`test_table_Test`"));
+        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`Test_table_test`"));
     }
 
     @Test

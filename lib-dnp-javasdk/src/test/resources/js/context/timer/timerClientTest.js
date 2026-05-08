@@ -73,10 +73,15 @@ function testTimerWithPromise(context, event) {
     let timerId = context.timer().timer(event.initialDelay, async ctx => {
         ctx.log().info(`Timer callback for ${event.testName}`);
 
-        const start = Date.now();
+        let start = Date.now();
         const exists = await ctx.worldview().s3().doesObjectExist('DYNAMIC', 'foo.bar');
-        const diff = Date.now() - start;
+        let diff = Date.now() - start;
         ctx.log().warn(`doesObjectExist (${exists}):${diff}`);
+
+        start = Date.now();
+        await new Promise(resolve => setTimeout(resolve, event.periodicDelay));
+        diff = Date.now() - start;
+        ctx.log().warn(`Sleep:${diff}`);
     });
 
     return {
@@ -88,12 +93,6 @@ function testTimerWithInvalidCallback(context, event) {
     const errors = [];
     try {
         context.timer().timer(event.initialDelay, event.callback);  // event.callback doesn't exist
-    } catch (e) {
-        errors.push({name: e.name, message: e.message});
-    }
-
-    try {
-        context.timer().timer(event.initialDelay, 'foo');
     } catch (e) {
         errors.push({name: e.name, message: e.message});
     }

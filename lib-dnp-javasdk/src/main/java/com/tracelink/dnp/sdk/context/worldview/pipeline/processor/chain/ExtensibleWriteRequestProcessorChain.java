@@ -5,7 +5,6 @@ import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.AccessControlP
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.PostWorkflowProcessor;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.PreWorkflowProcessor;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
-import com.tracelink.wv.utils.pipeline.processor.DataValidationProcessor;
 import com.tracelink.wv.utils.pipeline.processor.DeltaCalculationProcessor;
 import com.tracelink.wv.utils.pipeline.processor.FactMessageProcessor;
 import com.tracelink.wv.utils.pipeline.processor.Processor;
@@ -30,7 +29,7 @@ public class ExtensibleWriteRequestProcessorChain extends ProcessorChain<Pipelin
 
     public ExtensibleWriteRequestProcessorChain(ContextLogger contextLogger) {
         super(contextLogger);
-        register(DataValidationProcessor::new);
+        // Schema-backed data validation is disabled for now
         register(DeltaCalculationProcessor::new);
         register(RuleValidationProcessor::new);
         register(() -> new AccessControlProcessor(contextLogger));

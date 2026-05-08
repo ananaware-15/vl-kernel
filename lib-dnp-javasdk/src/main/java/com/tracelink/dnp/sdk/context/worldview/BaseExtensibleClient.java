@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.context.ExtensiblePipelineContext;
@@ -18,15 +17,12 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
-import com.tracelink.wv.utils.common.schema.Schema;
-import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.rule.RuleValidatorManager;
 import io.reactivex.Single;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.StandardCharsets;
@@ -72,9 +68,9 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
             String rawPayload,
             WriteContext writeContext) {
 
-        String schemaId;
+        String schemaId = "";
         String subType;
-        int schemaVersion;
+        int schemaVersion = 0;
         String subTypeFromStoredObject = null;
 
         JsonNode objectFromRequestJson;
@@ -107,13 +103,7 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                 return Single.error(new BadRequestException(
                         "ProcessPipelineRequest: Object from store is null for action: " + action));
             }
-            try {
-                schemaId = getSchemaIdFromJsonObject(objectFromStore);
-                schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
-            } catch (BadRequestException e) {
-                return Single.error(new BadRequestException(
-                        "jsonObject or schemaId/schemaVersion in jsonObject is null"));
-            }
+            // Schema-backed validation is disabled for the dummy extensible flow for now
             payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
             payloadFromStoreJson = objectFromStoreJson.get(DATA_NODE);
         } else {
@@ -125,13 +115,7 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                 return Single.error(new BadRequestException(
                         "ProcessPipelineRequest: Object from request is null for action: " + action));
             }
-            try {
-                schemaId = getSchemaIdFromJsonObject(objectFromRequest);
-                schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
-            } catch (BadRequestException e) {
-                return Single.error(new BadRequestException(
-                        "jsonObject or schemaId/schemaVersion in jsonObject is null"));
-            }
+            // Schema-backed validation is disabled for the dummy extensible flow for now
             subType = getSubtypeFromJsonObject(objectFromRequest);
             payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
             payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
@@ -172,9 +156,8 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
     protected Single<WriteResult> upsertInternal(String payload, WriteContext writeContext) {
         return Single.fromCallable(() -> JsonObject.fromJson(payload).get())
                 .flatMap(requestObject -> {
-                    String schemaId = getSchemaIdFromJsonObject(requestObject);
                     String id = requestObject.getString(ID);
-                    String fullKey = schemaId + "#" + id;
+                    String fullKey = StringUtils.defaultIfBlank(id, "extensible-object");
                     contextLogger.debug("ExtensibleClient upsertInternal fetching stored object for key: {}", fullKey);
 
                     // Dummy read path for now. Replace with actual custom-persister read flow later.
@@ -257,21 +240,7 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
             pipelineContext.setPayloadFromRequest(objectFromRequestJson.get(DATA_NODE));
         }
 
-        JsonObject schemaSourceObject = action == FactGenerator.Action.DELETE
-                ? pipelineContext.getStoredObject()
-                : pipelineContext.getRequestObject();
-        if (schemaSourceObject != null) {
-            String schemaId = getSchemaIdFromJsonObject(schemaSourceObject);
-            int schemaVersion = getSchemaVersionFromJsonObject(schemaSourceObject);
-            String subType = getSubtypeFromJsonObject(schemaSourceObject);
-            String owningAppName = getOwningAppName(schemaId);
-            String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, subType,
-                    pipelineContext.getSolutionId());
-            String subtypeName = getSubTypeName(owningAppName, subType);
-            Schema schema = fetchSchema(keyToGetSchema, schemaVersion, subtypeName);
-            pipelineContext.setSchema(schema);
-            pipelineContext.setSchemaManager(clientSchemaManager);
-        }
+        // Schema resolution is intentionally skipped for now
 
         RuleValidatorManager ruleValidatorManager;
         if (rotSchemaInfo != null) {
@@ -306,70 +275,8 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                         contextLogger.error("Failed to process extensible pipeline request for " + fullKey, error));
     }
 
-    protected String getSchemaIdFromJsonObject(JsonObject jsonObject) throws BadRequestException {
-        if (jsonObject == null || !jsonObject.containsKey(SCHEMA_ID)) {
-            throw new BadRequestException("jsonObject or schemaId in jsonObject is null");
-        }
-
-        String schemaId = jsonObject.getString(SCHEMA_ID);
-        if (!StringUtils.isBlank(schemaId)) {
-            return schemaId;
-        }
-        throw new BadRequestException("schemaId is blank");
-    }
-
-    protected int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
-        if (jsonObject == null || !jsonObject.containsKey(SCHEMA_VERSION)) {
-            throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
-        }
-
-        Integer schemaVersion = MapUtils.getInteger(jsonObject.getMap(), SCHEMA_VERSION);
-        if (schemaVersion == null) {
-            throw new BadRequestException("schemaVersion is blank");
-        }
-        return schemaVersion;
-    }
-
     protected String getSubtypeFromJsonObject(JsonObject jsonObject) {
         return jsonObject == null ? null : jsonObject.getString(SUBTYPE);
-    }
-
-    protected String getSubTypeName(String owningAppName, String subType) {
-        if (StringUtils.isNotEmpty(subType)) {
-            return owningAppName + ":" + subType;
-        }
-        return "";
-    }
-
-    protected String getKeyToFetchSchema(String owningAppName,
-                                         String schemaId,
-                                         String subType,
-                                         String solutionId) {
-        if (StringUtils.isNotEmpty(subType)) {
-            return solutionId + SchemaUtils.SUBTYPE_KEY_JOINER + getSubTypeName(owningAppName, subType);
-        }
-        return schemaId;
-    }
-
-    protected String getOwningAppName(String schemaId) {
-        if (StringUtils.isNotEmpty(schemaId)) {
-            return schemaId.split(":")[0];
-        }
-        return "";
-    }
-
-    protected Schema fetchSchema(String keyToGetSchema, int schemaVersion, String subTypeName) throws Exception {
-        clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
-        clientSchemaManager.setEventClientRx(eventClientRx);
-        return StringUtils.isEmpty(subTypeName)
-                ? clientSchemaManager.getSchema(keyToGetSchema, schemaVersion)
-                .orElseThrow(() -> schemaNotFoundException(keyToGetSchema, schemaVersion))
-                : getSchemaWithoutVersion(keyToGetSchema, schemaVersion);
-    }
-
-    protected NotFoundException schemaNotFoundException(String schemaId, int schemaVersion) {
-        return new NotFoundException(String.format("Schema not found, schemaId:%s, schemaVersion:%d",
-                schemaId, schemaVersion));
     }
 
     protected String getSolutionId() {
@@ -378,13 +285,5 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
 
     protected Map<String, Boolean> generateAttributeMap(JsonNode model) {
         return new HashMap<>();
-    }
-
-    private Schema getSchemaWithoutVersion(String keyToGetSchema, int schemaVersion) throws Exception {
-        Schema schema = clientSchemaManager.getSchema(keyToGetSchema);
-        if (schema == null) {
-            throw schemaNotFoundException(keyToGetSchema, schemaVersion);
-        }
-        return schema;
     }
 }

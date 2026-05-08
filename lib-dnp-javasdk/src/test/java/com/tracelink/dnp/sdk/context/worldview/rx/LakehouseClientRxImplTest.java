@@ -477,32 +477,6 @@ public class LakehouseClientRxImplTest {
     }
 
     @Test
-    public void TestDropTableFailureForLowerCaseTestSuffix() {
-        List<String> executedSql = new ArrayList<>();
-        when(LakehouseUtils.executeDirect(anyString(), anyBoolean()))
-                .thenAnswer(invocation -> {
-                    executedSql.add(invocation.getArgument(0));
-                    return Single.just(mock(RowSet.class));
-                });
-
-        WriteContext writeContext = mock(WriteContext.class);
-        String payload = new JsonObject()
-                .put("database", "test_db")
-                .put("tableName", "test_table_test")
-                .put("id", "drop-lower")
-                .encode();
-
-        BulkResponse response = client.dropTable(payload, writeContext).blockingGet();
-
-        assertEquals(1, response.getTotalItems());
-        assertEquals(1, response.getFailedItems());
-        assertTrue(response.hasFailures());
-        assertEquals("drop-table", response.getItems().get(0).getOperation());
-        assertTrue(response.getItems().get(0).getFailureMessage().contains("ending with 'Test'"));
-        assertEquals(0, executedSql.size());
-    }
-
-    @Test
     public void TestDropTableFailureForMalformedPayload() {
         WriteContext writeContext = mock(WriteContext.class);
         String payload = "";

@@ -8,25 +8,38 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResu
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.sdk.context.worldview.BaseExtensibleClient;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleSearchResultImpl;
-import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 /**
  * Default reactive implementation of the extensible worldview client.
  */
-public class ExtensibleClientRxImpl implements ExtensibleClientRx {
-    private DnpContextRx dnpContextRx;
+public class ExtensibleClientRxImpl extends BaseExtensibleClient implements ExtensibleClientRx {
+    private final DnpContextRx dnpContextRx;
     private String type = null;
 
     /**
      * Creates an extensible client.
      * @param dnpContextRx the dnpContextRx
      */
-    public ExtensibleClientRxImpl(DnpContextRx dnpContextRx) {
+    public ExtensibleClientRxImpl(
+            DnpContextRx dnpContextRx,
+            WorldviewMetricRegistry worldviewMetricRegistry,
+            ExtensibleClientRxBuilder builder) {
+        super(builder.getContextLogger(),
+                builder.getDnpHeaderData(),
+                builder.getClientSchemaManager(),
+                builder.getWvAccessControls(),
+                worldviewMetricRegistry,
+                builder.getRedisClient(),
+                builder.getSolutionClient(),
+                dnpContextRx.transport().events());
         this.dnpContextRx = dnpContextRx;
+        this.type = builder.getType();
     }
 
     public void setType(String type) {
@@ -44,7 +57,9 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      * @return the constructed extensible client
      */
     public static ExtensibleClientRx build(ExtensibleClientRxBuilder builder) {
-        return new ExtensibleClientRxImpl(builder.getDnpContextRx());
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ExtensibleClientRxImpl.class, builder.getModuleContext());
+        return new ExtensibleClientRxImpl(builder.getDnpContextRx(), worldviewMetricRegistry, builder);
     }
 
     /**
@@ -56,9 +71,8 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      */
     @Override
     public Single<WriteResult> upsert(String payload, WriteContext writeContext) {
-        ExtensibleWriteResultImpl result = new ExtensibleWriteResultImpl();
-        dnpContextRx.log().info("ExtensibleClient upsert request called  for type: " + type);
-        return Single.just(result);
+        contextLogger.info("ExtensibleClient upsert request called for type: {}", type);
+        return upsertInternal(payload, writeContext);
     }
 
     /**

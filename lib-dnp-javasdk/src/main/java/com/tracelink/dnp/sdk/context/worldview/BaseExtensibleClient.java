@@ -4,13 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.context.ExtensiblePipelineContext;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.chain.ExtensibleWriteRequestProcessorChain;
+import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -165,6 +167,66 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
         context.setSchemaManager(clientSchemaManager);
 
         return Single.just(context);
+    }
+
+    protected Single<WriteResult> upsertInternal(String payload, WriteContext writeContext) {
+        return Single.fromCallable(() -> JsonObject.fromJson(payload).get())
+                .flatMap(requestObject -> {
+                    String schemaId = getSchemaIdFromJsonObject(requestObject);
+                    String id = requestObject.getString(ID);
+                    String fullKey = schemaId + "#" + id;
+                    contextLogger.debug("ExtensibleClient upsertInternal fetching stored object for key: {}", fullKey);
+
+                    // Dummy read path for now. Replace with actual custom-persister read flow later.
+                    JsonObject storedObject = null;
+                    boolean objectExists = Objects.nonNull(storedObject) && !storedObject.isEmpty();
+                    FactGenerator.Action action = objectExists
+                            ? FactGenerator.Action.UPDATE
+                            : FactGenerator.Action.CREATE;
+
+                    if (objectExists) {
+                        contextLogger.info("ExtensibleClient existing object found for key: {}. Update flow will be used.",
+                                fullKey);
+                    } else {
+                        contextLogger.info("ExtensibleClient existing object not found for key: {}. New write flow will be used.",
+                                fullKey);
+                    }
+
+                    return preparePipelineContext(
+                            fullKey,
+                            requestObject,
+                            storedObject,
+                            action,
+                            payload,
+                            writeContext
+                    );
+                })
+                .flatMap(pipelineContext -> {
+                    contextLogger.debug("ExtensibleClient is preparing to store payload for key: {}",
+                            pipelineContext.getFullKey());
+                    contextLogger.debug("ExtensibleClient payload entering pipeline: {}", payload);
+                    return processPipelineRequest(
+                            pipelineContext.getFullKey(),
+                            pipelineContext.getRequestObject(),
+                            pipelineContext.getAction(),
+                            null,
+                            null,
+                            pipelineContext
+                    );
+                })
+                .map(contextPack -> {
+                    ExtensiblePipelineContext pipelineContext =
+                            (ExtensiblePipelineContext) contextPack.getPipelineRequestContextList().get(0);
+                    if (pipelineContext.getAction() == FactGenerator.Action.UPDATE) {
+                        contextLogger.info("ExtensibleClient dummy update flow completed. Object is getting stored for key: {}",
+                                pipelineContext.getFullKey());
+                    } else {
+                        contextLogger.info("ExtensibleClient dummy create flow completed. Object is getting stored for key: {}",
+                                pipelineContext.getFullKey());
+                    }
+                    contextLogger.debug("ExtensibleClient dummy persisted payload: {}", payload);
+                    return (WriteResult) new ExtensibleWriteResultImpl();
+                });
     }
 
     protected Single<PipelineRequestContextPack> processPipelineRequest(

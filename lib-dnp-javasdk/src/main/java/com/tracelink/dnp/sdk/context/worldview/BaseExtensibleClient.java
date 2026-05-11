@@ -18,14 +18,10 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
-import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
-import com.tracelink.wv.utils.pipeline.rule.RuleValidatorManager;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -65,7 +61,6 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
             JsonObject objectFromRequest,
             JsonObject objectFromStore,
             FactGenerator.Action action,
-            String rawPayload,
             WriteContext writeContext) {
 
         String subType;
@@ -121,16 +116,11 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                     : ProcessChainUtils.createEmptyNode();
         }
 
-        boolean isLargeObject = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length >= 512000;
         String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
                 ? application
                 : "";
 
         ExtensiblePipelineContext context = new ExtensiblePipelineContext();
-        context.setFullKey(fullKey);
-        context.setRawPayload(rawPayload);
-        context.setRequestObject(objectFromRequest);
-        context.setStoredObject(objectFromStore);
         context.setWriteContext(writeContext);
         context.setUpdate(action == FactGenerator.Action.UPDATE);
         context.setObjectId(fullKey);
@@ -141,7 +131,6 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
         context.setPayloadFromStore(payloadFromStoreJson);
         context.setAction(action);
         context.setReasonForChange("");
-//        context.setIsLargeObject(isLargeObject);
         context.setSubType(subType);
         context.setSolutionId(getSolutionId());
         context.setSchemaManager(clientSchemaManager);
@@ -176,22 +165,14 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                             requestObject,
                             storedObject,
                             action,
-                            payload,
                             writeContext
                     );
                 })
                 .flatMap(pipelineContext -> {
                     contextLogger.debug("ExtensibleClient is preparing to store payload for key: {}",
-                            pipelineContext.getFullKey());
+                            pipelineContext.getObjectId());
                     contextLogger.debug("ExtensibleClient payload entering pipeline: {}", payload);
-                    return processPipelineRequest(
-                            pipelineContext.getFullKey(),
-                            pipelineContext.getRequestObject(),
-                            pipelineContext.getAction(),
-                            null,
-                            null,
-                            pipelineContext
-                    );
+                    return processPipelineRequest(pipelineContext);
                 })
                 .map(contextPack -> {
                     ExtensiblePipelineContext pipelineContext =
@@ -199,10 +180,10 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                     if (pipelineContext.getAction() == FactGenerator.Action.UPDATE) {
                         contextLogger.info("ExtensibleClient dummy update flow completed. "
                                         + "Object is getting stored for key: {}",
-                                pipelineContext.getFullKey());
+                                pipelineContext.getObjectId());
                     } else {
                         contextLogger.info("ExtensibleClient dummy create flow completed. "
-                                        + "Object is getting stored for key: {}", pipelineContext.getFullKey());
+                                        + "Object is getting stored for key: {}", pipelineContext.getObjectId());
                     }
                     contextLogger.debug("ExtensibleClient dummy persisted payload: {}", payload);
                     return (WriteResult) new ExtensibleWriteResultImpl();
@@ -210,55 +191,20 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
     }
 
     protected Single<PipelineRequestContextPack> processPipelineRequest(
-            String fullKey,
-            JsonObject objectFromRequest,
-            FactGenerator.Action action,
-            TLCustomizationCache.Customization customization,
-            TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo,
-            ExtensiblePipelineContext pipelineContext) throws Exception {
-
-        JsonNode model;
-        JsonNode objectFromRequestJson;
-        try {
-            objectFromRequestJson = Objects.nonNull(objectFromRequest)
-                    ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
-                    : ProcessChainUtils.createEmptyNode();
-
-            String modelInString = customization != null ? customization.getModel() : null;
-            model = StringUtils.isBlank(modelInString)
-                    ? ProcessChainUtils.createEmptyNode()
-                    : ProcessChainUtils.convertToJsonNode(modelInString);
-        } catch (Exception ex) {
-            contextLogger.error("Error while converting request payload to JsonNode", ex);
-            return Single.error(ex);
-        }
-
+            ExtensiblePipelineContext pipelineContext) {
+        JsonNode model = ProcessChainUtils.createEmptyNode();
+        FactGenerator.Action action = pipelineContext.getAction();
         if (action != FactGenerator.Action.DELETE) {
-            pipelineContext.setPayloadFromRequest(objectFromRequestJson.get(DATA_NODE));
+            pipelineContext.setPayloadFromRequest(pipelineContext.getObjectFromRequest().get(DATA_NODE));
         }
 
-        // Schema resolution is intentionally skipped for now
-
-        RuleValidatorManager ruleValidatorManager;
-        if (rotSchemaInfo != null) {
-            ruleValidatorManager = rotSchemaInfo.getFieldRuleValidatorManager();
-        } else if (customization != null) {
-            ruleValidatorManager = customization.getBusinessRuleValidatorManager();
-        } else {
-            ruleValidatorManager = null;
-        }
-
-        pipelineContext.setCustomization(customization);
-        pipelineContext.setRotSchemaInfo(rotSchemaInfo);
         pipelineContext.setDataModel(model);
-        pipelineContext.setRuleValidatorManager(ruleValidatorManager);
-        pipelineContext.setObjectId(fullKey);
+        pipelineContext.setRuleValidatorManager(null);
         pipelineContext.setAction(action);
         Map<String, Boolean> attributeMap = generateAttributeMap(model);
         pipelineContext.setAttributeVsDataMeshFlagMap(attributeMap);
         pipelineContext.setIsAudited(ProcessChainUtils.isAudited(model));
         pipelineContext.setSemanticSearchEnabled(ProcessChainUtils.isSemanticSearchEnabled(model));
-        pipelineContext.setObjectFromRequest(objectFromRequestJson);
 
         PipelineRequestContextPack pack = ProcessChainUtils.createPipelineRequestContextPack(contextLogger);
         pack.getPipelineRequestContextList().add(pipelineContext);
@@ -267,9 +213,11 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                 new ExtensibleWriteRequestProcessorChain(contextLogger);
         return extensibleWriteRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack ->
-                        contextLogger.debug("Successfully processed extensible pipeline request for {}", fullKey))
-                .doOnError(error ->
-                        contextLogger.error("Failed to process extensible pipeline request for " + fullKey, error));
+                        contextLogger.debug("Successfully processed extensible pipeline request for {}",
+                                pipelineContext.getObjectId()))
+                .doOnError(error -> contextLogger.error(
+                        "Failed to process extensible pipeline request for " + pipelineContext.getObjectId(),
+                        error));
     }
 
     protected String getSubtypeFromJsonObject(JsonObject jsonObject) {

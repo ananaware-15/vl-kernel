@@ -5,10 +5,7 @@ import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.AccessControlP
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.PostWorkflowProcessor;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.PreWorkflowProcessor;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
-import com.tracelink.wv.utils.pipeline.processor.DeltaCalculationProcessor;
-import com.tracelink.wv.utils.pipeline.processor.FactMessageProcessor;
 import com.tracelink.wv.utils.pipeline.processor.Processor;
-import com.tracelink.wv.utils.pipeline.processor.RuleValidationProcessor;
 import com.tracelink.wv.utils.pipeline.processor.chain.ProcessorChain;
 import io.reactivex.Single;
 
@@ -29,12 +26,8 @@ public class ExtensibleWriteRequestProcessorChain extends ProcessorChain<Pipelin
 
     public ExtensibleWriteRequestProcessorChain(ContextLogger contextLogger) {
         super(contextLogger);
-        // Schema-backed data validation is disabled for now
-//        register(DeltaCalculationProcessor::new); // Disabling it because currently we don't have stored object
-//        register(RuleValidationProcessor::new); // Disabling it as it is dependent on Delta calculation
         register(() -> new AccessControlProcessor(contextLogger));
         register(() -> new PreWorkflowProcessor(contextLogger));
-//        register(FactMessageProcessor::new); // Disabling it
         register(() -> new PostWorkflowProcessor(contextLogger));
     }
 

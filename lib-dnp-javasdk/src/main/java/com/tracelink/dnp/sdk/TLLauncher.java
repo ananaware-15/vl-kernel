@@ -3,8 +3,12 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.RedissonClientUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.JavaProxyUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
@@ -20,8 +24,6 @@ import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.impl.VertxInternal;
-import io.vertx.core.impl.logging.Logger;
-import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsFactory;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -35,8 +37,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class TLLauncher extends TLLauncherInternal {
     private static final AtomicBoolean SHUTDOWN_IN_PROGRESS = new AtomicBoolean(false);
     private RedisClusterManager clusterManager;
-    private static final Logger LOGGER = LoggerFactory.getLogger(TLLauncher.class);
+    private static final ContextLogger LOGGER;
     private static final String OCM_REDIS_HOST = "ocm-general-ec-redis";
+
+    static {
+        LOGGER = Utils.createStartUpLogger(TLLauncher.class, GlobalConstants.INITIAL_LP, null);
+    }
 
     /**
      * Main entrypoint for program
@@ -133,15 +139,7 @@ public class TLLauncher extends TLLauncherInternal {
                                 return generalClient;
                             });
 
-                    RedissonClient realGeneralClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                                    RedissonMetricsProxy.class,
-                                    "target",
-                                    theGeneralClient,
-                                    RedissonClient.class))
-                            .getOrElseGet(ex -> {
-                                LOGGER.warn(ex.getMessage(), ex);
-                                return theGeneralClient;
-                            });
+                    RedissonClient realGeneralClient = RedissonClientUtils.getRedissonClientFromProxy(generalClient, LOGGER);
 
                     RedissonClient realOcmClient;
                     if (ocmClient != null) {

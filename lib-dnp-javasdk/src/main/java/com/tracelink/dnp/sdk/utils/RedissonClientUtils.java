@@ -13,7 +13,8 @@ public class RedissonClientUtils {
     /**
      * Unwrap the RedissonClient from the CircuitBreakerProxy and RedissonRxMetricsProxy.
      *
-     * @param redissonClient the RedissonClient
+     * @param redissonClient - The RedissonClient
+     * @param logger         - Context logger
      * @return the unwrapped RedissonClient
      */
     public static RedissonClient getRedissonClientFromProxy(RedissonClient redissonClient, ContextLogger logger) {

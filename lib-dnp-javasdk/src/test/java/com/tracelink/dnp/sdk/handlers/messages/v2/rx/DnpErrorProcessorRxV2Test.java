@@ -749,8 +749,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void errorResponseSendRequestTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
-        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
-                .withContextLogger(logger);
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         Message legacyParentMessage = MPFBaseUtil.createMockLegacyMessage(parentMessage);
         Message legacyGrandParentMessage = MPFBaseUtil.createMockLegacyMessage(grandParentMessage);
         when(mpfs3Helper.getAndDecodeS3File(eq(MessageKeyUtils.determineS3MessageKey(legacyMessage)), any(ContextLogger.class)))

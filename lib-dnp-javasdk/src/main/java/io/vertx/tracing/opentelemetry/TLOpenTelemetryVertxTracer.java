@@ -125,7 +125,6 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 ? io.opentelemetry.api.trace.SpanKind.SERVER
                 : io.opentelemetry.api.trace.SpanKind.CONSUMER;
 
-        logger.info(formatLog("receiveRequest", operation, "Otel Context is: " + otelCtx));
         SpanBuilder spanBuilder = tracer
                 .spanBuilder(operation)
                 .setParent(otelCtx)

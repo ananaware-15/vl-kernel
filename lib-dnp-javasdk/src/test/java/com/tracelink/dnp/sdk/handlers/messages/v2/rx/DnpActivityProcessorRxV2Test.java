@@ -235,11 +235,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         capturedStaticMessages = new ArrayList<>();
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
         message = MPFBaseUtil.createMockActivityMessage(logger);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
-                .withContextLogger(logger);
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         multiRegionMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(logger);
-        multiRegionMpfIntermediateMessage = new MPFIntermediateMessageV2(multiRegionMessage, contextReqs)
-                .withContextLogger(logger);
+        multiRegionMpfIntermediateMessage = new MPFIntermediateMessageV2(multiRegionMessage, contextReqs);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.spy(MPFErrorHandlingUtil.class);
         mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
@@ -667,8 +665,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void activityPositiveTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
-        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
-                .withContextLogger(logger);
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
 
@@ -716,10 +713,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         Message outboundMessage = MPFBaseUtil.createMockActivityOutboundMessage(
                 message, forwardingMessagePayload, logger);
-        MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs)
-                        .withContextLogger(logger);
-
+        var outboundIntermediateMessage = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE);
         returnSuccess.setResponsePayload(forwardingMessagePayload);
@@ -759,9 +753,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         Message outboundMessage = MPFBaseUtil.createMockActivityOutboundMessage(
                         message, forwardingMessagePayload, logger);
-        MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs)
-                        .withContextLogger(logger);
+        var outboundIntermediateMessage = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE);
@@ -799,9 +791,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Message outboundMessage = MPFBaseUtil.createMockActivityMessage(mock(ContextLogger.class))
                 .withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
                 .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
-        MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs)
-                        .withContextLogger(logger);
+        var outboundIntermediateMessage = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
 
@@ -823,8 +813,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
                 .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
         MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs)
-                        .withContextLogger(logger);
+                new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
 
@@ -1156,8 +1145,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         Message incomingMessage = message.clone().withStack(List.of());
-        var msg = new MPFIntermediateMessageV2(incomingMessage, contextReqs)
-        .withContextLogger(logger);
+        var msg = new MPFIntermediateMessageV2(incomingMessage, contextReqs);
         dnpActivityProcessorRx
                 .processMessage(msg, mpfS3Helper)
                 .test()
@@ -1177,8 +1165,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         Message incomingMessage = message.clone().withStack(List.of());
-        var msg = new MPFIntermediateMessageV2(incomingMessage, contextReqs)
-                .withContextLogger(logger);
+        var msg = new MPFIntermediateMessageV2(incomingMessage, contextReqs);
         dnpActivityProcessorRx
                 .processMessage(msg, mpfS3Helper)
                 .test()

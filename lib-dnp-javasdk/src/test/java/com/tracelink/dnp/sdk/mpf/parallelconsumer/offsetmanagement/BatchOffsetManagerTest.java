@@ -731,7 +731,7 @@ public class BatchOffsetManagerTest {
                         getTraceableOutboundMessageWrapper("outbound-mp-1", "s3-key-1", lp),
                         getTraceableOutboundMessageWrapper("outbound-mp-2", "s3-key-2", lp)));
 
-        Completable publishResult = Whitebox.invokeMethod(batchOffsetManager, "publishKafkaMessages", vertx, holder);
+        Completable publishResult = Whitebox.invokeMethod(batchOffsetManager, "publishKafkaMessages", holder);
         publishResult
                 .test()
                 .awaitCount(1)
@@ -763,7 +763,7 @@ public class BatchOffsetManagerTest {
         MessageHolder holder = getMessageHolder(TOPIC, 0, messageAdapter, 0L)
                 .withOutgoingMessages(List.of(getInvalidOutboundMessageWrapper("bad-s3-key")));
 
-        Completable publishResult = Whitebox.invokeMethod(batchOffsetManager, "publishKafkaMessages", vertx, holder);
+        Completable publishResult = Whitebox.invokeMethod(batchOffsetManager, "publishKafkaMessages", holder);
         publishResult
                 .test()
                 .awaitCount(1)
@@ -798,7 +798,7 @@ public class BatchOffsetManagerTest {
         MessageHolder holder = getMessageHolder(TOPIC, 0, messageAdapter, 0L)
                 .withOutgoingMessages(List.of(getTraceableOutboundMessageWrapper("outbound-mp-init-fail", "s3-key-init-fail", lp)));
 
-        Completable publishResult = Whitebox.invokeMethod(batchOffsetManager, "publishKafkaMessages", vertx, holder);
+        Completable publishResult = Whitebox.invokeMethod(batchOffsetManager, "publishKafkaMessages", holder);
         publishResult
                 .test()
                 .awaitCount(1)

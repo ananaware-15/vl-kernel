@@ -216,8 +216,8 @@ public class BatchOffsetManager extends OffsetManager {
                         .flatMapCompletable(entry -> invokePreCommitHook(entry.getKey(), entry.getValue()))
                         .toSingleDefault(recordListHandlerMapPair.getKey()))
         // Send any s3-throttled messages to SQS
-        .flatMap(messageHolders -> sendFailedMessagesToSqs(vertx, messageHolders)
-                .andThen(Completable.defer(() -> publishCoupledRequestMessages(vertx, messageHolders)))
+        .flatMap(messageHolders -> sendFailedMessagesToSqs(messageHolders)
+                .andThen(Completable.defer(() -> publishCoupledRequestMessages(messageHolders)))
                 .toSingleDefault(messageHolders))
         .flatMapCompletable(messageHolders -> Observable.fromIterable(messageHolders)
                 // Set message state in memcached and mark as ready to commit
@@ -348,11 +348,10 @@ public class BatchOffsetManager extends OffsetManager {
      * @param messageHolders Holders of messages that have been processed by preCommitHook with messages to publish
      * @return Completable once any outgoing coupled request messages have successfully been published to Kafka.
      */
-    private Completable publishCoupledRequestMessages(Vertx vertx, List<MessageHolder> messageHolders) {
+    private Completable publishCoupledRequestMessages(List<MessageHolder> messageHolders) {
         return Observable.fromIterable(messageHolders)
                 .filter(holder -> CollectionUtils.isNotEmpty(holder.getOutgoingMessages()))
-                .flatMapCompletable(holder -> Completable.defer(() ->
-                                publishKafkaMessages(vertx, holder)
+                .flatMapCompletable(holder -> Completable.defer(() -> publishKafkaMessages(holder)
                                 .doOnError(err -> logger.error("Failed to publish messages to Kafka after "
                                         + "preCommitHook for message with id " + holder.getMessageProcessingId()
                                         + ", retrying.", err)))
@@ -365,7 +364,7 @@ public class BatchOffsetManager extends OffsetManager {
      * @param holder message holder
      * @return Completable
      */
-    private Completable publishKafkaMessages(Vertx vertx, MessageHolder holder) {
+    private Completable publishKafkaMessages(MessageHolder holder) {
         var messageAdapter = holder.getMessageAdapter();
         var messageLogger = messageAdapter.getMessageLogger();
         var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx, messageLogger);
@@ -381,20 +380,6 @@ public class BatchOffsetManager extends OffsetManager {
         List<MPFPayloadBase> outgoingMessages = s3KeyToMessageMap.values().stream()
                 .map(message -> (MPFPayloadBase) message)
                 .collect(Collectors.toList());
-        outgoingMessages.stream()
-                .map(payload -> (Message) payload)
-                .forEach(outgoingMessage -> {
-                    String lp = Optional.ofNullable(outgoingMessage.getContext())
-                            .map(MessageContext::getHeaders)
-                            .map(HeadersInternalRequestHeaderV2::getLicensePlate)
-                            .orElse("");
-                    messageLogger.info("MPF_BATCH_TRACING: Starting send span before Kafka publish. lp: {}, "
-                                    + "messageType: {}, messageService: {}, otelContext: {}",
-                            lp,
-                            outgoingMessage.getMessageType(),
-                            outgoingMessage.getMessageService(),
-                            LocalOTelContextMap.get(lp));
-                });
         var processingIdToSpanContextMap = buildSendSpanContextByMessageProcessingIdMap(
                 messageAdapter, outgoingMessages, openTelemetryClient);
         return Observable.fromIterable(holder.getOutgoingMessages())
@@ -407,18 +392,6 @@ public class BatchOffsetManager extends OffsetManager {
                                             processingIdToSpanContextMap.get(outgoingMessage.getMessageProcessingId());
                                     if (Objects.nonNull(spanContext)
                                             && Objects.nonNull(spanContext.getOperation())) {
-                                        String lp = Optional.ofNullable(outgoingMessage.getContext())
-                                                .map(MessageContext::getHeaders)
-                                                .map(HeadersInternalRequestHeaderV2::getLicensePlate)
-                                                .orElse("");
-                                        messageLogger.info("MPF_BATCH_TRACING: Ending send span after Kafka publish. "
-                                                        + "parentLp: {}, lp: {}, messageType: {}, messageService: {}, "
-                                                        + "otelContextParent: {}, otelContextCurrent: {}",
-                                                parentLP, lp,
-                                                outgoingMessage.getMessageType(),
-                                                outgoingMessage.getMessageService(),
-                                                LocalOTelContextMap.get(parentLP),
-                                                LocalOTelContextMap.get(lp));
                                         endSpan(openTelemetryClient, messageLogger,
                                                 spanContext.getOperation(),
                                                 spanContext.getOpInfo(), ex);
@@ -429,12 +402,6 @@ public class BatchOffsetManager extends OffsetManager {
                                     MPFController.tagFileIfNeeded(holder.getMessageAdapter(), kafkaMsgWrapper)));
                 }).andThen(Completable.fromAction(() -> {
                     if (Objects.nonNull(parentLP)) {
-                        messageLogger.info("MPF_BATCH_TRACING: Removing OTel context map entry. lp: {}, "
-                                        + "messageType: {}, messageService: {}, otelContext: {}",
-                                parentLP,
-                                messageAdapter.getMessageType(),
-                                messageAdapter.getMessageService(),
-                                LocalOTelContextMap.get(parentLP));
                         LocalOTelContextMap.remove(parentLP);
                     }
                 }));
@@ -478,7 +445,7 @@ public class BatchOffsetManager extends OffsetManager {
      * @param messageHolders Messages
      * @return Completable
      */
-    private Completable sendFailedMessagesToSqs(Vertx vertx, List<MessageHolder> messageHolders) {
+    private Completable sendFailedMessagesToSqs(List<MessageHolder> messageHolders) {
         return Single.fromCallable(() -> messageHolders
                 .stream().map(MessageHolder::getConsumerRecord)
                 .filter(record -> doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))
@@ -488,7 +455,7 @@ public class BatchOffsetManager extends OffsetManager {
                         return Completable.complete();
                     } else {
                         return messagePipeline.getPipelineManager().handleSqsRateLimitError(failedMessages)
-                                .onErrorResumeNext(err -> handleSqsSendError(vertx, messageHolders, err));
+                                .onErrorResumeNext(err -> handleSqsSendError(messageHolders, err));
                     }
                 });
 
@@ -502,7 +469,7 @@ public class BatchOffsetManager extends OffsetManager {
      * @param err            Encountered error
      * @return Completable error of encountered error
      */
-    private Completable handleSqsSendError(Vertx vertx, List<MessageHolder> messageHolders, Throwable err) {
+    private Completable handleSqsSendError(List<MessageHolder> messageHolders, Throwable err) {
         if (!MPFSqsClient.isSqsSendErrorRetryable(err)) {
             List<MessageHolder> skippedMessages = messageHolders.stream()
                     .filter(holder -> doesConsumerRecordContainHeader(holder.getConsumerRecord(),
@@ -519,7 +486,7 @@ public class BatchOffsetManager extends OffsetManager {
                     + skippedMessageIds, err);
             metricRegistry.counter(ProcessingManager.class, SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER)
                     .increment(skippedMessages.size());
-            return publishCoupledRequestMessages(vertx, messageHolders)
+            return publishCoupledRequestMessages(messageHolders)
                     .andThen(Completable.defer(() -> Completable.error(err)));
         } else {
             requeueMessages(messageHolders, err);

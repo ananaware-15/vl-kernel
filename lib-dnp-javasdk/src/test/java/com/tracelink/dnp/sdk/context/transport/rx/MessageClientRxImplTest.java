@@ -1310,7 +1310,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateStaticS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
-                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
+                        requestHolder.getOwnerId(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));
         assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertEquals(PARTITION_KEY, outgoingMessage.getPartitionGroupConfiguration().getPartitionKey());
@@ -1348,7 +1348,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateStaticS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
-                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
+                        requestHolder.getOwnerId(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));
         assertEquals(DECIDER_MESSAGE_TYPE, outgoingMessage.getMessageType());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
@@ -1378,7 +1378,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateStaticS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
-                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
+                        requestHolder.getOwnerId(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, outgoingMessage.getMessageType());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());

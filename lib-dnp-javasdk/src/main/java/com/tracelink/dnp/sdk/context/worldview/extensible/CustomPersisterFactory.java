@@ -5,6 +5,9 @@ import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 /**
  * Creates runtime custom persister implementations from module definition
  * entries.
@@ -36,6 +39,15 @@ public class CustomPersisterFactory {
         logger.debug("Creating custom persister for type {} using reference {}", config.getType(), ref);
 
         if (isJavaScript(ref)) {
+            Path persisterPath = Path.of(moduleContext.getDeployedAt(), ref);
+            if (!Files.isRegularFile(persisterPath)) {
+                logger.error("Custom persister JavaScript file does not exist for type {}: configured path={}, "
+                                + "resolved path={}",
+                        config.getType(), ref, persisterPath);
+                throw new IllegalStateException(String.format(
+                        "Custom persister does not exist for type %s on provided ref path: %s",
+                        config.getType(), ref));
+            }
             logger.debug("Creating JavaScript custom persister for type {}", config.getType());
             return new JsCustomPersisterAdapter(moduleContext, coordinator, ref);
         }
@@ -45,8 +57,16 @@ public class CustomPersisterFactory {
             logger.debug("Creating Java custom persister for type {} with class {}",
                     config.getType(), clazz.getName());
             return (CustomPersister) clazz.getDeclaredConstructor().newInstance();
+        } catch (ClassNotFoundException ex) {
+            logger.error("Custom persister Java class does not exist for type {}: class={}",
+                    config.getType(), ref, ex);
+            throw new IllegalStateException(String.format(
+                    "Custom persister does not exist for type %s on provided ref path: %s",
+                    config.getType(), ref), ex);
         } catch (ReflectiveOperationException | ClassCastException ex) {
-            throw new IllegalStateException("Failed to create custom persister: " + ref, ex);
+            throw new IllegalStateException(String.format(
+                    "Failed to create custom persister for type %s: reference=%s",
+                    config.getType(), ref), ex);
         }
     }
 

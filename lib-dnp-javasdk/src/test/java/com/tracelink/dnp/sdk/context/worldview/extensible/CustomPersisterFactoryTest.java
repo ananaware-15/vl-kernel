@@ -19,6 +19,7 @@ import org.mockito.Mockito;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
 
 /**
  * Unit tests covering runtime custom persister creation from module
@@ -70,6 +71,63 @@ public class CustomPersisterFactoryTest {
 
         new CustomPersisterFactory(Mockito.mock(ContextLogger.class))
                 .create(config, moduleContext, Mockito.mock(ApplicationCoordinator.class));
+    }
+
+    /**
+     * Covers the invalid Java custom persister use case where the configured
+     * class does not exist in the module class loader.
+     */
+    @Test
+    public void shouldFailWhenJavaPersisterClassDoesNotExist() throws Exception {
+        ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
+        ClassLoader classLoader = Mockito.mock(ClassLoader.class);
+        com.tracelink.dnp.sdk.models.moduledef.CustomPersisterDefinition config =
+                new com.tracelink.dnp.sdk.models.moduledef.CustomPersisterDefinition();
+        config.setType("LSC_SOM");
+        config.setPersister("com.example.missing.CustomPersister");
+
+        Mockito.when(moduleContext.getModuleClassLoader()).thenReturn(classLoader);
+        Mockito.doThrow(new ClassNotFoundException("com.example.missing.CustomPersister"))
+                .when(classLoader)
+                .loadClass("com.example.missing.CustomPersister");
+
+        try {
+            new CustomPersisterFactory(Mockito.mock(ContextLogger.class))
+                    .create(config, moduleContext, Mockito.mock(ApplicationCoordinator.class));
+        } catch (IllegalStateException ex) {
+            assertThat(ex.getMessage(), is("Custom persister does not exist for type LSC_SOM on provided ref path: "
+                    + "com.example.missing.CustomPersister"));
+            return;
+        }
+
+        throw new AssertionError("Expected Java custom persister creation to fail for a missing class");
+    }
+
+    /**
+     * Covers the invalid JavaScript custom persister use case where the
+     * configured file does not exist under the deployed module directory.
+     */
+    @Test
+    public void shouldFailWhenJavaScriptPersisterFileDoesNotExist() {
+        ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
+        ContextLogger logger = Mockito.mock(ContextLogger.class);
+        com.tracelink.dnp.sdk.models.moduledef.CustomPersisterDefinition config =
+                new com.tracelink.dnp.sdk.models.moduledef.CustomPersisterDefinition();
+        config.setType("LSC_SOM");
+        config.setPersister("persisters/missing-persister.js");
+
+        Mockito.when(moduleContext.getDeployedAt()).thenReturn("/tmp/non-existent-custom-persister-root");
+
+        try {
+            new CustomPersisterFactory(logger)
+                    .create(config, moduleContext, Mockito.mock(ApplicationCoordinator.class));
+        } catch (IllegalStateException ex) {
+            assertThat(ex.getMessage(), is("Custom persister does not exist for type LSC_SOM on provided ref path: "
+                    + "persisters/missing-persister.js"));
+            return;
+        }
+
+        throw new AssertionError("Expected JavaScript custom persister creation to fail for a missing file");
     }
 
     /**

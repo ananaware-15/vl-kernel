@@ -9,10 +9,13 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.wv.client.lakehouse.LakehouseQueryUtils;
+import com.tracelink.wv.client.lakehouse.LakehouseViewRewrite;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -29,8 +32,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.wv.client.lakehouse.LakehouseQueryUtils.buildInnerQueryFromBaseModel;
 import static com.tracelink.wv.utils.common.lakehouse.LakehouseUtils.executeDirect;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDDLForDb;
+import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getObjectTypeMetadata;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 // TODO - Create and Use Write and Read contexts
@@ -47,6 +52,7 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     private static final String META_DB = "lakehouse_meta";
     private static final String META_TABLE = "model_meta";
     private static final String MODEL_NAME_COLUMN = "model_name";
+    private static final String OP_QUERY = "query";
 
     /* ===== Lakehouse safe limits ===== */
     private static final int MAX_BATCH_ROWS = 10_000;
@@ -546,8 +552,57 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     }
 
     @Override
-    public Single<BulkResponse> queryRecords(Query query, ReadContext readContext) {
-        return Single.error(new UnsupportedOperationException("queryRecords is not implemented yet."));
+    public Single<BulkResponse> queryRecords(Query query, ReadContext context) {
+        long start = System.currentTimeMillis();
+        List<BulkItemResponse> items = new ArrayList<>();
+
+        return Single.fromCallable(() -> LakehouseQueryUtils.extractSingleLuceneFtsTerm(query).getSchemaId())
+                .flatMapMaybe(schemaId -> {
+                    if (schemaId == null || schemaId.isBlank()) {
+                        return Maybe.error(new IllegalArgumentException("Missing schemaId in query term"));
+                    }
+                    return getObjectTypeMetadata(schemaId, logger);
+                })
+                .map(metadata -> {
+                    String luceneFilter = LakehouseQueryUtils.extractLuceneFilter(query);
+                    if (LakehouseQueryUtils.containsSubtypeFilter(luceneFilter)) {
+                        throw new UnsupportedOperationException("Subtype lakehouse query is not implemented yet");
+                    }
+                    String innerQuery = buildInnerQueryFromBaseModel(metadata);
+                    return new LakehouseViewRewrite(innerQuery, metadata).getSelectStatement(query);
+                })
+                .flatMapSingle(sql -> {
+                    logger.debug("Lakehouse query SQL -> {}", sql);
+                    return executeDirect(sql, false);
+                })
+                .map(rowSet -> {
+                    List<Map<String, Object>> results = rowSetToList(rowSet);
+
+                    items.add(
+                            BulkItemResponse.builder()
+                                    .operation(OP_QUERY)
+                                    .affectedRows(results.size())
+                                    .returnedResults(results)
+                                    .build()
+                    );
+
+                    return new BulkResponse(items, System.currentTimeMillis() - start);
+                })
+                .onErrorReturn(ex -> failedQueryResponse(items, start, ex.getMessage()));
+    }
+
+    private BulkResponse failedQueryResponse(
+            List<BulkItemResponse> items,
+            long start,
+            String message) {
+
+        items.add(
+                BulkItemResponse.builder()
+                        .operation(OP_QUERY)
+                        .failureMessage(message)
+                        .build()
+        );
+        return new BulkResponse(items, System.currentTimeMillis() - start);
     }
 
     private Single<BulkResponse> modify(

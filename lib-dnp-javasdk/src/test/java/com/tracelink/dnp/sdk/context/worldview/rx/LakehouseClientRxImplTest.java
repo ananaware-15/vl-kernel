@@ -8,12 +8,19 @@ import com.tracelink.dnp.api.context.worldview.lakehouse.BulkItemResponse;
 import com.tracelink.dnp.api.context.worldview.lakehouse.BulkResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Clause;
+import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Predicate;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.common.lakehouse.LakehouseUtils;
 import com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseDefinition;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseField;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
 import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import io.reactivex.Maybe;
@@ -26,7 +33,9 @@ import io.vertx.sqlclient.RowSet;
 import io.vertx.sqlclient.RowIterator;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -566,5 +575,112 @@ public class LakehouseClientRxImplTest {
         assertEquals(1, response.getTotalItems());
         assertEquals(1, response.getFailedItems());
         assertTrue(response.hasFailures());
+    }
+
+    @Test
+    public void testQueryRecordsSuccess() throws Exception {
+        PowerMockito.mockStatic(LakehouseSchemaUtils.class);
+
+        Query query = mockLuceneQuery(
+                "demo-motd:tlqeObservabilityCounter",
+                "data.agentId:Prasad"
+        );
+
+        LakehouseModelMeta metadata = mock(LakehouseModelMeta.class);
+        LakehouseDefinition definition = mock(LakehouseDefinition.class);
+        LakehouseField agentIdField = mock(LakehouseField.class);
+        when(metadata.getDbName()).thenReturn("sample_db_name");
+        when(metadata.getTableName()).thenReturn("tlqeobservabilitycounter");
+        when(metadata.getLakehouseDefinition()).thenReturn(definition);
+        when(definition.getFields()).thenReturn(List.of(agentIdField));
+
+        when(agentIdField.getFieldName()).thenReturn("data.agentId");
+        when(agentIdField.getModelDataType()).thenReturn("string");
+        when(agentIdField.getLakehouseDataType()).thenReturn("string");
+        when(agentIdField.getColumnName()).thenReturn("agentid");
+        when(agentIdField.getSubFields()).thenReturn(Collections.emptyList());
+        when(agentIdField.getArrayElementField()).thenReturn(null);
+
+        when(LakehouseSchemaUtils.getObjectTypeMetadata(anyString(), any())).thenReturn(Maybe.just(metadata));
+
+        Row row = mock(Row.class);
+        when(row.size()).thenReturn(1);
+        when(row.getValue(0)).thenReturn("Prasad");
+        when(row.getColumnName(0)).thenReturn("agentid");
+
+        RowIterator<Row> iterator = mock(RowIterator.class);
+        when(iterator.hasNext()).thenReturn(true, false);
+        when(iterator.next()).thenReturn(row);
+
+        RowSet<Row> rowSet = mock(RowSet.class);
+        doReturn(iterator).when(rowSet).iterator();
+        when(rowSet.rowCount()).thenReturn(1);
+
+        AtomicReference<String> executedSql = new AtomicReference<>();
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean())).thenAnswer(invocation -> {
+            executedSql.set(invocation.getArgument(0));
+            return Single.just(rowSet);
+        });
+
+        ReadContext readContext = mock(ReadContext.class);
+
+        BulkResponse response = client.queryRecords(query, readContext).blockingGet();
+
+        assertEquals(1, response.getTotalItems());
+        assertEquals(0, response.getFailedItems());
+        assertFalse(response.hasFailures());
+        assertEquals(1, response.getItems().size());
+        assertEquals("query", response.getItems().get(0).getOperation());
+        assertTrue(response.getItems().get(0).isSuccessful());
+
+        assertEquals(
+                "SELECT * FROM (SELECT agentid AS `data.agentId` FROM sample_db_name.tlqeobservabilitycounter) lakehouse_view WHERE `data.agentId` = 'Prasad'",
+                executedSql.get()
+        );
+    }
+
+    @Test
+    public void testQueryRecordsSubtypeNotImplementedFailure() throws Exception {
+        PowerMockito.mockStatic(LakehouseSchemaUtils.class);
+
+        Query query = mockLuceneQuery(
+                "demo-motd:tlqeObservabilityCounter",
+                "data.agentId:Prasad and indexLuceneSubType:observabilityTokensByDay"
+        );
+
+        LakehouseModelMeta metadata = mock(LakehouseModelMeta.class);
+        when(LakehouseSchemaUtils.getObjectTypeMetadata(anyString(), any())).thenReturn(Maybe.just(metadata));
+
+        ReadContext readContext = mock(ReadContext.class);
+
+        BulkResponse response = client.queryRecords(query, readContext).blockingGet();
+
+        assertEquals(1, response.getTotalItems());
+        assertEquals(1, response.getFailedItems());
+        assertTrue(response.hasFailures());
+        assertEquals("query", response.getItems().get(0).getOperation());
+        assertTrue(response.getItems().get(0).getFailureMessage().contains("not implemented"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Query mockLuceneQuery(String schemaId, String luceneFilter) {
+        Query query = mock(Query.class);
+        Predicate predicate = mock(Predicate.class);
+        Term term = mock(Term.class);
+        Term.FtsInfo ftsInfo = mock(Term.FtsInfo.class);
+
+        when(query.getPredicates()).thenReturn(List.of(predicate));
+        when(query.getIncludeFields()).thenReturn(new String[0]);
+
+        when(predicate.getClauses()).thenReturn(List.of((Clause) term));
+
+        when(term.getComparisonOperator()).thenReturn(ComparisonOperator.LUCENE_FTS);
+        when(term.getSchemaId()).thenReturn(schemaId);
+        when(term.getFtsInfo()).thenReturn(ftsInfo);
+
+        when(ftsInfo.getValue()).thenReturn(luceneFilter);
+        when(ftsInfo.getSortFieldMap()).thenReturn(null);
+
+        return query;
     }
 }

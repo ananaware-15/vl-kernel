@@ -183,7 +183,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.122.0</version>
+            <version>4.119.0-integration-TL-103056-extensible-client-initialization-new-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.elasticsearch</groupId>

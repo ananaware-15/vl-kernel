@@ -1110,6 +1110,7 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID)
+                .withEnableTracing(false)
                 .withServiceId(SERVICE_ID)
                 .withStack(Map.ofEntries(Map.entry("0","header|Stack|Entry|0"),
                         Map.entry("1", "header|Stack|Entry|1"),

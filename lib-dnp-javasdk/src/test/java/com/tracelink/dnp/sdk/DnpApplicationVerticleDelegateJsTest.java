@@ -622,7 +622,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
         MPFIntermediateMessageV2 message =
-                new MPFIntermediateMessageV2(MPFBaseUtil.createMockNotificationMessage(contextLogger));
+                new MPFIntermediateMessageV2(MPFBaseUtil.createMockNotificationMessage(contextLogger))
+                        .withContextLogger(contextLogger);
         message.setContextReqs(createMPFContextReqsCarrier());
         message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\"}");
         return message;
@@ -635,7 +636,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger));
+        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))
+                .withContextLogger(contextLogger);
         message.setContextReqs(createMPFContextReqsCarrier());
         message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\",\"data\":{\"currentRetryCount\":3,\"messageProcessingId\":\"123456789\",\"initiatingMessageType\":\"app-name:decider:v1\",\"contextVariables\":[],\"errorArgs\":[]}}");
         message.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration().withParkBackOffInSeconds(12345L).withMaxRetryCount(4));
@@ -652,7 +654,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockDeciderResponseMessage(contextLogger));
+        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockDeciderResponseMessage(contextLogger))
+                .withContextLogger(contextLogger);
         message.setContextReqs(createMPFContextReqsCarrier());
         message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\",\"data\":{\"currentRetryCount\":3,\"messageProcessingId\":\"123456789\",\"initiatingMessageType\":\"app-name:decider:v1\",\"contextVariables\":[],\"errorArgs\":[]}}");
         message.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration().withParkBackOffInSeconds(12345L).withMaxRetryCount(4));
@@ -669,7 +672,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockActivityMessage(contextLogger));
+        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockActivityMessage(contextLogger))
+                .withContextLogger(contextLogger);
         message.setContextReqs(createMPFContextReqsCarrier());
         message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\"}");
         return message;

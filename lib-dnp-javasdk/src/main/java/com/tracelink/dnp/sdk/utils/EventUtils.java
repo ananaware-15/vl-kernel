@@ -177,6 +177,8 @@ public class EventUtils {
                             .withStack(Maps.newHashMap(existingHeader.getStack()))
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())
+                            .withTraceparent(existingHeader.getTraceparent())
+                            .withTracestate(existingHeader.getTracestate())
                             .withContextualOwner(existingHeader.getContextualOwner())
                             .withProcessNetworkId(existingHeader.getProcessNetworkId())
                             .withPartnerNetworkNodeId(existingHeader.getPartnerNetworkNodeId())

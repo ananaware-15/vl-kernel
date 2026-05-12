@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.RedissonClientUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -145,27 +146,7 @@ public class TLEventBusClientTest {
         redissonClient = RedissonClientRegistry.getProvider().getBlockingClient(tlRedisClientConfig).blockingGet();
 
         RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
-        RedissonClient theClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                        CircuitBreakerProxy.class,
-                        "target",
-                        redissonClient,
-                        RedissonClient.class))
-                .getOrElseGet(ex -> {
-                    System.err.println("Failed to retrieve RedissonClient from CircuitBreakerProxy: " + ex.getMessage());
-                    ex.printStackTrace();
-                    return redissonClient;
-                });
-
-        RedissonClient realClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                        RedissonMetricsProxy.class,
-                        "target",
-                        theClient,
-                        RedissonClient.class))
-                .getOrElseGet(ex -> {
-                    System.err.println("Failed to retrieve RedissonClient from RedissonRxMetricsProxy: " + ex.getMessage());
-                    ex.printStackTrace();
-                    return theClient;
-                });
+        RedissonClient realClient = RedissonClientUtils.getRedissonClientFromProxy(redissonClient, logger);
 
         // Create Redis client for OCM dedicated Redis instance.
         // For test purposes, just point the OCM dedicated instance to localhost.

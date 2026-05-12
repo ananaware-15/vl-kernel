@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -47,6 +48,7 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -54,9 +56,11 @@ import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
@@ -258,6 +262,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         doReturn(contextLogger).when(context).log();
 
         vertx = mock(Vertx.class);
+        VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
         messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
         messageClientRx = new MessageClientRxImpl(contextLogger,
                 messageClientHeaders,

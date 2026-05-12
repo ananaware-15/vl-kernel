@@ -520,9 +520,9 @@ public class RequestMessageUtils {
                             .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
                             .withSendNoResponse(isSendNoResponse);
                     if (isSendNoResponse) {
-                        message.getContext().getHeaders().setLicensePlate(trimLicensePlate(logger,
-                                header.getLicensePlate()));
-                        message.getContext().getHeaders().setStack(trimStack(logger, header.getStack()));
+                        HeadersInternalRequestHeaderV2 headers = message.getContext().getHeaders();
+                        headers.setLicensePlate(trimLicensePlate(logger, header.getLicensePlate()));
+                        headers.setStack(trimStack(logger, header.getStack()));
                     }
                     return message;
                 });

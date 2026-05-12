@@ -6,8 +6,13 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.offsetmanagement;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -20,13 +25,17 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.MessageHolder;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.map.LinkedMap;
 import org.apache.commons.lang3.tuple.Pair;
@@ -49,6 +58,8 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecor
 import static com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker.PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager.getRetryCountTagValue;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSendSpanContextByMessageProcessingIdMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.endSpan;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_RETRY_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_SEND_MESSAGE_ERROR_SKIP_COUNTER;
@@ -340,8 +351,7 @@ public class BatchOffsetManager extends OffsetManager {
     private Completable publishCoupledRequestMessages(List<MessageHolder> messageHolders) {
         return Observable.fromIterable(messageHolders)
                 .filter(holder -> CollectionUtils.isNotEmpty(holder.getOutgoingMessages()))
-                .flatMapCompletable(holder -> Completable.defer(() ->
-                                publishKafkaMessages(holder)
+                .flatMapCompletable(holder -> Completable.defer(() -> publishKafkaMessages(holder)
                                 .doOnError(err -> logger.error("Failed to publish messages to Kafka after "
                                         + "preCommitHook for message with id " + holder.getMessageProcessingId()
                                         + ", retrying.", err)))
@@ -355,11 +365,46 @@ public class BatchOffsetManager extends OffsetManager {
      * @return Completable
      */
     private Completable publishKafkaMessages(MessageHolder holder) {
+        var messageAdapter = holder.getMessageAdapter();
+        var messageLogger = messageAdapter.getMessageLogger();
+        var openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx, messageLogger);
+        var parentLP = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
+        Map<String, Message> s3KeyToMessageMap = holder.getOutgoingMessages().stream()
+                .map(wrapper -> Json.decodeValue(wrapper.getKafkaMessageJson(), Message.class)
+                        .onFailure(err -> messageLogger.warn("Failed to decode outgoing coupled request message for "
+                                + "tracing. Span will be skipped for s3MessageKey " + wrapper.getS3MessageKey(), err))
+                        .map(message -> Pair.of(wrapper.getS3MessageKey(), message)))
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .collect(Collectors.toMap(Pair::getLeft, Pair::getRight, (first, second) -> first));
+        List<MPFPayloadBase> outgoingMessages = s3KeyToMessageMap.values().stream()
+                .map(message -> (MPFPayloadBase) message)
+                .collect(Collectors.toList());
+        var processingIdToSpanContextMap = buildSendSpanContextByMessageProcessingIdMap(
+                messageAdapter, outgoingMessages, openTelemetryClient);
         return Observable.fromIterable(holder.getOutgoingMessages())
-                .flatMapCompletable(message ->
-                        MPFKafkaProducer.getInstance().publishKafkaMessage(message)
-                                .andThen(Completable.defer(() ->
-                                        MPFController.tagFileIfNeeded(holder.getMessageAdapter(), message))));
+                .flatMapCompletable(kafkaMsgWrapper -> {
+                    return MPFKafkaProducer.getInstance().publishKafkaMessage(kafkaMsgWrapper)
+                            .doOnEvent(ex -> {
+                                var outgoingMessage = s3KeyToMessageMap.get(kafkaMsgWrapper.getS3MessageKey());
+                                if (Objects.nonNull(outgoingMessage)) {
+                                    var spanContext =
+                                            processingIdToSpanContextMap.get(outgoingMessage.getMessageProcessingId());
+                                    if (Objects.nonNull(spanContext)
+                                            && Objects.nonNull(spanContext.getOperation())) {
+                                        endSpan(openTelemetryClient, messageLogger,
+                                                spanContext.getOperation(),
+                                                spanContext.getOpInfo(), ex);
+                                    }
+                                }
+                            })
+                            .andThen(Completable.defer(() ->
+                                    MPFController.tagFileIfNeeded(holder.getMessageAdapter(), kafkaMsgWrapper)));
+                }).andThen(Completable.fromAction(() -> {
+                    if (Objects.nonNull(parentLP)) {
+                        LocalOTelContextMap.remove(parentLP);
+                    }
+                }));
     }
 
     /**

@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.extensible.CustomPersisterRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -128,6 +129,80 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 .assertNoErrors();
     }
 
+    /**
+     * Covers the RX custom persister registry initialization use case without
+     * relying on handler registration.
+     */
+    @Test
+    public void testRegisterHandlersAndAppModulesRx_initializesCustomPersisterRegistry() throws Exception {
+        String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
+        ModuleContext moduleContext = createModuleContext(deployedAt);
+        VerticleMessenger messenger = VerticleMessengerBuilder.builder()
+                .withModuleContext(moduleContext).build(getClass());
+        TLApplicationVerticle verticle = spy(createTLApplicationVerticle(moduleContext, messenger));
+
+        ModuleCollection.addItems(moduleContext,
+                new MetricRegistry(moduleContext),
+                verticle.getMessenger(),
+                verticle.getCircuitBreakerRegistry());
+
+        DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
+        delegateRx.initialize(moduleContext)
+                .test()
+                .assertNoErrors();
+
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
+        TLAppScannerResults scannerResults = TLAppScannerResultsHelper.getSubset(appScanner.performScan().blockingGet(),
+                DnpApplicationVerticleDelegateRx.class);
+        Whitebox.invokeMethod(delegateRx, "initCustomPersisterRegistry", moduleContext, scannerResults);
+
+        Single.fromCallable(() -> ModuleCollection.getItem(moduleContext, CustomPersisterRegistry.class))
+                .doOnSuccess(registry -> {
+                    assertThat(registry == null, is(false));
+                    assertThat(registry.getRequired("LSC_SOM") == null, is(false));
+                    assertThat(registry.getRequired("LSC_SNX") == null, is(false));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    /**
+     * Covers the JavaScript module registration use case where custom
+     * persisters declared in module information should initialize the
+     * module-scoped registry.
+     */
+    @Test
+    public void testRegisterHandlersAndAppModulesJs_initializesCustomPersisterRegistry() {
+        String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/js";
+        ModuleContext moduleContext = createJsModuleContext(deployedAt);
+        VerticleMessenger messenger = VerticleMessengerBuilder.builder()
+                .withModuleContext(moduleContext).build(getClass());
+        TLApplicationVerticle verticle = spy(createTLApplicationVerticle(moduleContext, messenger));
+
+        ModuleCollection.addItems(moduleContext,
+                new MetricRegistry(moduleContext),
+                verticle.getMessenger(),
+                verticle.getCircuitBreakerRegistry());
+
+        DnpApplicationVerticleDelegateJs delegateJs = new DnpApplicationVerticleDelegateJs(verticle);
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
+        TLAppScannerResults scannerResults = TLAppScannerResultsHelper.getSubset(appScanner.performScan().blockingGet(),
+                DnpApplicationVerticleDelegateJs.class);
+        delegateJs.setScannerResults(scannerResults);
+        delegateJs.initialize(moduleContext)
+                .test()
+                .assertNoErrors();
+
+        Single.fromCallable(() -> ModuleCollection.getItem(moduleContext, CustomPersisterRegistry.class))
+                .doOnSuccess(registry -> {
+                    assertThat(registry == null, is(false));
+                    assertThat(registry.getRequired("LSC_SOM") == null, is(false));
+                    assertThat(registry.getRequired("LSC_SNX") == null, is(false));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
     @Test
     public void testRegisterHandlersAndAppModulesNonRx() {
         String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnp";
@@ -181,13 +256,15 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 verticle.getCircuitBreakerRegistry());
 
         DnpApplicationVerticleDelegateJs delegateJs = new DnpApplicationVerticleDelegateJs(verticle);
-        delegateJs.setScannerResults(new TLAppScannerResults());
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
+        TLAppScannerResults scannerResults = TLAppScannerResultsHelper.getSubset(appScanner.performScan().blockingGet(),
+                DnpApplicationVerticleDelegateJs.class);
+        delegateJs.setScannerResults(scannerResults);
         delegateJs.initialize(moduleContext)
                 .test()
                 .assertNoErrors();
 
-        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
-        appScanner.performScan()
+        Single.just(scannerResults)
                 .flatMapCompletable(results -> delegateJs.registerHandlersAndAppModules(moduleContext, results))
                 .doOnComplete(() -> {
                     assertThat(delegateJs.appModules.size(), is(1));

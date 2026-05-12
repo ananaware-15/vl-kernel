@@ -19,7 +19,7 @@ import java.util.Map;
 @JsClass(displayName = "ExtensibleReadResult")
 public class ExtensibleReadResultImpl implements ReadResult {
 
-    @JsonDeserialize(as = ExtensibleReadResultEntryImpl.class)
+    @JsonDeserialize(contentAs = ExtensibleReadResultEntryImpl.class)
     private List<ReadResultEntry> documents;
     private String nextPageToken;
     private Map<String, Object> responseMetadata;

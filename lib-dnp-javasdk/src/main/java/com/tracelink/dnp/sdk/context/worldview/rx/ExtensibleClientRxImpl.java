@@ -1,54 +1,56 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
+import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.sdk.context.worldview.BaseExtensibleClient;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultImpl;
-import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleSearchResultImpl;
-import io.reactivex.Maybe;
+import com.tracelink.dnp.sdk.context.worldview.extensible.CustomPersisterRegistry;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Single;
+
+import java.util.HashMap;
+import java.util.Objects;
 
 /**
  * Default reactive implementation of the extensible worldview client.
  */
-public class ExtensibleClientRxImpl extends BaseExtensibleClient implements ExtensibleClientRx {
+public class ExtensibleClientRxImpl implements ExtensibleClientRx {
+    private final ContextLogger logger;
     private final DnpContextRx dnpContextRx;
-    private String type = null;
+    private final CustomPersister persister;
+    private final String type;
 
     /**
      * Creates an extensible client.
-     *
+     * @param logger the logger used for debug tracing
      * @param dnpContextRx the dnpContextRx
-     * @param worldviewMetricRegistry the worldview metric registry
-     * @param builder the extensible client builder
+     * @param persister the resolved custom persister
+     * @param type the configured custom persister type
      */
-    public ExtensibleClientRxImpl(
-            DnpContextRx dnpContextRx,
-            WorldviewMetricRegistry worldviewMetricRegistry,
-            ExtensibleClientRxBuilder builder) {
-        super(builder.getContextLogger(),
-                builder.getDnpHeaderData(),
-                builder.getClientSchemaManager(),
-                builder.getWvAccessControls(),
-                worldviewMetricRegistry,
-                builder.getRedisClient(),
-                builder.getSolutionClient(),
-                dnpContextRx.transport().events());
-        this.dnpContextRx = dnpContextRx;
-        this.type = builder.getType();
-    }
-
-    public void setType(String type) {
+    public ExtensibleClientRxImpl(ContextLogger logger,
+                                  DnpContextRx dnpContextRx,
+                                  CustomPersister persister,
+                                  String type) {
+        this.logger = Objects.requireNonNull(logger, "logger cannot be null");
+        this.dnpContextRx = Objects.requireNonNull(dnpContextRx, "dnpContextRx cannot be null");
+        this.persister = Objects.requireNonNull(persister, "customPersister cannot be null");
         this.type = type;
+        this.logger.debug("Created ExtensibleClientRxImpl for type {}", type);
     }
 
+    /**
+     * Returns the custom persister type currently associated with the client.
+     *
+     * @return the configured custom persister type
+     */
     public String getType() {
         return type;
     }
@@ -60,9 +62,42 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
      * @return the constructed extensible client
      */
     public static ExtensibleClientRx build(ExtensibleClientRxBuilder builder) {
-        WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(ExtensibleClientRxImpl.class, builder.getModuleContext());
-        return new ExtensibleClientRxImpl(builder.getDnpContextRx(), worldviewMetricRegistry, builder);
+        CustomPersisterRegistry registry =
+                ModuleCollection.getItem(builder.getModuleContext(), CustomPersisterRegistry.class);
+
+        if (registry == null) {
+            throw new IllegalStateException("CustomPersisterRegistry is not initialized for module: "
+                    + builder.getModuleContext().getModuleName());
+        }
+
+        CustomPersister persister = registry.getRequired(builder.getType());
+        if (persister == null) {
+            throw new IllegalArgumentException("No custom persister registered for type: " + builder.getType());
+        }
+        builder.getContextLogger().debug("Building ExtensibleClientRxImpl for module {} and type {}",
+                builder.getModuleContext().getModuleName(), builder.getType());
+        return new ExtensibleClientRxImpl(builder.getContextLogger(),
+                builder.getDnpContextRx(),
+                persister,
+                builder.getType());
+    }
+
+    /**
+     * Creates a translation metadata snapshot for the current request.
+     *
+     * @return translation metadata snapshot
+     */
+    private TranslationMetadata buildTranslationMetadata() {
+        return new TranslationMetadata(new HashMap<>());
+    }
+
+    /**
+     * Creates a filtering criteria snapshot for the current request.
+     *
+     * @return filtering criteria snapshot
+     */
+    private FilteringCriteria buildFilteringCriteria() {
+        return new FilteringCriteria(new HashMap<>());
     }
 
     /**
@@ -74,8 +109,8 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
      */
     @Override
     public Single<WriteResult> upsert(String payload, WriteContext writeContext) {
-        contextLogger.info("ExtensibleClient upsert request called for type: {}", type);
-        return upsertInternal(payload, writeContext);
+        logger.debug("ExtensibleClient upsert request received for type {}", type);
+        return persister.putObject(dnpContextRx, payload, writeContext);
     }
 
     /**
@@ -87,9 +122,13 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
      */
     @Override
     public Single<SearchResult> search(Query query, ReadContext readContext) {
-        ExtensibleSearchResultImpl result = new ExtensibleSearchResultImpl();
-        dnpContextRx.log().info("ExtensibleClient search request called  for type: " + type);
-        return Single.just(result);
+        logger.debug("ExtensibleClient search request received for type {}", type);
+        return persister.search(dnpContextRx,
+                        query,
+                        buildTranslationMetadata(),
+                        buildFilteringCriteria(),
+                        readContext)
+                .map(SearchResult.class::cast);
     }
 
     /**
@@ -101,9 +140,8 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
      */
     @Override
     public Single<ReadResult> get(String id, ReadContext readContext) {
-        ExtensibleReadResultImpl result = new ExtensibleReadResultImpl();
-        dnpContextRx.log().info("ExtensibleClient get request called  for type: " + type);
-        return Single.just(result);
+        logger.debug("ExtensibleClient get request received for type {} and id {}", type, id);
+        return persister.getObject(dnpContextRx, id, readContext);
     }
 
 }

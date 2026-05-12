@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
@@ -17,6 +18,7 @@ import java.util.Map;
  */
 @JsClass(displayName = "ExtensibleSearchResult")
 public class ExtensibleSearchResultImpl implements SearchResult {
+    @JsonDeserialize(contentAs = ExtensibleReadResultEntryImpl.class)
     private List<ReadResultEntry> documents;
     private String nextPageToken;
     private Map<String, Object> responseMetadata;

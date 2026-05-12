@@ -1,0 +1,15 @@
+{
+  "modelDefinitionVersion": 1,
+  "moduleInformation": {
+    "customPersisters": [
+      {
+        "type": "LSC_SOM",
+        "persister": "com.tracelink.dnp.sdk.context.worldview.extensible.CustomPersisterRegistryIntegrationTest$TestCustomPersister"
+      },
+      {
+        "type": "LSC_SNX",
+        "persister": "com.tracelink.dnp.sdk.context.worldview.extensible.CustomPersisterFactoryTest$TestCustomPersister"
+      }
+    ]
+  }
+}

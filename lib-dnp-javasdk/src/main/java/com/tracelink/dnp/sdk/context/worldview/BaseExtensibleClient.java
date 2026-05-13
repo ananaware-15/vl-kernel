@@ -2,8 +2,10 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -11,7 +13,6 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.context.ExtensiblePipelineContext;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.chain.ExtensibleWriteRequestProcessorChain;
-import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -30,6 +31,8 @@ import java.util.Objects;
  * Shared prepare/process pipeline helpers for SDK-owned extensible clients.
  */
 public abstract class BaseExtensibleClient extends BaseWorldviewClient {
+    protected DnpContextRx dnpContextRx;
+    protected CustomPersister persister;
 
     protected BaseExtensibleClient(
             ContextLogger contextLogger,
@@ -174,7 +177,7 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                     contextLogger.debug("ExtensibleClient payload entering pipeline: {}", payload);
                     return processPipelineRequest(pipelineContext);
                 })
-                .map(contextPack -> {
+                .flatMap(contextPack -> {
                     ExtensiblePipelineContext pipelineContext =
                             (ExtensiblePipelineContext) contextPack.getPipelineRequestContextList().get(0);
                     if (pipelineContext.getAction() == FactGenerator.Action.UPDATE) {
@@ -186,7 +189,7 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                                         + "Object is getting stored for key: {}", pipelineContext.getObjectId());
                     }
                     contextLogger.debug("ExtensibleClient dummy persisted payload: {}", payload);
-                    return (WriteResult) new ExtensibleWriteResultImpl();
+                    return persister.putObject(dnpContextRx, payload, pipelineContext.getWriteContext());
                 });
     }
 

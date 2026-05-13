@@ -2,6 +2,9 @@ package com.tracelink.dnp.sdk.context.worldview.extensible;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
@@ -13,10 +16,15 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResul
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ExtensibleClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.models.moduledef.CustomPersisterDefinition;
 import com.tracelink.dnp.sdk.models.moduledef.ModuleInformation;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.reactivex.Single;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -44,6 +52,14 @@ public class CustomPersisterRegistryIntegrationTest {
         ClassLoader classLoader = Mockito.mock(ClassLoader.class);
         DnpContextRx context = Mockito.mock(DnpContextRx.class);
         ContextLogger logger = Mockito.mock(ContextLogger.class);
+        DnpHeaderData dnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        ClientSchemaManager clientSchemaManager = Mockito.mock(ClientSchemaManager.class);
+        WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
+        WorldviewMetricRegistry worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
+        RedisClient redisClient = Mockito.mock(RedisClient.class);
+        SolutionClient solutionClient = Mockito.mock(SolutionClient.class);
+        TransportClientRx transportClientRx = Mockito.mock(TransportClientRx.class);
+        EventClientRx eventClientRx = Mockito.mock(EventClientRx.class);
         ModuleInformation moduleInformation = new ModuleInformation();
         CustomPersisterDefinition customPersisterDefinition = new CustomPersisterDefinition();
         customPersisterDefinition.setType("LSC_SOM");
@@ -56,16 +72,28 @@ public class CustomPersisterRegistryIntegrationTest {
                 .when(classLoader)
                 .loadClass(TestCustomPersister.class.getName());
         Mockito.when(context.log()).thenReturn(logger);
+        Mockito.when(context.solution()).thenReturn(solutionClient);
+        Mockito.when(solutionClient.id()).thenReturn("solution-1");
+        Mockito.when(context.transport()).thenReturn(transportClientRx);
+        Mockito.when(transportClientRx.events()).thenReturn(eventClientRx);
+        Mockito.when(dnpHeaderData.getOwnerId()).thenReturn("owner-1");
+        Mockito.when(dnpHeaderData.getContextualOwner()).thenReturn("owner-1");
+        Mockito.when(dnpHeaderData.getAppName()).thenReturn("");
+        Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("");
+        Mockito.when(dnpHeaderData.getProcessNetworkId()).thenReturn("");
+
+        String payload = "{\"id\":\"extensible-doc-1\",\"name\":\"extensible test document\"}";
 
         try {
             CustomPersisterRegistry registry = new CustomPersisterRegistryInitializer(logger)
                     .initialize(moduleContext, moduleInformation, Mockito.mock(ApplicationCoordinator.class));
 
             ExtensibleClientRxImpl client = new ExtensibleClientRxImpl(logger, context,
-                    registry.getRequired("LSC_SOM"), "LSC_SOM");
+                    registry.getRequired("LSC_SOM"), "LSC_SOM", dnpHeaderData, clientSchemaManager,
+                    wvAccessControls, worldviewMetricRegistry, redisClient, solutionClient);
 
             assertThat(client.get("id-1", ReadContext.builder().build()).blockingGet(), is(READ_RESULT));
-            assertThat(client.upsert("payload", WriteContext.builder().build()).blockingGet(), is(WRITE_RESULT));
+            assertThat(client.upsert(payload, WriteContext.builder().build()).blockingGet(), is(WRITE_RESULT));
             Query query = Mockito.mock(Query.class);
             assertThat(client.search(query, ReadContext.builder().build()).blockingGet(), is(SEARCH_RESULT));
         } finally {

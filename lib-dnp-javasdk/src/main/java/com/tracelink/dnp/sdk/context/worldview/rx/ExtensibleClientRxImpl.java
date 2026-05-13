@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
@@ -12,20 +14,27 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResu
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseExtensibleClient;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.extensible.CustomPersisterRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.reactivex.Single;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Objects;
 
 /**
  * Default reactive implementation of the extensible worldview client.
  */
-public class ExtensibleClientRxImpl implements ExtensibleClientRx {
-    private final ContextLogger logger;
-    private final DnpContextRx dnpContextRx;
-    private final CustomPersister persister;
+public class ExtensibleClientRxImpl extends BaseExtensibleClient implements ExtensibleClientRx {
     private final String type;
 
     /**
@@ -38,12 +47,25 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
     public ExtensibleClientRxImpl(ContextLogger logger,
                                   DnpContextRx dnpContextRx,
                                   CustomPersister persister,
-                                  String type) {
-        this.logger = Objects.requireNonNull(logger, "logger cannot be null");
+                                  String type,
+                                  DnpHeaderData dnpHeaderData,
+                                  ClientSchemaManager clientSchemaManager,
+                                  WvAccessControls wvAccessControls,
+                                  WorldviewMetricRegistry worldviewMetricRegistry,
+                                  RedisClient redisClient,
+                                  SolutionClient solutionClient) {
+        super(logger,
+                dnpHeaderData,
+                clientSchemaManager,
+                wvAccessControls,
+                worldviewMetricRegistry,
+                redisClient,
+                solutionClient,
+                dnpContextRx.transport() != null ? dnpContextRx.transport().events() : null);
         this.dnpContextRx = Objects.requireNonNull(dnpContextRx, "dnpContextRx cannot be null");
         this.persister = Objects.requireNonNull(persister, "customPersister cannot be null");
         this.type = type;
-        this.logger.debug("Created ExtensibleClientRxImpl for type {}", type);
+        contextLogger.debug("Created ExtensibleClientRxImpl for type {}", type);
     }
 
     /**
@@ -76,10 +98,18 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
         }
         builder.getContextLogger().debug("Building ExtensibleClientRxImpl for module {} and type {}",
                 builder.getModuleContext().getModuleName(), builder.getType());
-        return new ExtensibleClientRxImpl(builder.getContextLogger(),
+        return new ExtensibleClientRxImpl(
+                builder.getContextLogger(),
                 builder.getDnpContextRx(),
                 persister,
-                builder.getType());
+                builder.getType(),
+                builder.getDnpHeaderData(),
+                builder.getClientSchemaManager(),
+                builder.getWvAccessControls(),
+                new WorldviewMetricRegistry(ExtensibleClientRxImpl.class, builder.getModuleContext()),
+                builder.getRedisClient(),
+                builder.getSolutionClient()
+        );
     }
 
     /**
@@ -109,8 +139,8 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      */
     @Override
     public Single<WriteResult> upsert(String payload, WriteContext writeContext) {
-        logger.debug("ExtensibleClient upsert request received for type {}", type);
-        return persister.putObject(dnpContextRx, payload, writeContext);
+        contextLogger.debug("ExtensibleClient upsert request received for type {}", type);
+        return upsertInternal(payload, writeContext);
     }
 
     /**
@@ -122,7 +152,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      */
     @Override
     public Single<SearchResult> search(Query query, ReadContext readContext) {
-        logger.debug("ExtensibleClient search request received for type {}", type);
+        contextLogger.debug("ExtensibleClient search request received for type {}", type);
         return persister.search(dnpContextRx,
                         query,
                         buildTranslationMetadata(),
@@ -140,7 +170,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      */
     @Override
     public Single<ReadResult> get(String id, ReadContext readContext) {
-        logger.debug("ExtensibleClient get request received for type {} and id {}", type, id);
+        contextLogger.debug("ExtensibleClient get request received for type {} and id {}", type, id);
         return persister.getObject(dnpContextRx, id, readContext);
     }
 

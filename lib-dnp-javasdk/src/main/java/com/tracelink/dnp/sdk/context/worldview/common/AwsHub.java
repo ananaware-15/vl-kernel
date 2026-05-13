@@ -399,6 +399,8 @@ public class AwsHub implements SchemaRepoObserver {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName, VDB_SCHEMAS_KEY);
             } else if (schemaType == SchemaType.LAKEHOUSE) {
                 schemas = schemasRepo.getListOfLakehouseSchemasForAppNonRx(appName, LH_SCHEMAS_KEY);
+            } else if (schemaType == SchemaType.WEC) {
+                schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
             }
             refreshSchemasHelper(clientSchemaManager, schemas);
         }
@@ -417,7 +419,8 @@ public class AwsHub implements SchemaRepoObserver {
             var schemas = newItems.entrySet().stream()
                     .filter(entry -> {
                         logger.debug("loadNewSchemas entry.getKey():{}", entry.getKey());
-                        if (schemaType.equals(SchemaType.S3) || schemaType.equals(SchemaType.TLDB)) {
+                        if (schemaType.equals(SchemaType.S3) || schemaType.equals(SchemaType.TLDB)
+                                || schemaType.equals(SchemaType.WEC)) {
                             return entry.getKey().startsWith(TYPES_KEY)
                                     || entry.getKey().startsWith(RELATIONSHIPS_KEY);
                         } else if (schemaType.equals(SchemaType.VECTOR)) {

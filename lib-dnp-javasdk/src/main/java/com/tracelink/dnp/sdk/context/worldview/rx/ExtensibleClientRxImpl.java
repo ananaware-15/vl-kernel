@@ -39,10 +39,17 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
 
     /**
      * Creates an extensible client.
+     *
      * @param logger the logger used for debug tracing
      * @param dnpContextRx the dnpContextRx
      * @param persister the resolved custom persister
      * @param type the configured custom persister type
+     * @param dnpHeaderData worldview header data for the current request
+     * @param clientSchemaManager schema manager used by worldview base flow
+     * @param wvAccessControls worldview access-control helper
+     * @param worldviewMetricRegistry worldview metrics registry
+     * @param redisClient redis client used by worldview base flow
+     * @param solutionClient solution client for current solution context
      */
     public ExtensibleClientRxImpl(ContextLogger logger,
                                   DnpContextRx dnpContextRx,

@@ -10,6 +10,7 @@ public class ModuleInformation {
     private ModuleStyle moduleStyle;
     private String moduleFileName = StringUtils.EMPTY;
     private DataObject dataObjects = new DataObject();
+    private List<CustomPersisterDefinition> customPersisters = Lists.newArrayList();
     private List<String> customActions = Lists.newArrayList();
     private ModuleUses uses = new ModuleUses();
     private List<String> enforcementPoints = Lists.newArrayList();
@@ -47,6 +48,14 @@ public class ModuleInformation {
 
     public void setDataObjects(DataObject dataObjects) {
         this.dataObjects = dataObjects;
+    }
+
+    public List<CustomPersisterDefinition> getCustomPersisters() {
+        return customPersisters;
+    }
+
+    public void setCustomPersisters(List<CustomPersisterDefinition> customPersisters) {
+        this.customPersisters = customPersisters;
     }
 
     public List<String> getCustomActions() {

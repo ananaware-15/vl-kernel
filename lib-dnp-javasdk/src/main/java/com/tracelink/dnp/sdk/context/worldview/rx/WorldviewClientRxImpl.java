@@ -16,15 +16,28 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.JavaProxyUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class WorldviewClientRxImpl implements WorldviewClientRx {
+
+    private final DnpContextRx dnpContextRx;
+    private final ModuleContext moduleContext;
+    private final Vertx vertx;
+    private final TLAuthzTokenClient tokenClient;
+    private final RedisClient redisClientRef;
+    private final boolean isLinking;
 
     private final AthenaClientRx athenaClient;
     private final DynamoClientRx dynamoClient;
@@ -37,13 +50,18 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final S3ClientRx s3Client;
     private final TLDBClientRx tldbClient;
     private final TLS3ClientRx tls3Client;
-    private final ExtensibleClientRx extensibleClientRx;
-    private final Consumer<String> setExtensibleClientType;
     private final Consumer<String> changeOwnerId;
     private final Consumer<String> changeContextualOwnerId;
     private final Supplier<S3ClientRxImpl> rawS3Client;
 
     private WorldviewClientRxImpl(WALRxClientBuilder builder) {
+        this.dnpContextRx = builder.dnpContextRx;
+        this.moduleContext = builder.moduleContext;
+        this.vertx = builder.vertx;
+        this.tokenClient = builder.tokenClient;
+        this.redisClientRef = builder.redisClientRef;
+        this.isLinking = builder.isLinking;
+
         this.athenaClient = getProxy(builder.athenaClient, AthenaClientRx.class);
         this.dynamoClient = getProxy(builder.dynamoClient, DynamoClientRx.class);
         this.esClient = getProxy(builder.esClient, ElasticsearchClientRx.class);
@@ -55,13 +73,6 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.tls3Client = getProxy(builder.tls3Client, TLS3ClientRx.class);
         this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
         this.lakehouseClientRx = getProxy(builder.lakehouseClientRx, LakehouseClientRx.class);
-        this.extensibleClientRx = getProxy(builder.extensibleClient, ExtensibleClientRx.class);
-
-        this.setExtensibleClientType = (type) -> {
-            if (builder.extensibleClient instanceof ExtensibleClientRxImpl) {
-                ((ExtensibleClientRxImpl) builder.extensibleClient).setType(type);
-            }
-        };
 
         changeOwnerId = (ownerToBe) -> {
             S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) builder.s3Client;
@@ -89,20 +100,19 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
                                   Headers headers,
                                   ContextLogger logger) {
 
+        this.dnpContextRx = context;
+        this.moduleContext = ((WorldviewClientRxImpl) client).moduleContext;
+        this.vertx = ((WorldviewClientRxImpl) client).vertx;
+        this.tokenClient = ((WorldviewClientRxImpl) client).tokenClient;
+        this.redisClientRef = ((WorldviewClientRxImpl) client).redisClientRef;
+        this.isLinking = ((WorldviewClientRxImpl) client).isLinking;
+
         // These clients don't exist yet so no need to do anything fancy
         this.athenaClient = client.athena();
         this.dynamoClient = client.dynamo();
         this.glueClient = client.glue();
         this.redisClient = client.redis();
         this.redshiftClient = client.redshift();
-        ExtensibleClientRx rawExtensibleClient = getProxyTarget(client.extensible(null),
-                ExtensibleClientRx.class, logger);
-        this.extensibleClientRx = getProxy(rawExtensibleClient, ExtensibleClientRx.class);
-        this.setExtensibleClientType = (type) -> {
-            if (rawExtensibleClient instanceof ExtensibleClientRxImpl) {
-                ((ExtensibleClientRxImpl) rawExtensibleClient).setType(type);
-            }
-        };
 
         // Clone ES client
         ElasticsearchClientRx esClient = getProxyTarget(client.elasticsearch(), ElasticsearchClientRx.class, logger);
@@ -237,8 +247,22 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
      */
     @Override
     public ExtensibleClientRx extensible(String type) {
-        setExtensibleClientType.accept(type);
-        return extensibleClientRx;
+        ExtensibleClientRx extensibleClientRx = new ExtensibleClientRxBuilder()
+                .withVertx(vertx)
+                .withDnpContextRx(dnpContextRx)
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
+                .withContextLogger(dnpContextRx.log())
+                .withSolutionClient(dnpContextRx.solution())
+                .withRedisClient(redisClientRef)
+                .withWvAccessControls(WvAccessControls.create(tokenClient,
+                        isLinking,
+                        moduleContext.getLinkingOff(),
+                        dnpContextRx.log(),
+                        false))
+                .withType(type)
+                .build();
+        return getProxy(extensibleClientRx, ExtensibleClientRx.class);
     }
 
     public void changeOwnerId(String ownerToBe) {
@@ -280,6 +304,13 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
     public static final class WALRxClientBuilder {
 
+        private DnpContextRx dnpContextRx;
+        private ModuleContext moduleContext;
+        private Vertx vertx;
+        private TLAuthzTokenClient tokenClient;
+        private RedisClient redisClientRef;
+        private boolean isLinking;
+
         private AthenaClientRx athenaClient;
         private DynamoClientRx dynamoClient;
         private ElasticsearchClientRx esClient;
@@ -291,7 +322,6 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         private TLDBClientRx tldbClient;
         private TLS3ClientRx tls3Client;
         private LakehouseClientRx lakehouseClientRx;
-        private ExtensibleClientRx extensibleClient;
 
         private WALRxClientBuilder() {
         }
@@ -351,14 +381,33 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
             return this;
         }
 
-        /**
-         * Sets the extensible client to include in the worldview client.
-         *
-         * @param extensibleClient the extensible client
-         * @return this builder
-         */
-        public WALRxClientBuilder withExtensibleClient(ExtensibleClientRx extensibleClient) {
-            this.extensibleClient = extensibleClient;
+        public WALRxClientBuilder withDnpContextRx(DnpContextRx dnpContextRx) {
+            this.dnpContextRx = dnpContextRx;
+            return this;
+        }
+
+        public WALRxClientBuilder withModuleContext(ModuleContext moduleContext) {
+            this.moduleContext = moduleContext;
+            return this;
+        }
+
+        public WALRxClientBuilder withVertx(Vertx vertx) {
+            this.vertx = vertx;
+            return this;
+        }
+
+        public WALRxClientBuilder withTokenClient(TLAuthzTokenClient tokenClient) {
+            this.tokenClient = tokenClient;
+            return this;
+        }
+
+        public WALRxClientBuilder withRedisClient(RedisClient redisClient) {
+            this.redisClientRef = redisClient;
+            return this;
+        }
+
+        public WALRxClientBuilder withLinking(boolean isLinking) {
+            this.isLinking = isLinking;
             return this;
         }
 

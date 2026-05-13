@@ -43,6 +43,23 @@ public class JavaDefinitionReaderTest {
     }
 
     @Test
+    public void testOnlyCustomPersisters() {
+        ModuleContext context = createModuleContext("onlyCustomPersister");
+        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().size(), is(2));
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().get(0).getType(),
+                is("LSC_SOM"));
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().get(0).getPersister(),
+                is("com.tracelink.dnp.sdk.context.worldview.extensible."
+                        + "CustomPersisterRegistryIntegrationTest$TestCustomPersister"));
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().get(1).getType(),
+                is("LSC_SNX"));
+        assertThat(reader.moduleDefinition.getModuleInformation().getCustomPersisters().get(1).getPersister(),
+                is("com.tracelink.dnp.sdk.context.worldview.extensible."
+                        + "CustomPersisterFactoryTest$TestCustomPersister"));
+    }
+
+    @Test
     public void testNoModuleInfo() {
         ModuleContext context = createModuleContext("noModuleInfo");
         JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
@@ -119,7 +136,7 @@ public class JavaDefinitionReaderTest {
                 .assertNoErrors();
 
         reader.findErrorMessageHandlers()
-                .doOnSuccess(records -> assertThat(records.size(), is( numErrorMessages)))
+                .doOnSuccess(records -> assertThat(records.size(), is(numErrorMessages)))
                 .test()
                 .assertNoErrors();
     }

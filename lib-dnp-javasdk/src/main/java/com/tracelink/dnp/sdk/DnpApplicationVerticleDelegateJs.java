@@ -60,6 +60,8 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     @Override
     protected Completable onInitialize() {
         return super.onInitialize()
+                .andThen(Completable.fromAction(() -> initCustomPersisterRegistry(parent.moduleContext,
+                        scannerResults)))
                 .andThen(Single.defer(this::createStartupContext)
                         .flatMapCompletable(contextJs -> initHotReload()
                                 .andThen(Completable.defer(() -> initDebugging(contextJs)))));

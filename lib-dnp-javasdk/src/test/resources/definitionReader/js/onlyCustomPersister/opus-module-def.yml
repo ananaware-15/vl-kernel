@@ -1,0 +1,6 @@
+moduleInformation:
+  customPersisters:
+    - type: LSC_SOM
+      persister: persisters/lsc-som-persister.js
+    - type: LSC_SNX
+      persister: persisters/lsc-snx-persister.js

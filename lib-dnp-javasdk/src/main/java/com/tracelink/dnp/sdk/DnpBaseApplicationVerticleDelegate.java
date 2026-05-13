@@ -15,6 +15,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
+import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.appregister.ProxyEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
@@ -22,6 +23,8 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.extensible.CustomPersisterRegistryInitializer;
+import com.tracelink.dnp.sdk.context.worldview.extensible.CustomPersisterRegistry;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -49,6 +52,7 @@ import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
@@ -134,7 +138,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         JsonObject config = new JsonObject(moduleContext.getConfigMap());
 
-        return registerApplicationModules(moduleContext, scannerResults.getAppModules())
+        return Completable.fromAction(() -> initCustomPersisterRegistry(moduleContext, scannerResults))
+                .andThen(registerApplicationModules(moduleContext, scannerResults.getAppModules()))
                 .doOnError(err -> logRegisterError("modules", err))
                 .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModules))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
@@ -174,6 +179,37 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("post registration", err))
                 .doOnComplete(() -> defaultLogger.info("Finished registering application module and handlers"));
+    }
+
+    /**
+     * Initializes the module-scoped custom persister registry from the scanned
+     * module definition.
+     *
+     * @param moduleContext the module being registered
+     * @param scannerResults the scanner results containing the module scan record
+     */
+    protected void initCustomPersisterRegistry(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+        if (ModuleCollection.getItem(moduleContext, CustomPersisterRegistry.class) != null) {
+            defaultLogger.debug("Custom persister registry already initialized for module {}",
+                    moduleContext.getModuleName());
+            return;
+        }
+
+        var moduleInformation = (scannerResults == null ? new TLAppScannerResults() :
+                scannerResults).getAppModules().stream()
+                .filter(ModuleScanRecord.class::isInstance)
+                .map(ModuleScanRecord.class::cast)
+                .map(ModuleScanRecord::getModuleAnnotation)
+                .findFirst()
+                .orElse(null);
+
+        int customPersisterCount = moduleInformation == null || moduleInformation.getCustomPersisters() == null
+                ? 0 : moduleInformation.getCustomPersisters().size();
+        defaultLogger.debug("Initializing custom persister registry for module {} with {} configured persister(s)",
+                moduleContext.getModuleName(), customPersisterCount);
+
+        new CustomPersisterRegistryInitializer(defaultLogger)
+                .initialize(moduleContext, moduleInformation, parent.getApplicationCoordinator());
     }
 
     private void logRegisterError(String msgSuffix, Throwable err) {

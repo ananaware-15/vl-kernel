@@ -178,7 +178,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(messageClient.getMpfVersion()).thenReturn(MPFVersion.V2);
         metrics = mock(MetricClient.class);
         when(context.metric()).thenReturn(metrics);
-        when(metrics.timer(any(), anyString(), anyList())).thenReturn(timer);
+        when(metrics.timer(any(), anyString(), anyList(), anyBoolean())).thenReturn(timer);
         counter = mock(Counter.class);
         when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
         when(headers.message()).thenReturn(messageHeaders);
@@ -206,6 +206,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(WorldviewWorkflowHelper.isBtpaOperationStatus(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.updateTransactionInS3WithUpdatedDataVersion(any(), any(), any()))
                 .thenReturn(Single.just(mockWriteResult()));
+        when(WorldviewWorkflowHelper.handleIdempotencyCheck(any(), any(), any(), any(), any())).thenReturn(Single.just(
+                new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)));
+        when(WorldviewWorkflowHelper.buildKeyRelativeWithUuid(any(), any(), anyBoolean()))
+                .thenReturn("tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000-uuid");
 
         PowerMockito.mockStatic(Utils.class);
         when(Utils.hasField(any(), anyString())).thenCallRealMethod();
@@ -345,6 +349,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     @Test
     public void testFirstTimeCallIsFoundInS3() {
         mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        mpfIntermediateMessage.getMessage().setMessageProcessingId("test-workflow:automaticWorkflows-PROCESS-95e44fbc-484f-11f1-86b2-4dd15f520079");
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.SUBMITTED.value());
         transformablePayload.remove(JsonAttributes.SCHEMA_ID);
@@ -353,6 +358,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()
+                .assertValue(response -> response.getRequestList().getFirst().getMessageOptions().getMpfS3TagFile().isShouldAppendTag())
+                .assertValue(response -> response.getRequestList().getFirst().getMessageOptions().getMpfS3TagFile().getS3Key()
+                        .equals("tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000-uuid"))
+                .assertValue(response -> response.getRequestList().getFirst().getMessageOptions().getMpfS3TagFile().getS3TypeEnum().
+                        equals(S3TypeEnum.STATIC))
                 .assertValue(response -> 1 == response.getRequestList().size())
                 .assertValue(response -> {
                     TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
@@ -368,6 +378,18 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertValue(response -> 5 == TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get().getInteger(JsonAttributes.DATA_VERSION));
         verify(s3ClientRx, times(1)).getModeledObject(eq(S3TypeEnum.STATIC), any(), any());
+    }
+
+    @Test
+    public void testVerifyIdempotencyIfSameMessageKeyIsReplyAgain() {
+        when(WorldviewWorkflowHelper.handleIdempotencyCheck(any(), any(), any(), any(), any())).thenReturn(Single.just(
+                new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE)));
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response ->
+                        TLDeciderReturnV2.ActionType.IGNORE_DUPLICATE.equals(response.getActionType()));
     }
 
     @Test

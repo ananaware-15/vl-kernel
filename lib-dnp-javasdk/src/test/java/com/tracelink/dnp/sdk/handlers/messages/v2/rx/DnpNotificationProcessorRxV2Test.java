@@ -10,6 +10,7 @@ import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -59,6 +60,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -71,7 +73,9 @@ import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.schedulers.TestScheduler;
+import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.Json;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.AfterClass;
@@ -261,11 +265,15 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
                     return Single.fromCallable(() -> MPFS3Helper.generateTransferS3KeyForV2Message(message.getMessageProcessingId(),
-                            message.getContext().getHeaders().getContext().getOwnerId(), message.getMessageProcessingStartedTime(),
+                            message.getContext().getHeaders().getContext().getOwnerId(),
                             message.getContext().getHeaders().getDataspace()));
                 });
 
         Vertx vertx = mock(Vertx.class);
+        VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
         JsonObject moduleConfig = mock(JsonObject.class);
         pipeline = mock(TLMessagePipeline.class);
         when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
@@ -631,7 +639,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         new Data().withDestinationTLRegion(OTHER_REGION).withAppS3Message(Json.encode(forwardingMessage))
                 ));
         mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
-
         when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 

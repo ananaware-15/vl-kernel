@@ -35,7 +35,7 @@ public class PolyglotFeatureFlagClientProvider {
         if (featureFlagClient == null) {
             synchronized (LOCK) {
                 if (featureFlagClient == null) {
-                    result = provider.createRx(context.contextRx())
+                    result = provider.createRx()
                             .doOnSuccess(client -> featureFlagClient = client)
                             .ignoreElement();
                 }
@@ -47,7 +47,7 @@ public class PolyglotFeatureFlagClientProvider {
     }
 
     /**
-     * Check if provided feature flag is enabled or disabled.
+     * Check if the provided feature flag is enabled or disabled.
      *
      * @param key          – The unique key of the feature flag
      * @param defaultValue – The default value of the flag, to be used if the key is not found
@@ -56,17 +56,12 @@ public class PolyglotFeatureFlagClientProvider {
      */
     @PolyglotHostAccess
     public static boolean check(String key, boolean defaultValue, DnpContextJs context) {
-        if (featureFlagClient == null) {
-            var ex = new BadRequestException("Feature Flag client not initialized");
-            var value = JavaScriptErrorUtils.javaExceptionToError(
-                    context.getPolyglotContext(), context.log(), ex, StringUtils.EMPTY);
-            throw value.throwException();
-        }
-        return featureFlagClient.check(key, defaultValue, context.contextRx());
+        throwIfClientNull(context);
+        return featureFlagClient.check(key, defaultValue);
     }
 
     /**
-     * Check if provided feature flag exists.
+     * Check if the provided feature flag exists.
      *
      * @param key     – The unique key of the feature flag
      * @param context - DNP context
@@ -74,13 +69,17 @@ public class PolyglotFeatureFlagClientProvider {
      */
     @PolyglotHostAccess
     public static boolean isExist(String key, DnpContextJs context) {
+        throwIfClientNull(context);
+        return featureFlagClient.isExist(key);
+    }
+
+    private static void throwIfClientNull(DnpContextJs context) {
         if (featureFlagClient == null) {
             var ex = new BadRequestException("Feature Flag client not initialized");
             var value = JavaScriptErrorUtils.javaExceptionToError(
                     context.getPolyglotContext(), context.log(), ex, StringUtils.EMPTY);
             throw value.throwException();
         }
-        return featureFlagClient.isExist(context.contextRx(), key);
     }
 
     @VisibleForTesting

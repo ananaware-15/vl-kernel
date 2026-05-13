@@ -59,6 +59,7 @@ import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
@@ -103,6 +104,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardi
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.WAS_TRANSACTION_IN_ERROR_STATE;
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class MPFErrorHandlingUtil {
@@ -753,7 +755,7 @@ public class MPFErrorHandlingUtil {
                                     messageService, messageInError,
                                     messageInError, latestMessage, messageV2.getUpdatedHeader(),
                                     MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                                    currentRetryCount, err, moduleContext, wasHandlerInvoked));
+                                    currentRetryCount, err, moduleContext, wasHandlerInvoked, mpfS3Helper));
                 });
     }
 
@@ -1002,7 +1004,7 @@ public class MPFErrorHandlingUtil {
                     messageV2.getMessage(), originalRequestMessage, latestRequestMessage, messageV2.getUpdatedHeader(),
                     getTranslateClient(messageV2, disableTranslate),
                     originalRequestMessage.getCurrentRetryCount() + 1, err, moduleContext,
-                    wasHandlerInvoked);
+                    wasHandlerInvoked, mpfS3Helper);
         } else {
             messageV2.getContextLogger()
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
@@ -1110,10 +1112,11 @@ public class MPFErrorHandlingUtil {
                                                         HeadersInternalRequestHeaderV2 updatedHeader,
                                                         Optional<TranslateClient> translateClient,
                                                         int currentRetryCount, Throwable error,
-                                                        ModuleContext moduleContext, boolean wasHandlerInvoked) {
+                                                        ModuleContext moduleContext, boolean wasHandlerInvoked,
+                                                         MPFS3Helper mpfs3Helper) {
         return createMpfErrorResponseMessage(logger, messageService, false, messageInError,
                 originalRequestMessage, latestRequestMessage, updatedHeader,
-                translateClient, currentRetryCount, error, moduleContext, wasHandlerInvoked);
+                translateClient, currentRetryCount, error, moduleContext, wasHandlerInvoked, mpfs3Helper);
     }
 
     /**
@@ -1170,7 +1173,7 @@ public class MPFErrorHandlingUtil {
                         errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(),
                                 true, unwrappedMessage, unwrappedMessage, unwrappedMessage,
                                 messageInError.getContext().getHeaders(), Optional.empty(),
-                                0, error, moduleContext, true)
+                                0, error, moduleContext, true, mpfs3Helper)
                                 .map(message -> updateRegionsForDLQErrorResponse(unwrappedMessage, message));
                     }
                     return errorMessage;
@@ -1219,23 +1222,47 @@ public class MPFErrorHandlingUtil {
                                                                  Optional<TranslateClient> translateClient,
                                                                  int currentRetryCount, Throwable error,
                                                                  ModuleContext moduleContext,
-                                                                 boolean wasHandlerInvoked) {
+                                                                 boolean wasHandlerInvoked, MPFS3Helper mpfs3Helper) {
         boolean isMessageInErrorResponse = messageInError.getMessageClass().isResponse
                 || messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
         MessageError messageError = getMessageError(error, moduleContext);
         HeadersInternalRequestHeaderV2 headerToUse = Optional.ofNullable(updatedHeader).orElse(
                 messageInError.getContext().getHeaders());
+
+        // Preserve original business context for ERROR_RESPONSE in case it was modified before error occurred
+        headerToUse.setBusinessObject(messageInError.getContext().getHeaders().getBusinessObject());
+
         if (!wasHandlerInvoked) {
             CallStackUtils.pushMessageToCallStack(moduleContext, logger, messageInError, headerToUse);
         }
+        String transactionObjectId = StringUtils.isNotBlank(originalRequestMessage.getTransactionObjectId())
+                ? originalRequestMessage.getTransactionObjectId()
+                : messageInError.getTransactionObjectId();
+
         EnvironmentManagerMpfErrorPayloadV2 errorPayload = getMPFErrorPayload(
                 isMessageInErrorResponse ? originalRequestMessage : messageInError,
                 messageError, currentRetryCount);
+
         // DLQ error response message
         if (isMessageForDlq) {
             trimLegacyDlqMessagePayload(errorPayload, messageError);
         }
-        return MultiRegionMessageUtils.getCurrentTLRegion(logger)
+
+        return Maybe.fromCallable(() -> messageInError.getTransactionObjectId())
+                .filter(StringUtils::isNotBlank)
+                .flatMap(id -> mpfs3Helper.getTransactionWorkflowObject(messageInError,
+                        moduleContext.getApplicationName()))
+                .map(workflowObject -> {
+                    errorPayload.withAdditionalProperty(JsonAttributes.PROCESS_STATUS,
+                            workflowObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                                    .getString(JsonAttributes.PROCESS_STATUS));
+                    errorPayload.withAdditionalProperty(WAS_TRANSACTION_IN_ERROR_STATE, Boolean.parseBoolean(
+                            String.valueOf(workflowObject.getValue(WAS_TRANSACTION_IN_ERROR_STATE, false))));
+                    return errorPayload;
+                })
+                .defaultIfEmpty(errorPayload)
+                .toSingle()
+                .flatMap(ign -> MultiRegionMessageUtils.getCurrentTLRegion(logger))
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
                         .map(redisMessageType -> {
                             Message message = MessageUtils.createResponseMessage(logger,
@@ -1252,7 +1279,7 @@ public class MPFErrorHandlingUtil {
                                             translateClient,
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
-                                            originalRequestMessage.getTransactionObjectId(),
+                                            transactionObjectId,
                                             originalRequestMessage.getRetrialConfiguration(),
                                             originalRequestMessage.getParentProcessingId(),
                                             null)

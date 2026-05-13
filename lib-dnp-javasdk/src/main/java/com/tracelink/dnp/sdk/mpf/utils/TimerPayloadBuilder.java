@@ -32,6 +32,7 @@ public class TimerPayloadBuilder {
     private String licensePlate;
     private String localizationCode;
     private String processNetworkIdentifier;
+    private String businessObject;
     private String contextualOwner;
     private String ownerIdentifier;
     private String stack;
@@ -67,6 +68,11 @@ public class TimerPayloadBuilder {
 
     public TimerPayloadBuilder withProcessNetworkIdentifier(String processNetworkIdentifier) {
         this.processNetworkIdentifier = processNetworkIdentifier;
+        return this;
+    }
+
+    public TimerPayloadBuilder withBusinessObject(String businessObject) {
+        this.businessObject = businessObject;
         return this;
     }
 
@@ -169,69 +175,38 @@ public class TimerPayloadBuilder {
                     Long timerRecurInterval = Objects.nonNull(timerMessage.getRecurIntervalType())
                             ? timerMessage.getRecurIntervalType().toMillis(timerMessage.getRecurInterval())
                             : 0L;
-                    if (MPFConfigRetriever.getInstance().useServiceIdInTimers()) {
-                        return Json.encode(new TimerJsonData()
-                                        .withAuthZToken(authZToken)
-                                        .withLicensePlate(licensePlate)
-                                        .withLocalizationCode(localizationCode)
-                                        .withProcessNetworkIdentifier(processNetworkIdentifier)
-                                        .withContextualOwner(contextualOwner)
-                                        .withOwnerIdentifier(ownerIdentifier)
-                                        .withHeaderStack(headerStack)
-                                        .withDestinationRegion(destinationRegion)
-                                        .withMessageService(timerMessage.getMessageService())
-                                        .withMaxRetryCount(maxRetryCount)
-                                        .withCurrentRetryCount(currentRetryCount)
-                                        .withParkBackOffInSeconds(parkBackOffInSeconds)
-                                        .withPartitionGroupConfiguration(partitionGroupConfiguration)
-                                        .withMessageKey(messageKey)
-                                        .withTransactionObjectId(transactionObjectId)
-                                        .withParentProcessingID(parentProcessingID)
-                                        .withServiceId(serviceId)
-                                        .withTargetApplication(targetApplication)
-                                        .withMessageError(messageError)
-                                        .withMessageProcessingStartedTime(messageProcessingStartedTime)).toSingle()
-                                .map(jsonBlob -> new MessageServiceManagerTimerMessagePayloadV5()
-                                        .withData(new Data().withTimerName(timerMessage.getTimerName())
-                                                .withMessageType(timerMessage.getMessageType())
-                                                .withRunAtTime(runtAtTime)
-                                                .withIsRecurring(isRecurring)
-                                                .withTimerRecurringInterval(timerRecurInterval)
-                                                .withPayload(payloadJson)
-                                                .withStack(stack)
-                                                .withJsonBlob(jsonBlob)));
-                    } else {
-                        String partitionGroup = Optional.ofNullable(partitionGroupConfiguration)
-                                .map(PartitionGroupConfiguration::getPartitionGroupName)
-                                .orElse(null);
-                        return Single.just(new MessageServiceManagerTimerMessagePayloadV4()
-                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4
-                                        .Data().withTimerName(timerMessage.getTimerName())
-                                        .withMessageType(timerMessage.getMessageType())
-                                        .withMessageService(timerMessage.getMessageService())
-                                        .withRunAtTime(runtAtTime)
-                                        .withIsRecurring(isRecurring)
-                                        .withTimerRecurringInterval(timerRecurInterval)
-                                        .withPayload(payloadJson)
-                                        .withAuthZToken(authZToken)
-                                        .withLicensePlate(licensePlate)
-                                        .withLocalizationCode(localizationCode)
-                                        .withProcessNetworkIdentifier(processNetworkIdentifier)
-                                        .withContextualOwner(contextualOwner)
-                                        .withMessageKey(messageKey)
-                                        .withOwnerIdentifier(ownerIdentifier)
-                                        .withStack(stack)
-                                        .withHeaderStack(headerStack)
-                                        .withRegion(destinationRegion)
-                                        .withCurrentRetryCount(currentRetryCount)
-                                        .withMaxRetryCount(maxRetryCount)
-                                        .withParkBackOffInSeconds(parkBackOffInSeconds)
-                                        .withTransactionObjectS3FilePath(transactionObjectId)
-                                        .withPartitionGroupName(partitionGroup)
-                                        .withMessageFlowStatus(new MessageFlowStatusTypeDefinition())
-                                        .withMessageProcessingStartedTime(messageProcessingStartedTime)
-                                        .withAdditionalProperty(PARENT_PROCESSING_ID, parentProcessingID)));
-                    }
+                    return Json.encode(
+                                    new TimerJsonData()
+                                            .withAuthZToken(authZToken)
+                                            .withLicensePlate(licensePlate)
+                                            .withLocalizationCode(localizationCode)
+                                            .withProcessNetworkIdentifier(processNetworkIdentifier)
+                                            .withBusinessObject(businessObject)
+                                            .withContextualOwner(contextualOwner)
+                                            .withOwnerIdentifier(ownerIdentifier)
+                                            .withHeaderStack(headerStack)
+                                            .withDestinationRegion(destinationRegion)
+                                            .withMessageService(timerMessage.getMessageService())
+                                            .withMaxRetryCount(maxRetryCount)
+                                            .withCurrentRetryCount(currentRetryCount)
+                                            .withParkBackOffInSeconds(parkBackOffInSeconds)
+                                            .withPartitionGroupConfiguration(partitionGroupConfiguration)
+                                            .withMessageKey(messageKey)
+                                            .withTransactionObjectId(transactionObjectId)
+                                            .withParentProcessingID(parentProcessingID)
+                                            .withServiceId(serviceId)
+                                            .withTargetApplication(targetApplication)
+                                            .withMessageError(messageError)
+                                            .withMessageProcessingStartedTime(messageProcessingStartedTime)).toSingle()
+                            .map(jsonBlob -> new MessageServiceManagerTimerMessagePayloadV5()
+                                    .withData(new Data().withTimerName(timerMessage.getTimerName())
+                                            .withMessageType(timerMessage.getMessageType())
+                                            .withRunAtTime(runtAtTime)
+                                            .withIsRecurring(isRecurring)
+                                            .withTimerRecurringInterval(timerRecurInterval)
+                                            .withPayload(payloadJson)
+                                            .withStack(stack)
+                                            .withJsonBlob(jsonBlob)));
                 });
     }
 }

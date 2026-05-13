@@ -128,6 +128,15 @@ public class TracingUtils {
                 case "targetEventPrefix":
                     builder.put("opus.targetEventPrefix", value);
                     break;
+                case "messageService":
+                    builder.put("opus.messageService", value);
+                    break;
+                case "messageType":
+                    builder.put("opus.messageType", value);
+                    break;
+                case "msgProcessingIdentifier":
+                    builder.put("opus.msgProcessingIdentifier", value);
+                    break;
                 default:
                     builder.put(name, value);
                     break;

@@ -12,6 +12,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
@@ -131,6 +132,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
     @Test
     public void createTimerMessageTest() {
         String timerName = "timer-1";
+        String businessObject = "timer-business-object";
+        mpfIntermediateMessage.getUpdatedHeader().setBusinessObject(businessObject);
         Long recurringInterval = 120000L;
         PartitionGroupConfiguration partitionGroupConfiguration = createMockPartitionGroupConfiguration();
         MessageTimerUtils.createTimerMessage(mpfIntermediateMessage.getUpdatedHeader(), timerName,
@@ -180,6 +183,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                             timerJsonData.getPartitionGroupConfiguration().getResponsePartitionKey());
                     assertEquals(partitionGroupConfiguration.getFailOnInvalidPartitionGroup(),
                             timerJsonData.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+                    assertEquals(businessObject, timerJsonData.getBusinessObject());
                     assertNull(timerJsonData.getMessageProcessingStartedTime());
                     assertNull(timerJsonData.getMessageService());
                     assertNotNull(val.getPartitionGroupConfiguration());
@@ -203,32 +207,6 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     assertEquals(timerName, val.getPartitionGroupConfiguration().getPartitionKey());
                 })
                 .test().assertNoErrors();
-    }
-
-    @Test
-    public void createTimerMessageTestV5() {
-        String timerName = "timer-1";
-        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(false);
-        MessageTimerUtils.createTimerMessage(mpfIntermediateMessage.getUpdatedHeader(), timerName,
-                        FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, 120000L, null,
-                        new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration().withPartitionGroupName(PARTITION_GROUP_NAME)),
-                        contextLogger)
-                .doOnSuccess(val -> {
-                    MessageServiceManagerTimerMessagePayloadV4 timerMessagePayload = Json.decodeValue(val.getPayload(),
-                            MessageServiceManagerTimerMessagePayloadV4.class).get();
-                    assertEquals(timerName, timerMessagePayload.getData().getTimerName());
-                    assertEquals(EVENT_ID, timerMessagePayload.getData().getAdditionalProperties().get("parentProcessingId"));
-                    assertEquals(PARTITION_GROUP_NAME, timerMessagePayload.getData().getPartitionGroupName());
-                    assertNull(timerMessagePayload.getData().getMessageProcessingStartedTime());
-                    assertNull(timerMessagePayload.getData().getAdditionalProperties().get("serviceId"));
-                    assertNotNull(val.getPartitionGroupConfiguration());
-                    assertEquals(timerName, val.getPartitionGroupConfiguration().getPartitionKey());
-                })
-                .test().assertNoErrors()
-                .assertValue(val -> null == val.getMessageService())
-                .assertValue(val -> TIMER_MESSAGE_TYPE_V5.equals(val.getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v4.json".equals(val.getPayloadSchemaName()))
-                .assertValue(val -> EVENT_ID.equals(val.getParentProcessingId()));
     }
 
     @Test
@@ -284,6 +262,76 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         assertEquals(mpfIntermediateMessage.getMessage().getRetrialConfiguration().getMaxRetryCount(), jsonData.getMaxRetryCount().longValue());
         assertEquals(mpfIntermediateMessage.getMessage().getRetrialConfiguration().getParkBackOffInSeconds(), jsonData.getParkBackOffInSeconds().longValue());
         assertEquals(messageProcessingStartedTime, jsonData.getMessageProcessingStartedTime().longValue());
+    }
+
+    @Test
+    public void createTimer_shouldPreserveOriginalBusinessObjectForReplay() {
+        String originalBusinessObject = "{\"source\":\"original\"}";
+        String updatedHeaderBusinessObject = "{\"source\":\"updatedHeader\"}";
+        mpfIntermediateMessage.getMessage().getContext().getHeaders().setBusinessObject(originalBusinessObject);
+        mpfIntermediateMessage.getUpdatedHeader().setBusinessObject(updatedHeaderBusinessObject);
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2()
+                .withTimerName("mock-timer")
+                .withMsUntilExecute(1000);
+
+        Message timer = MessageTimerUtils.createTimerMessage(mpfIntermediateMessage, List.of(), null,
+                        timerMessage, true, contextLogger, "mock-message-key", "mock-parent-id",
+                        "mock-application", 1234L)
+                .blockingGet();
+
+        TimerJsonData timerJsonData = Json.decodeValue(timer.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class)
+                .flatMap(decoded -> Json.decodeValue(decoded.getData().getJsonBlob(), TimerJsonData.class))
+                .get();
+
+        assertEquals(originalBusinessObject, timerJsonData.getBusinessObject());
+    }
+
+    @Test
+    public void createTimer_shouldClearBusinessObjectWhenHeadersOverrideBusinessObjectBlank() {
+        String originalBusinessObject = "{\"source\":\"original\"}";
+        mpfIntermediateMessage.getMessage().getContext().getHeaders().setBusinessObject(originalBusinessObject);
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2()
+                .withTimerName("mock-timer")
+                .withMsUntilExecute(1000)
+                .withMessageOptions(new MessageOptions()
+                        .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject("")));
+
+        Message timer = MessageTimerUtils.createTimerMessage(mpfIntermediateMessage, List.of(), null,
+                        timerMessage, true, contextLogger, "mock-message-key", "mock-parent-id",
+                        "mock-application", 1234L)
+                .blockingGet();
+
+        TimerJsonData timerJsonData = Json.decodeValue(timer.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class)
+                .flatMap(decoded -> Json.decodeValue(decoded.getData().getJsonBlob(), TimerJsonData.class))
+                .get();
+
+        assertNull(timerJsonData.getBusinessObject());
+    }
+
+    @Test
+    public void createTimer_shouldOverrideBusinessObjectWhenHeadersOverrideBusinessObjectProvided() {
+        String originalBusinessObject = "{\"source\":\"original\"}";
+        String overrideBusinessObject = "{\"source\":\"override\"}";
+        mpfIntermediateMessage.getMessage().getContext().getHeaders().setBusinessObject(originalBusinessObject);
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2()
+                .withTimerName("mock-timer")
+                .withMsUntilExecute(1000)
+                .withMessageOptions(new MessageOptions()
+                        .withHeadersOverride(new EventClientRx.HeadersOverride().withBusinessObject(overrideBusinessObject)));
+
+        Message timer = MessageTimerUtils.createTimerMessage(mpfIntermediateMessage, List.of(), null,
+                        timerMessage, true, contextLogger, "mock-message-key", "mock-parent-id",
+                        "mock-application", 1234L)
+                .blockingGet();
+
+        TimerJsonData timerJsonData = Json.decodeValue(timer.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class)
+                .flatMap(decoded -> Json.decodeValue(decoded.getData().getJsonBlob(), TimerJsonData.class))
+                .get();
+
+        assertEquals(overrideBusinessObject, timerJsonData.getBusinessObject());
     }
 
     @Test

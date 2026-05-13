@@ -1,6 +1,7 @@
 
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.tracelink.bedrock.utils.EmbeddingUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
@@ -16,6 +17,7 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.IndexDef;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import org.apache.commons.lang3.StringUtils;
 import io.reactivex.Single;
 
 import java.util.Optional;
@@ -24,12 +26,17 @@ import java.util.Objects;
 import java.util.List;
 import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static software.amazon.awssdk.profiles.ProfileProperty.REGION;
 
 public class SemanticSearchToOpenSearchQueryConverter {
+
+    protected static final Set<String> ALLOWED_TYPES = Set.of(
+            "text", "keyword", "search_as_you_type"
+    );
 
 
     /**
@@ -49,7 +56,6 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                                            TLRedisClient tlRedisClient,
                                                            DnpContextRx dnpContextRx,
                                                            ContextLogger contextLogger) {
-
         return Single.fromCallable(() -> {
             ESQueryConverterUtils.validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient);
             contextLogger.debug("SemanticSearchToOpenSearchQueryConverter.convertToQueryObject query : {}", query);
@@ -115,6 +121,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
             return new QueryContext(
                     schemaId,
+                    schema,
                     indexMap,
                     finalESQueryStringQuery,
                     vectorQuery,
@@ -158,7 +165,8 @@ public class SemanticSearchToOpenSearchQueryConverter {
                                     rerankQuery,
                                     ctx.indexMap,
                                     ctx.schemaId,
-                                    contextLogger
+                                    contextLogger,
+                                    ctx.schema
                             );
                             ctx.rerank.setQuery(finalRerankQuery);
                         }
@@ -245,18 +253,20 @@ public class SemanticSearchToOpenSearchQueryConverter {
     private static String constructRerankQuery(String rerankQuery,
                                                Map<String, IndexDef> indexMap,
                                                String schemaId,
-                                               ContextLogger contextLogger) throws BadRequestException {
+                                               ContextLogger contextLogger,
+                                               Schema schema) throws BadRequestException {
         contextLogger.debug("SemanticSearchToOpenSearchQueryConverter.constructRerankQuery rerankQuery (Original): "
                 + rerankQuery);
 
-        return buildRerankQuery(rerankQuery, indexMap, schemaId, contextLogger);
+        return buildRerankQuery(rerankQuery, indexMap, schemaId, contextLogger, schema);
     }
 
     private static String buildRerankQuery(String rerankQuery,
                                            Map<String, IndexDef> indexMap,
                                            String schemaId,
-                                           ContextLogger contextLogger) throws BadRequestException {
-        Pattern pattern = Pattern.compile("([^\\s:()]+):([^\\s]+)");
+                                           ContextLogger contextLogger,
+                                           Schema schema) throws BadRequestException {
+        Pattern pattern = Pattern.compile("([^\\s:()]+):([^\\s]*)");
         Matcher matcher = pattern.matcher(rerankQuery);
 
         StringBuilder sb = new StringBuilder();
@@ -280,8 +290,38 @@ public class SemanticSearchToOpenSearchQueryConverter {
             }
 
             if (indexDef != null && !indexDef.getFields().isEmpty()) {
+                String type = null;
                 String fieldPath = indexDef.getFields().get(0);
+                String originalFieldPath = fieldPath;
 
+                if (schema.getDataFieldPathMap().containsKey(originalFieldPath)) {
+                    type = schema.getDataFieldPathMap().get(originalFieldPath);
+                } else {
+                    String normalizedPath = originalFieldPath
+                            .replaceFirst("^/", "")
+                            .replace("/", ".");
+
+                    JsonNode fieldNode = schema.getSchemaNode()
+                            .path("properties")
+                            .path(normalizedPath);
+
+                    if (!fieldNode.isMissingNode() && fieldNode.has("es_type")) {
+                        type = fieldNode.get("es_type").asText();
+                    }
+
+                }
+
+                contextLogger.debug("rerankQuery field type: {}", type);
+                if (!StringUtils.isBlank(type)) {
+                    if (!ALLOWED_TYPES.contains(type)) {
+                        throw new BadRequestException("Rerank query not supported for type: " + type
+                                + " and fieldName: " + fieldName);
+                    } else {
+                        contextLogger.debug("SemanticSearchToOpenSearchQueryConverter. "
+                                + "prepareFinalVectorQuery rerankQuery field is valid field "
+                                + "type: {}", type);
+                    }
+                }
                 fieldPath = fieldPath.replaceAll("/\\*/", "/");
                 String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
                 convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:");
@@ -289,7 +329,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
                 contextLogger.debug("SemanticSearchToOpenSearchQueryConverter. prepareFinalVectorQuery "
                         + "convertedFieldPath:"
                         + convertedFieldPath);
-                matcher.appendReplacement(sb, convertedFieldPath + ":" + fieldValue);
+                matcher.appendReplacement(sb, convertedFieldPath + "#:" + fieldValue);
             }
         }
         matcher.appendTail(sb);
@@ -372,6 +412,7 @@ public class SemanticSearchToOpenSearchQueryConverter {
 
     private static class QueryContext {
         final String schemaId;
+        final Schema schema;
         final Map<String, IndexDef> indexMap;
         final String finalESQueryStringQuery;
         final String vectorQuery;
@@ -379,12 +420,14 @@ public class SemanticSearchToOpenSearchQueryConverter {
         final SemanticSearchQuery.Rerank rerank;
 
         QueryContext(String schemaId,
+                     Schema schema,
                      Map<String, IndexDef> indexMap,
                      String finalESQueryStringQuery,
                      String vectorQuery,
                      SemanticSearchQuery.Rerank rerank,
                      String[] includeFields) {
             this.schemaId = schemaId;
+            this.schema = schema;
             this.indexMap = indexMap;
             this.finalESQueryStringQuery = finalESQueryStringQuery;
             this.vectorQuery = vectorQuery;

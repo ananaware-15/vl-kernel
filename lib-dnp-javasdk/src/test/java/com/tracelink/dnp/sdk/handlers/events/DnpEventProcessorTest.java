@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
@@ -90,7 +91,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @SuppressWarnings({"rawtypes", "unchecked"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class, AwsHub.class})
+@PrepareForTest({TLDBDelegator.class, AwsHub.class, EnvironmentUtils.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpEventProcessorTest extends ProcessorTestBase {
 

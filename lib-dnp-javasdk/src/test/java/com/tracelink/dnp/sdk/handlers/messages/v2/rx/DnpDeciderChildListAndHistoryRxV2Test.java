@@ -16,6 +16,7 @@ import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildResponseDetails;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -57,6 +58,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -65,6 +67,8 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
+import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -274,7 +278,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
                     return Single.fromCallable(() -> MPFS3Helper.generateTransferS3KeyForV2Message(message.getMessageProcessingId(),
-                            message.getContext().getHeaders().getContext().getOwnerId(), message.getMessageProcessingStartedTime(),
+                            message.getContext().getHeaders().getContext().getOwnerId(),
                             message.getContext().getHeaders().getDataspace()));
                 });
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), eq(message.getS3MessageKey())))
@@ -283,6 +287,10 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(parentDeciderMessage.getS3MessageKey()));
 
         Vertx vertx = mock(Vertx.class);
+        VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
         JsonObject moduleConfig = mock(JsonObject.class);
         TLMessagePipeline pipeline = mock(TLMessagePipeline.class);
         when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
@@ -1458,42 +1466,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void deciderResponseSendRequestTest_prefixFFTurnedOff() {
-        when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(false);
-        parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, responseMessage, false);
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
-                .withRequest(new TLRequestMessageV2()
-                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
-                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
-                        .withPayload(new MessagePayload()))
-                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-
-        String latestParentVersionId = "deciderResponseSendRequestTest_prefixFFTurnedOff-versionId";
-        ArgumentCaptor<Message> updatedMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), eq(parentDeciderMessage.getS3MessageKey())))
-                .thenAnswer(invocation -> {
-                    ((Message) invocation.getArgument(0)).setS3VersionId(latestParentVersionId);
-                    return Single.just(parentDeciderMessage.getS3MessageKey());
-                });
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), any(ContextLogger.class)))
-                .thenReturn(Single.just(parentDeciderMessage));
-        dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
-                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
-                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
-                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
-                .assertValue(value -> Strings.CS.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
-                .assertValue(value -> ((Message) value.get(0)).getStack().get(1).getS3VersionId().equals(latestParentVersionId));
-    }
-
-    @Test
     public void deciderResponseSendRequestReprocessedMessageTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
@@ -2256,4 +2228,3 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(DECIDER_MESSAGE_TYPE, updateMessageValue.getS3Details().getChildList().get(0).getMessageType());
     }
 }
-

@@ -40,7 +40,6 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.tika.TikaProcessor;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3MultiPartUploadWithJsonParser;
@@ -65,7 +64,6 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -91,6 +89,7 @@ import com.tracelink.wvcache.rx.impl.MemCacheKey;
 import com.tracelink.wvcache.utils.CacheExceptionUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -98,7 +97,6 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.opensearch.action.DocWriteRequest;
@@ -106,6 +104,7 @@ import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.async.ResponsePublisher;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -1515,6 +1514,46 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return getObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
+    protected Single<Pair<Map<String, String>, JsonObject>> getModeledObjectAndMetadataInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        return getObjectInternal(s3TypeEnum, keyRelative, versionId)
+                .map(getObjectResponse -> {
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(
+                            S3Utils.convertMetadataKeysToCamelCase(getObjectResponse.response().metadata()));
+                    JsonObject objectFromStore =
+                            S3Utils.convertGetResponseToJsonObject(contextLogger, getObjectResponse);
+                    return Pair.of(metadata, objectFromStore);
+                })
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative, versionId),
+                        () -> Single.error(ex),
+                        Single.class));
+    }
+
+    protected Single<Pair<Map<String, String>, JsonObject>> getModeledObjectAndMetadataInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative, null);
+    }
+
+    protected Single<ResponsePublisher<GetObjectResponse>> getObjectAsStreamInternal(S3TypeEnum s3TypeEnum,
+                                                                                     String keyRelative,
+                                                                                     String versionId) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey);
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
+
+        CompletableFuture<ResponsePublisher<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toPublisher());
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
     /**
      * internal implementation to get object as bytes
      *
@@ -2383,6 +2422,29 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
                 s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
         return Maybe.error(ex);
+    }
+
+    /**
+     * Internal method to handle S3 exceptions
+     *
+     * @param ex exception
+     * @return Flowable
+     */
+    protected <T> Flowable<T> handleExceptionFlowable(Throwable ex, S3TypeEnum s3Type, String keyRelative) {
+        String exceptionName;
+        if (ex instanceof NoSuchKeyException
+                || (ex.getMessage() != null && ex.getMessage().contains("NoSuchKeyException"))) {
+            exceptionName = "NoSuchKeyException";
+        } else if (ex.getMessage() != null && (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified"))) {
+            exceptionName = "InvalidVersionId";
+        } else {
+            exceptionName = ex.getClass().getSimpleName();
+        }
+
+        contextLogger.error("Trying to access s3Type: %s, keyRelative: %s : %s."
+                .formatted(s3Type, keyRelative, exceptionName), ex);
+        return Flowable.error(ex);
     }
 
     /**

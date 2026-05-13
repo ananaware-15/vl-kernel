@@ -113,13 +113,14 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 .doOnComplete(() -> {
                     assertThat(delegateRx.appModules.size(), is(1));
                     assertThat(delegateRx.eventProcessors.size(), is(7));
-                    assertThat(delegateRx.messageProcessors.size(), is(6));
+                    assertThat(delegateRx.messageProcessors.size(), is(7));
                     assertThat(delegateRx.errorMessageProcessors.size(), is(2));
                     assertThat(delegateRx.conditions.size(), is(1));
                     assertThat(delegateRx.transitions.size(), is(1));
                     // 1 for startup, 7 event processors, 3 message processors, 2 error processors.
-                    Mockito.verify(verticle, Mockito.times(16)).getMemcachedClientDelegateMap();
+                    Mockito.verify(verticle, Mockito.times(17)).getMemcachedClientDelegateMap();
                     verify(MPFConfigRetriever.getInstance(), times(1)).setTlContext(notNull());
+                    verify(MPFConfigRetriever.getInstance(), times(1)).startFeatureFlagRefreshIfNeeded();
                     verifyStatic(FeatureToggleClient.class, times(1));
                     FeatureToggleClient.initialize((DnpContextRx) argThat(arg -> arg instanceof DnpContextRx));
                 })
@@ -151,13 +152,14 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 .doOnComplete(() -> {
                     assertThat(delegateNonRx.appModules.size(), is(1));
                     assertThat(delegateNonRx.eventProcessors.size(), is(1));
-                    assertThat(delegateNonRx.messageProcessors.size(), is(3));
+                    assertThat(delegateNonRx.messageProcessors.size(), is(4));
                     assertThat(delegateNonRx.errorMessageProcessors.size(), is(1));
                     assertThat(delegateNonRx.conditions.size(), is(0));
                     assertThat(delegateNonRx.transitions.size(), is(0));
                     // 1 for startup, 1 event processors, 3 message processors, 1 error processors.
-                    Mockito.verify(verticle, Mockito.times(6)).getMemcachedClientDelegateMap();
+                    Mockito.verify(verticle, Mockito.times(7)).getMemcachedClientDelegateMap();
                     verify(MPFConfigRetriever.getInstance(), times(1)).setTlContext(notNull());
+                    verify(MPFConfigRetriever.getInstance(), times(1)).startFeatureFlagRefreshIfNeeded();
                     verifyStatic(FeatureToggleClient.class, times(1));
                     FeatureToggleClient.initialize((DnpContext) argThat(arg -> arg instanceof DnpContext));
                 })
@@ -190,14 +192,15 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 .doOnComplete(() -> {
                     assertThat(delegateJs.appModules.size(), is(1));
                     assertThat(delegateJs.eventProcessors.size(), is(1));
-                    assertThat(delegateJs.messageProcessors.size(), is(3));
+                    assertThat(delegateJs.messageProcessors.size(), is(4));
                     assertThat(delegateJs.errorMessageProcessors.size(), is(1));
                     assertThat(delegateJs.conditions.size(), is(0));
                     assertThat(delegateJs.transitions.size(), is(0));
                     // 1 for startup, 1 event processors, 3 message processors, 1 error processors
                     // + 1 more call since the JS delegate overrides onInitialize leading to createStartupContext called which leads to getMemcachedClientDelegateMap called 1 more time
-                    Mockito.verify(verticle, Mockito.times(7)).getMemcachedClientDelegateMap();
+                    Mockito.verify(verticle, Mockito.times(8)).getMemcachedClientDelegateMap();
                     verify(MPFConfigRetriever.getInstance(), times(1)).setTlContext(notNull());
+                    verify(MPFConfigRetriever.getInstance(), times(1)).startFeatureFlagRefreshIfNeeded();
                     verifyStatic(FeatureToggleClient.class, times(1));
                     // js context is converted to rx before FeatureToggleClient.initialize
                     FeatureToggleClient.initialize((DnpContextRx) argThat(arg -> arg instanceof DnpContextRx));

@@ -10,8 +10,18 @@ import io.reactivex.Single;
 public class AppConfigClientProvider implements FeatureFlagClientProvider {
 
     @Override
+    public Single<FeatureFlagClient> createRx() {
+        return Single.fromCallable(AppConfigFeatureFlagClient::new);
+    }
+
+    @Override
     public Single<FeatureFlagClient> createRx(DnpContextRx dnpContextRx) {
         return Single.fromCallable(AppConfigFeatureFlagClient::new);
+    }
+
+    @Override
+    public Try<FeatureFlagClient> create() {
+        return Try.of(AppConfigFeatureFlagClient::new);
     }
 
     @Override

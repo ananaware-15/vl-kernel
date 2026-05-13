@@ -14,6 +14,10 @@ function handleEvent(context, event) {
             return testSchedulePeriodicTask2(context, event);
         case 'testTimer':
             return testTimer(context, event);
+        case 'testTimerWithPromise':
+            return testTimerWithPromise(context, event);
+        case 'testTimerWithInvalidCallback':
+            return testTimerWithInvalidCallback(context, event);
         case 'testCancelTimer':
             return testCancelTimer(context, event);
         case 'testGlobalSetInterval':
@@ -62,6 +66,39 @@ function testTimer(context, event) {
 
     return {
         'timerId': timerId
+    };
+}
+
+function testTimerWithPromise(context, event) {
+    let timerId = context.timer().timer(event.initialDelay, async ctx => {
+        ctx.log().info(`Timer callback for ${event.testName}`);
+
+        let start = Date.now();
+        const exists = await ctx.worldview().s3().doesObjectExist('DYNAMIC', 'foo.bar');
+        let diff = Date.now() - start;
+        ctx.log().warn(`doesObjectExist (${exists}):${diff}`);
+
+        start = Date.now();
+        await new Promise(resolve => setTimeout(resolve, event.periodicDelay));
+        diff = Date.now() - start;
+        ctx.log().warn(`Sleep:${diff}`);
+    });
+
+    return {
+        'timerId': timerId
+    };
+}
+
+function testTimerWithInvalidCallback(context, event) {
+    const errors = [];
+    try {
+        context.timer().timer(event.initialDelay, event.callback);  // event.callback doesn't exist
+    } catch (e) {
+        errors.push({name: e.name, message: e.message});
+    }
+
+    return {
+        'errors': errors
     };
 }
 

@@ -7,8 +7,15 @@ import com.tracelink.dnp.api.context.worldview.lakehouse.BulkItemResponse;
 import com.tracelink.dnp.api.context.worldview.lakehouse.BulkResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.wv.client.lakehouse.LakehouseQueryUtils;
+import com.tracelink.wv.client.lakehouse.LakehouseViewRewrite;
 import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMeta;
+import com.tracelink.wv.utils.model.lakehouse.LakehouseModelMetaHelper;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -18,22 +25,34 @@ import io.vertx.sqlclient.RowSet;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.wv.client.lakehouse.LakehouseQueryUtils.buildInnerQueryFromBaseModel;
 import static com.tracelink.wv.utils.common.lakehouse.LakehouseUtils.executeDirect;
 import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDDLForDb;
-import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getDDLFromSchema;
+import static com.tracelink.wv.utils.common.lakehouse.util.LakehouseSchemaUtils.getObjectTypeMetadata;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 // TODO - Create and Use Write and Read contexts
 public class LakehouseClientRxImpl implements LakehouseClientRx {
 
+    private static final String DISTRIBUTED_LOCK_NAME = "LAKEHOUSE_DDL_LOCK";
+    private static final long DEFAULT_WAIT_TIME = 5000L;
+    private static final long LOCK_LEASE_TIME_IN_MS = 30000L;
     private static final String OP_CREATE = "create";
     private static final String OP_UPDATE = "update";
     private static final String OP_DELETE = "delete";
     private static final String OP_GET = "get";
+    private static final String OP_DROP_TABLE = "drop-table";
+    private static final String META_DB = "lakehouse_meta";
+    private static final String META_TABLE = "model_meta";
+    private static final String MODEL_NAME_COLUMN = "model_name";
+    private static final String OP_QUERY = "query";
 
     /* ===== Lakehouse safe limits ===== */
     private static final int MAX_BATCH_ROWS = 10_000;
@@ -83,6 +102,15 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
             throw new IllegalArgumentException("Missing id");
         }
         return id.toString();
+    }
+
+    private String escapeSqlLiteral(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value
+                .replace("\\", "\\\\")
+                .replace("'", "''");
     }
 
     private int recordSize(JsonObject json) {
@@ -388,6 +416,195 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
         return Completable.error(new UnsupportedOperationException("publishGetRecords is not implemented yet."));
     }
 
+    @Override
+    public Single<BulkResponse> dropTable(String payload, WriteContext writeContext) {
+        long start = System.currentTimeMillis();
+        List<BulkItemResponse> items = new ArrayList<>();
+
+        try {
+            JsonObject json = parse(payload);
+            final String database = json.getString("database");
+            final String table = json.getString("tableName");
+
+            if (table == null || !table.toLowerCase().startsWith("test")) {
+                throw new IllegalArgumentException("Drop table is allowed only for table names starting with 'test'");
+            }
+
+            String itemId = json.containsKey("id")
+                    ? id(json)
+                    : database + "." + table;
+            logger.debug(() -> "Validated dropTable request. database=" + database
+                    + ", table=" + table + ", itemId=" + itemId);
+            String selectModelNamesSql = "SELECT " + MODEL_NAME_COLUMN
+                    + " FROM " + META_DB + "." + META_TABLE
+                    + " WHERE db_name = '" + escapeSqlLiteral(database) + "'"
+                    + " AND table_name = '" + escapeSqlLiteral(table) + "';";
+
+            String deleteMetadataSql = "DELETE FROM " + META_DB + "." + META_TABLE
+                    + " WHERE db_name = '" + escapeSqlLiteral(database) + "'"
+                    + " AND table_name = '" + escapeSqlLiteral(table) + "';";
+
+            String dropTableSql = "DROP TABLE `" + database + "`.`" + table + "`;";
+
+            logger.debug(() -> "Starting dropTable flow. database=" + database
+                    + ", table=" + table + ", itemId=" + itemId);
+            return executeDirect(dropTableSql, true)
+                    .doOnSuccess(dropResponse -> logger.debug(() ->
+                            "Dropped physical table successfully. database=" + database
+                                    + ", table=" + table
+                                    + ", affectedRows=" + dropResponse.rowCount()))
+                    .flatMap(dropResponse -> executeDirect(selectModelNamesSql, true)
+                            .doOnSuccess(selectResponse -> logger.debug(() ->
+                                    "Queried model_meta entries post-drop. matchedRows="
+                                            + selectResponse.rowCount()
+                                            + ", database=" + database
+                                            + ", table=" + table))
+                            .map(this::extractModelNames)
+                            .doOnSuccess(modelNames -> logger.debug(() ->
+                                    "Resolved model names for cache invalidation. count="
+                                            + modelNames.size()))
+                            .flatMap(modelNames -> executeDirect(deleteMetadataSql, true)
+                                    .doOnSuccess(deleteResponse -> logger.debug(() ->
+                                            "Deleted model_meta entries. affectedRows="
+                                                    + deleteResponse.rowCount()
+                                                    + ", database=" + database
+                                                    + ", table=" + table))
+                                    .map(ignore -> {
+                                        if (modelNames.isEmpty()) {
+                                            logger.debug(() -> "No model names found for cache invalidation. "
+                                                    + "database=" + database + ", table=" + table);
+                                        } else {
+                                            logger.debug(() -> "Invalidating cache for "
+                                                    + modelNames.size() + " model name(s)");
+                                            LakehouseModelMetaHelper.invalidateCachedModels(modelNames);
+                                            logger.debug(() -> "Cache invalidation completed for database="
+                                                    + database + ", table=" + table);
+                                        }
+                                        return dropResponse;
+                                    })))
+                    .map(dropResponse -> {
+                        items.add(
+                                BulkItemResponse.builder()
+                                        .id(itemId)
+                                        .operation(OP_DROP_TABLE)
+                                        .affectedRows(dropResponse.rowCount())
+                                        .build()
+                        );
+                        long took = System.currentTimeMillis() - start;
+                        logger.info("dropTable flow completed. database={}, table={}, tookInMillis={}",
+                                database, table, took);
+                        return new BulkResponse(items, took);
+                    })
+                    .onErrorResumeNext(error -> {
+                        if (isTableNotFoundError(error)) {
+                            String failureMessage = "Table '" + database + "." + table
+                                    + "' does not exist.";
+                            logger.warn("Drop table failed because table is missing. database={}, table={}",
+                                    database, table);
+                            return Single.just(buildDropTableFailureResponse(
+                                    items,
+                                    itemId,
+                                    failureMessage,
+                                    start));
+                        }
+                        return Single.error(error);
+                    });
+        } catch (Exception ex) {
+            logger.error("dropTable flow failed. error={}", ex.getMessage());
+            items.add(BulkItemResponse.builder()
+                    .id("drop-table")
+                    .operation(OP_DROP_TABLE)
+                    .failureMessage(ex.getMessage())
+                    .build());
+
+            return Single.just(new BulkResponse(items, System.currentTimeMillis() - start));
+        }
+    }
+
+    private boolean isTableNotFoundError(Throwable error) {
+        if (error == null) {
+            return false;
+        }
+        String message = error.getMessage();
+        if ((message == null || message.isBlank()) && error.getCause() != null) {
+            message = error.getCause().getMessage();
+        }
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        String normalized = message.toLowerCase(java.util.Locale.ENGLISH);
+        return normalized.contains("unknown table")
+                || normalized.contains("does not exist")
+                || normalized.contains("doesn't exist");
+    }
+
+    private BulkResponse buildDropTableFailureResponse(
+            List<BulkItemResponse> items,
+            String itemId,
+            String failureMessage,
+            long start) {
+        items.add(BulkItemResponse.builder()
+                .id(itemId)
+                .operation(OP_DROP_TABLE)
+                .failureMessage(failureMessage)
+                .build());
+        return new BulkResponse(items, System.currentTimeMillis() - start);
+    }
+
+    @Override
+    public Single<BulkResponse> queryRecords(Query query, ReadContext context) {
+        long start = System.currentTimeMillis();
+        List<BulkItemResponse> items = new ArrayList<>();
+
+        return Single.fromCallable(() -> LakehouseQueryUtils.extractSingleLuceneFtsTerm(query).getSchemaId())
+                .flatMapMaybe(schemaId -> {
+                    if (schemaId == null || schemaId.isBlank()) {
+                        return Maybe.error(new IllegalArgumentException("Missing schemaId in query term"));
+                    }
+                    return getObjectTypeMetadata(schemaId, logger);
+                })
+                .map(metadata -> {
+                    String luceneFilter = LakehouseQueryUtils.extractLuceneFilter(query);
+                    if (LakehouseQueryUtils.containsSubtypeFilter(luceneFilter)) {
+                        throw new UnsupportedOperationException("Subtype lakehouse query is not implemented yet");
+                    }
+                    String innerQuery = buildInnerQueryFromBaseModel(metadata);
+                    return new LakehouseViewRewrite(innerQuery, metadata).getSelectStatement(query);
+                })
+                .flatMapSingle(sql -> {
+                    logger.debug("Lakehouse query SQL -> {}", sql);
+                    return executeDirect(sql, false);
+                })
+                .map(rowSet -> {
+                    List<Map<String, Object>> results = rowSetToList(rowSet);
+
+                    items.add(
+                            BulkItemResponse.builder()
+                                    .operation(OP_QUERY)
+                                    .affectedRows(results.size())
+                                    .returnedResults(results)
+                                    .build()
+                    );
+
+                    return new BulkResponse(items, System.currentTimeMillis() - start);
+                })
+                .onErrorReturn(ex -> failedQueryResponse(items, start, ex.getMessage()));
+    }
+
+    private BulkResponse failedQueryResponse(
+            List<BulkItemResponse> items,
+            long start,
+            String message) {
+
+        items.add(
+                BulkItemResponse.builder()
+                        .operation(OP_QUERY)
+                        .failureMessage(message)
+                        .build()
+        );
+        return new BulkResponse(items, System.currentTimeMillis() - start);
+    }
+
     private Single<BulkResponse> modify(
             List<String> payload,
             String op) {
@@ -503,6 +720,17 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
         return results;
     }
 
+    private List<String> extractModelNames(RowSet<Row> rowSet) {
+        List<String> modelNames = new ArrayList<>();
+        for (Row row : rowSet) {
+            String modelName = row.getString(MODEL_NAME_COLUMN);
+            if (modelName != null && !modelName.trim().isEmpty()) {
+                modelNames.add(modelName);
+            }
+        }
+        return modelNames;
+    }
+
     private String formatValue(Object value) {
         if (value == null) {
             return "NULL";
@@ -531,14 +759,49 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
 
     public Single<Boolean> createTableIfNotExists(Schema schema, String dbName, String tableName,
                                                   WriteContext context) {
-        String ddlSqlForSchema = getDDLFromSchema(schema);
-        logger.debug("ddlSqlForSchema : {} for schema:{}, db:{}, table:{}", ddlSqlForSchema, schema.getSchemaId(),
-                dbName, tableName);
-        return executeDirect(ddlSqlForSchema, true)
-                .doOnError(th -> logger.error("Failed to create table " + tableName + " for schema:"
-                        + schema.getSchemaId(), th))
-                .doOnSuccess(v -> logger.debug("Table created for schema:{}, dbName:{}, tableName:{}",
-                        schema.getSchemaId(), dbName, tableName))
+        LakehouseModelMeta lakehouseModelMeta = new LakehouseModelMeta(schema);
+        String modelName = lakehouseModelMeta.getModelName();
+        return LakehouseModelMetaHelper.getModel(modelName, logger)
+                .flatMapSingle(priorModelMeta -> {
+                    logger.debug(() -> "prior model found for : " + modelName
+                                    + " model_defn is : " + priorModelMeta.getModelDefinition());
+                    if (Objects.equals(priorModelMeta, lakehouseModelMeta)) {
+                        logger.info("No changes in the model/schema, table creation not required for : {}", modelName);
+                        return Single.just(true);
+                    }
+                    return acquireLockAndApplyDdl(lakehouseModelMeta, priorModelMeta);
+                })
+                .onErrorResumeNext(throwable -> {
+                    if (throwable instanceof NotFoundException) {
+                        logger.warn("Prior model does not exist for {}, proceeding with ddl apply", modelName);
+                        return acquireLockAndApplyDdl(lakehouseModelMeta, null);
+                    }
+                    logger.error("Failed to fetch prior model for : " + modelName
+                            + ", needs reloading of schemas after restart", throwable);
+                    return Single.error(throwable);
+                });
+    }
+
+    private Single<Boolean> acquireLockAndApplyDdl(LakehouseModelMeta newModelMeta, LakehouseModelMeta priorModelMeta) {
+        return dnpContextRx.synchronization()
+                .lock(DISTRIBUTED_LOCK_NAME + newModelMeta.getDbName() + newModelMeta.getModelName())
+                .tryAcquire(DEFAULT_WAIT_TIME, LOCK_LEASE_TIME_IN_MS, MILLISECONDS)
+                .onErrorResumeNext(throwable -> {
+                    logger.warn("Failed to acquire lock for create table : {}", throwable.getMessage());
+                    //if the 2 pods try to acquire lock at the same time of them might fail
+                    //error logging needed ??
+                    return Single.error(throwable);
+                })
+                .flatMap(ignored -> {
+                            logger.info("Lock acquired now will create table for :{} ", newModelMeta.getModelName());
+                            return LakehouseModelMetaHelper.applyDdl(newModelMeta, priorModelMeta,
+                                    Collections.emptyList(), logger);
+                }
+                )
+                .doOnError(th -> logger.error("Failed to create table " + newModelMeta.getTableName() + " for schema:"
+                        + newModelMeta.getModelName(), th))
+                .doOnSuccess(v -> logger.info("Table created for schema:{}, dbName:{}, tableName:{}",
+                        newModelMeta.getModelName(), newModelMeta.getDbName(), newModelMeta.getTableName()))
                 .map(rowsImpacted -> rowsImpacted.rowCount() > 0);
     }
 

@@ -1,16 +1,16 @@
 package com.tracelink.dnp.sdk.featureflags;
 
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import org.apache.http.HttpResponse;
 import org.apache.http.StatusLine;
 import org.apache.http.client.HttpClient;
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.ResponseHandler;
 import org.apache.http.client.methods.HttpGet;
+import org.apache.http.client.methods.HttpRequestBase;
 import org.apache.http.client.methods.HttpUriRequest;
 import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
@@ -23,9 +23,12 @@ import java.io.IOException;
 import java.net.URI;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 public class AppConfigFeatureFlagClientTest {
 
@@ -45,27 +48,30 @@ public class AppConfigFeatureFlagClientTest {
     private static final String AWS_FORBIDDEN_RESPONSE = "Forbidden";
     private static final String FLAG = "feature-flag";
     private static final boolean DEFAULT_VALUE = false;
+    private static final int CONNECTION_REQUEST_TIMEOUT_MS = 123;
+    private static final int CONNECT_TIMEOUT_MS = 456;
+    private static final int SOCKET_TIMEOUT_MS = 789;
     private HttpClient httpClient;
     private FeatureFlagClient featureFlagClient;
     private ContextLogger logger;
-    private DnpContextRx contextRx;
-    private DnpContext context;
+    private RequestConfig requestConfig;
 
     @Before
     public void beforeEach() {
         httpClient = Mockito.mock(HttpClient.class);
-        featureFlagClient = new AppConfigFeatureFlagClient(httpClient);
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
-        contextRx = Mockito.mock(DnpContextRx.class);
-        context = Mockito.mock(DnpContext.class);
-        Mockito.when(contextRx.log()).thenReturn(logger);
-        Mockito.when(context.log()).thenReturn(logger);
+        requestConfig = RequestConfig.custom()
+                .setConnectionRequestTimeout(CONNECTION_REQUEST_TIMEOUT_MS)
+                .setConnectTimeout(CONNECT_TIMEOUT_MS)
+                .setSocketTimeout(SOCKET_TIMEOUT_MS)
+                .build();
+        featureFlagClient = new AppConfigFeatureFlagClient(httpClient, logger, requestConfig, 10_000L);
     }
 
     @Test
     public void testCheckRxSuccess() throws IOException {
         mockHttpClientExecuteSuccess();
-        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE, contextRx)
+        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -75,23 +81,43 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testCheckRxFailureNotFound() throws IOException {
         mockHttpClientExecuteNotFound();
-        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE, contextRx)
+        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(DEFAULT_VALUE);
+
+        String expectedDebugLogPrefix = "AppConfigClient REQ %s : (%d) %s".formatted(
+                "http://localhost:2772/applications/opus/environments/local/configurations/opus-profile-feature-flag-local?flag=" + FLAG,
+                400,
+                FLAG_NOT_FOUND_RESPONSE);
+        ArgumentCaptor<String> logDbg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger).debug(logDbg.capture());
+        assertThat(logDbg.getValue(), startsWith(expectedDebugLogPrefix));
+        assertThat(logDbg.getValue(), containsString(" ms)"));
+
+        Mockito.verify(logger, Mockito.never()).warn(anyString(), anyString(), any(), anyString());
     }
 
     @Test
     public void testCheckRxFailureForbidden() throws IOException {
         mockHttpClientExecuteForbidden();
-        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE, contextRx)
+        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(DEFAULT_VALUE);
 
         // Verify logs
+        String expectedDebugLogPrefix = "AppConfigClient REQ %s : (%d) %s".formatted(
+                "http://localhost:2772/applications/opus/environments/local/configurations/opus-profile-feature-flag-local?flag=" + FLAG,
+                403,
+                AWS_FORBIDDEN_RESPONSE);
+        ArgumentCaptor<String> logDbg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger).debug(logDbg.capture());
+        assertThat(logDbg.getValue(), startsWith(expectedDebugLogPrefix));
+        assertThat(logDbg.getValue(), containsString(" ms)"));
+
         ArgumentCaptor<String> logFmt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> logArg0 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> logArg1 = ArgumentCaptor.forClass(Object.class);
@@ -106,7 +132,7 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testCheckRxBadResponse() throws IOException {
         mockHttpClientExecuteBadResponse();
-        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE, contextRx)
+        featureFlagClient.checkRx(FLAG, DEFAULT_VALUE)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -123,21 +149,21 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testCheckSuccess() throws IOException {
         mockHttpClientExecuteSuccess();
-        boolean result = featureFlagClient.check(FLAG, DEFAULT_VALUE, contextRx);
+        boolean result = featureFlagClient.check(FLAG, DEFAULT_VALUE);
         assertThat(result, is(!DEFAULT_VALUE));
     }
 
     @Test
     public void testCheckNonRxSuccess() throws IOException {
         mockHttpClientExecuteSuccess();
-        boolean result = featureFlagClient.check(FLAG, DEFAULT_VALUE, context);
+        boolean result = featureFlagClient.check(FLAG, DEFAULT_VALUE);
         assertThat(result, is(!DEFAULT_VALUE));
     }
 
     @Test
     public void testIsExistRxFound() throws IOException {
         mockHttpClientExecuteSuccess();
-        featureFlagClient.isExistRx(contextRx, FLAG)
+        featureFlagClient.isExistRx(FLAG)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -147,7 +173,7 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testIsExistRxNotFound() throws IOException {
         mockHttpClientExecuteNotFound();
-        featureFlagClient.isExistRx(contextRx, FLAG)
+        featureFlagClient.isExistRx(FLAG)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -157,15 +183,35 @@ public class AppConfigFeatureFlagClientTest {
     @Test
     public void testIsExistFound() throws IOException {
         mockHttpClientExecuteSuccess();
-        boolean result = featureFlagClient.isExist(contextRx, FLAG);
+        boolean result = featureFlagClient.isExist(FLAG);
         assertThat(result, is(true));
     }
 
     @Test
     public void testIsExistNotFound() throws IOException {
         mockHttpClientExecuteNotFound();
-        boolean result = featureFlagClient.isExist(contextRx, FLAG);
+        boolean result = featureFlagClient.isExist(FLAG);
         assertThat(result, is(false));
+    }
+
+    @Test
+    public void testCheckWarnsOnSlowRequest() throws IOException {
+        featureFlagClient = new AppConfigFeatureFlagClient(httpClient, logger, requestConfig, 1L);
+        mockHttpClientExecuteWithDelay(200, "{\"enabled\":true}", ContentType.APPLICATION_JSON, 5L);
+
+        boolean result = featureFlagClient.check(FLAG, DEFAULT_VALUE);
+
+        assertThat(result, is(true));
+        ArgumentCaptor<String> logFmt = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> logArg0 = ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<Object> logArg1 = ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<Object> logArg2 = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(logger).warn(logFmt.capture(), logArg0.capture(), logArg1.capture(), logArg2.capture());
+        assertThat(logFmt.getValue(),
+                is("AppConfigClient request for flag '{}' exceeded slow request threshold: {} ms, status {}"));
+        assertThat(logArg0.getValue(), is(FLAG));
+        assertThat(((Number) logArg1.getValue()).longValue() >= 1L, is(true));
+        assertThat(logArg2.getValue(), is(200));
     }
 
     private void mockHttpClientExecuteSuccess() throws IOException {
@@ -187,6 +233,13 @@ public class AppConfigFeatureFlagClientTest {
     }
 
     private void mockHttpClientExecute(int status, String entityContent, ContentType contentType) throws IOException {
+        mockHttpClientExecuteWithDelay(status, entityContent, contentType, 0L);
+    }
+
+    private void mockHttpClientExecuteWithDelay(int status,
+                                                String entityContent,
+                                                ContentType contentType,
+                                                long delayMs) throws IOException {
         StatusLine statusLine = Mockito.mock(StatusLine.class);
         Mockito.when(statusLine.getStatusCode()).thenReturn(status);
         StringEntity entity = new StringEntity(entityContent, contentType);
@@ -198,10 +251,17 @@ public class AppConfigFeatureFlagClientTest {
         Mockito.when(httpClient.execute(any(HttpUriRequest.class), any(ResponseHandler.class))).thenAnswer(inv -> {
             HttpUriRequest httpUriRequest = inv.getArgument(0);
             assertThat(httpUriRequest, is(instanceOf(HttpGet.class)));
+            HttpRequestBase request = (HttpRequestBase) httpUriRequest;
             URI uri = httpUriRequest.getURI();
             assertThat(uri.getScheme(), is("http"));
             assertThat(uri.getHost(), is("localhost"));
             assertThat(uri.getPort(), is(2772));
+            assertThat(request.getConfig().getConnectionRequestTimeout(), is(CONNECTION_REQUEST_TIMEOUT_MS));
+            assertThat(request.getConfig().getConnectTimeout(), is(CONNECT_TIMEOUT_MS));
+            assertThat(request.getConfig().getSocketTimeout(), is(SOCKET_TIMEOUT_MS));
+            if (delayMs > 0) {
+                Thread.sleep(delayMs);
+            }
             ResponseHandler<AppConfigFeatureFlagClient.AppConfigResponse> responseHandler = inv.getArgument(1);
             return responseHandler.handleResponse(httpResponse);
         });

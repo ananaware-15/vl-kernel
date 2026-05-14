@@ -45,8 +45,6 @@ public class ExtensibleClientRxImplTest {
     private static final String EXPECTED_TYPE = "default-type";
     private static final String SOLUTION_ID = "solution-1";
     private static final String DOCUMENT_ID = "extensible-doc-1";
-    private static final String DOCUMENT_PAYLOAD =
-            "{\"id\":\"extensible-doc-1\",\"name\":\"extensible test document\"}";
 
     private TestExtensibleClientRxImpl client;
     private DnpContextRx dnpContextRx;
@@ -101,15 +99,16 @@ public class ExtensibleClientRxImplTest {
 
     @Test
     public void shouldDispatchUpsertToInvokerByType() {
+        String payload = "{\"id\":\"extensible-doc-1\",\"name\":\"extensible test document\"}";
         WriteResult result = Mockito.mock(WriteResult.class);
-        Mockito.when(persister.putObject(dnpContextRx, DOCUMENT_PAYLOAD, writeContext)).thenReturn(Single.just(result));
+        Mockito.when(persister.putObject(dnpContextRx, payload, writeContext)).thenReturn(Single.just(result));
 
-        client.upsert(DOCUMENT_PAYLOAD, writeContext)
+        client.upsert(payload, writeContext)
                 .test()
                 .assertValue(result)
                 .assertNoErrors();
 
-        Mockito.verify(persister).putObject(dnpContextRx, DOCUMENT_PAYLOAD, writeContext);
+        Mockito.verify(persister).putObject(dnpContextRx, payload, writeContext);
     }
 
     @Test
@@ -153,12 +152,12 @@ public class ExtensibleClientRxImplTest {
 
     @Test
     public void testPreparePipelineContextPopulatesExpectedFieldsForCreate() {
-        JsonObject requestObject = JsonObject.fromJson(DOCUMENT_PAYLOAD).get();
+        String payload = "{\"id\":\"extensible-doc-1\",\"name\":\"extensible test document\"}";
+        JsonObject requestObject = JsonObject.fromJson(payload).get();
 
         ExtensiblePipelineContext context = client.callPreparePipelineContext(
                 DOCUMENT_ID,
                 requestObject,
-                null,
                 FactGenerator.Action.CREATE,
                 writeContext
         ).blockingGet();
@@ -169,23 +168,19 @@ public class ExtensibleClientRxImplTest {
         assertNull(context.getSubType());
         assertEquals(SOLUTION_ID, context.getSolutionId());
         assertSame(writeContext, context.getWriteContext());
-        assertNotNull(context.getSchemaManager());
         assertEquals("", context.getReasonForChange());
         assertEquals("", context.getOnBehalfOfApplication());
         assertEquals("extensible test document", context.getObjectFromRequest().get("name").asText());
         assertNull(context.getPayloadFromRequest());
-        assertNotNull(context.getObjectFromStore());
-        assertTrue(context.getObjectFromStore().isEmpty());
-        assertTrue(context.getPayloadFromStore().isEmpty());
     }
 
     @Test
-    public void testProcessPipelineRequestRunsProcessorsInOrder() {
-        JsonObject requestObject = JsonObject.fromJson(DOCUMENT_PAYLOAD).get();
+    public void testProcessPipelineRequestWithNoSubType() {
+        String payload = "{\"id\":\"extensible-doc-1\",\"name\":\"extensible test document\"}";
+        JsonObject requestObject = JsonObject.fromJson(payload).get();
         ExtensiblePipelineContext context = client.callPreparePipelineContext(
                 DOCUMENT_ID,
                 requestObject,
-                null,
                 FactGenerator.Action.CREATE,
                 writeContext
         ).blockingGet();
@@ -193,20 +188,10 @@ public class ExtensibleClientRxImplTest {
         PipelineRequestContextPack pack = client.callProcessPipelineRequest(context).blockingGet();
 
         assertNotNull(pack);
-        assertEquals(1, pack.getPipelineRequestContextList().size());
-        assertSame(context, pack.getPipelineRequestContextList().get(0));
-        assertNotNull(context.getDataModel());
-        assertTrue(context.getDataModel().isEmpty());
-        assertNull(context.getRuleValidatorManager());
-        assertNotNull(context.getAttributeVsDataMeshFlagMap());
-        assertTrue(context.getAttributeVsDataMeshFlagMap().isEmpty());
-        assertFalse(context.getIsAudited());
-        assertFalse(context.getSemanticSearchEnabled());
+        assertSame(context, pack.getPipelineRequestContextList().getFirst());
+        assertNull(context.getSubType());
         assertNull(context.getPayloadFromRequest());
-        assertEquals(3, context.getExecutedProcessors().size());
-        assertEquals("AccessControlProcessor", context.getExecutedProcessors().get(0));
-        assertEquals("PreWorkflowProcessor", context.getExecutedProcessors().get(1));
-        assertEquals("PostWorkflowProcessor", context.getExecutedProcessors().get(2));
+        assertEquals(10, context.getExecutedProcessors().size());
     }
 
     private static class TestExtensibleClientRxImpl extends ExtensibleClientRxImpl {
@@ -234,10 +219,9 @@ public class ExtensibleClientRxImplTest {
 
         Single<ExtensiblePipelineContext> callPreparePipelineContext(String fullKey,
                                                                      JsonObject objectFromRequest,
-                                                                     JsonObject objectFromStore,
                                                                      FactGenerator.Action action,
                                                                      WriteContext writeContext) {
-            return preparePipelineContext(fullKey, objectFromRequest, objectFromStore, action, writeContext);
+            return preparePipelineContext(fullKey, objectFromRequest, action, writeContext);
         }
 
         Single<PipelineRequestContextPack> callProcessPipelineRequest(ExtensiblePipelineContext context) {

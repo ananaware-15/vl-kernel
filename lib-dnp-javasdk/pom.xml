@@ -320,7 +320,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.149.0-integration-TL-102960-Upsert-API-Data-and-field-rule-validation-SNAPSHOT</version>
+            <version>2.152.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

@@ -2,7 +2,14 @@ package com.tracelink.dnp.sdk.context.worldview.pipeline.processor.chain;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.AccessControlProcessor;
+import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.DataValidationProcessor;
+import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.DeltaCalculationProcessor;
+import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.RuleValidationProcessor;
+import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.FactGenerationProcessor;
+import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.FactPublishProcessor;
+import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.WriteObjectProcessor;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.PostWorkflowProcessor;
+import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.GetStoredObjectProcessor;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.PreWorkflowProcessor;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.Processor;
@@ -26,9 +33,16 @@ public class ExtensibleWriteRequestProcessorChain extends ProcessorChain<Pipelin
 
     public ExtensibleWriteRequestProcessorChain(ContextLogger contextLogger) {
         super(contextLogger);
-        register(() -> new AccessControlProcessor(contextLogger));
-        register(() -> new PreWorkflowProcessor(contextLogger));
-        register(() -> new PostWorkflowProcessor(contextLogger));
+        register(GetStoredObjectProcessor::new);
+        register(PreWorkflowProcessor::new);
+        register(AccessControlProcessor::new);
+        register(DataValidationProcessor::new);
+        register(DeltaCalculationProcessor::new);
+        register(RuleValidationProcessor::new);
+        register(FactGenerationProcessor::new);
+        register(FactPublishProcessor::new);
+        register(WriteObjectProcessor::new);
+        register(PostWorkflowProcessor::new);
     }
 
     @Override

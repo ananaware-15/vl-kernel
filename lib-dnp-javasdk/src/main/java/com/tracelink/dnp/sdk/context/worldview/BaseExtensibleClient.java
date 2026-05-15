@@ -93,18 +93,19 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                 ? application
                 : "";
 
-        ExtensiblePipelineContext context = new ExtensiblePipelineContext();
-        context.setWriteContext(writeContext);
-        context.setUpdate(action == FactGenerator.Action.UPDATE);
-        context.setObjectId(fullKey);
-        context.setOnBehalfOfApplication(onBehalfOfApplication);
-        context.setObjectFromRequest(objectFromRequestJson);
-        context.setPayloadFromRequest(payloadFromRequestJson);
-        context.setAction(action);
-        context.setReasonForChange("");
-        context.setSubType(subType);
-        context.setSolutionId(getSolutionId());
-        context.setPersister(persister);
+        ExtensiblePipelineContext context = ExtensiblePipelineContext.extensibleBuilder()
+                .setWriteContext(writeContext)
+                .setUpdate(action == FactGenerator.Action.UPDATE)
+                .setObjectId(fullKey)
+                .setOnBehalfOfApplication(onBehalfOfApplication)
+                .setObjectFromRequest(objectFromRequestJson)
+                .setPayloadFromRequest(payloadFromRequestJson)
+                .setAction(action)
+                .setReasonForChange("")
+                .setSubType(subType)
+                .setSolutionId(getSolutionId())
+                .setPersister(persister)
+                .build();
 
         return Single.just(context);
     }

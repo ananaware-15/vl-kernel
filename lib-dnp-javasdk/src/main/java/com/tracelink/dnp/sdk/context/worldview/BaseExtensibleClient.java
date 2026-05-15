@@ -62,61 +62,31 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
     protected Single<ExtensiblePipelineContext> preparePipelineContext(
             String fullKey,
             JsonObject objectFromRequest,
-            JsonObject objectFromStore,
             FactGenerator.Action action,
             WriteContext writeContext) {
 
         String subType;
-        String subTypeFromStoredObject = null;
 
         JsonNode objectFromRequestJson;
-        JsonNode objectFromStoreJson;
         try {
             objectFromRequestJson = Objects.nonNull(objectFromRequest)
                     ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
-                    : ProcessChainUtils.createEmptyNode();
-            objectFromStoreJson = Objects.nonNull(objectFromStore)
-                    ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
                     : ProcessChainUtils.createEmptyNode();
         } catch (Exception e) {
             return Single.error(new BadRequestException("Failed to parse request json {}", e));
         }
 
         JsonNode payloadFromRequestJson;
-        JsonNode payloadFromStoreJson;
         subType = getSubtypeFromJsonObject(objectFromRequest);
 
-        if (action == FactGenerator.Action.UPDATE) {
-            subTypeFromStoredObject = getSubtypeFromJsonObject(objectFromStore);
-            if (!Objects.equals(subType, subTypeFromStoredObject)) {
-                return Single.error(new BadRequestException("Invalid subType=\""
-                        + subType + "\" for key=" + fullKey + " : must be same as the previous one"));
-            }
-        }
-
         if (action == FactGenerator.Action.DELETE) {
-            if (objectFromStore == null) {
-                return Single.error(new BadRequestException(
-                        "ProcessPipelineRequest: Object from store is null for action: " + action));
-            }
-            // Schema-backed validation is disabled for the dummy extensible flow for now
             payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
-            payloadFromStoreJson = objectFromStoreJson.get(DATA_NODE);
         } else {
-            if (action == FactGenerator.Action.UPDATE && objectFromStore == null) {
-                return Single.error(new BadRequestException(
-                        "ProcessPipelineRequest: Object from store is null for action: " + action));
-            }
             if (objectFromRequest == null) {
                 return Single.error(new BadRequestException(
                         "ProcessPipelineRequest: Object from request is null for action: " + action));
             }
-            // Schema-backed validation is disabled for the dummy extensible flow for now
-            subType = getSubtypeFromJsonObject(objectFromRequest);
             payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
-            payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
-                    ? objectFromStoreJson.get(DATA_NODE)
-                    : ProcessChainUtils.createEmptyNode();
         }
 
         String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
@@ -129,14 +99,12 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
         context.setObjectId(fullKey);
         context.setOnBehalfOfApplication(onBehalfOfApplication);
         context.setObjectFromRequest(objectFromRequestJson);
-        context.setObjectFromStore(objectFromStoreJson);
         context.setPayloadFromRequest(payloadFromRequestJson);
-        context.setPayloadFromStore(payloadFromStoreJson);
         context.setAction(action);
         context.setReasonForChange("");
         context.setSubType(subType);
         context.setSolutionId(getSolutionId());
-        context.setSchemaManager(clientSchemaManager);
+        context.setPersister(persister);
 
         return Single.just(context);
     }
@@ -148,7 +116,7 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                     String fullKey = StringUtils.defaultIfBlank(id, "extensible-object");
                     contextLogger.debug("ExtensibleClient upsertInternal fetching stored object for key: {}", fullKey);
 
-                    // Dummy read path for now. Replace with actual custom-persister read flow later.
+                    // read path for now. Replace with actual custom-persister read flow later.
                     JsonObject storedObject = null;
                     boolean objectExists = Objects.nonNull(storedObject) && !storedObject.isEmpty();
                     FactGenerator.Action action = objectExists
@@ -166,7 +134,6 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                     return preparePipelineContext(
                             fullKey,
                             requestObject,
-                            storedObject,
                             action,
                             writeContext
                     );
@@ -181,33 +148,20 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                     ExtensiblePipelineContext pipelineContext =
                             (ExtensiblePipelineContext) contextPack.getPipelineRequestContextList().get(0);
                     if (pipelineContext.getAction() == FactGenerator.Action.UPDATE) {
-                        contextLogger.info("ExtensibleClient dummy update flow completed. "
+                        contextLogger.info("ExtensibleClient update flow completed. "
                                         + "Object is getting stored for key: {}",
                                 pipelineContext.getObjectId());
                     } else {
-                        contextLogger.info("ExtensibleClient dummy create flow completed. "
+                        contextLogger.info("ExtensibleClient create flow completed. "
                                         + "Object is getting stored for key: {}", pipelineContext.getObjectId());
                     }
-                    contextLogger.debug("ExtensibleClient dummy persisted payload: {}", payload);
+                    contextLogger.debug("ExtensibleClient persisted payload: {}", payload);
                     return persister.putObject(dnpContextRx, payload, pipelineContext.getWriteContext());
                 });
     }
 
     protected Single<PipelineRequestContextPack> processPipelineRequest(
             ExtensiblePipelineContext pipelineContext) {
-        JsonNode model = ProcessChainUtils.createEmptyNode();
-        FactGenerator.Action action = pipelineContext.getAction();
-        if (action != FactGenerator.Action.DELETE) {
-            pipelineContext.setPayloadFromRequest(pipelineContext.getObjectFromRequest().get(DATA_NODE));
-        }
-
-        pipelineContext.setDataModel(model);
-        pipelineContext.setRuleValidatorManager(null);
-        pipelineContext.setAction(action);
-        Map<String, Boolean> attributeMap = generateAttributeMap(model);
-        pipelineContext.setAttributeVsDataMeshFlagMap(attributeMap);
-        pipelineContext.setIsAudited(ProcessChainUtils.isAudited(model));
-        pipelineContext.setSemanticSearchEnabled(ProcessChainUtils.isSemanticSearchEnabled(model));
 
         PipelineRequestContextPack pack = ProcessChainUtils.createPipelineRequestContextPack(contextLogger);
         pack.getPipelineRequestContextList().add(pipelineContext);
@@ -229,9 +183,5 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
 
     protected String getSolutionId() {
         return solutionClient.id();
-    }
-
-    protected Map<String, Boolean> generateAttributeMap(JsonNode model) {
-        return new HashMap<>();
     }
 }

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.pipeline.context;
 
+import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 
@@ -15,6 +16,7 @@ public class ExtensiblePipelineContext extends PipelineRequestContext {
     private WriteContext writeContext;
     private boolean update;
     private final List<String> executedProcessors = new ArrayList<>();
+    private CustomPersister persister;
 
     public WriteContext getWriteContext() {
         return writeContext;
@@ -38,5 +40,13 @@ public class ExtensiblePipelineContext extends PipelineRequestContext {
 
     public void markProcessorExecuted(String processorName) {
         executedProcessors.add(processorName);
+    }
+
+    public CustomPersister getPersister() {
+        return persister;
+    }
+
+    public void setPersister(CustomPersister persister) {
+        this.persister = persister;
     }
 }

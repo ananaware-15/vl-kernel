@@ -104,6 +104,7 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
         context.setReasonForChange("");
         context.setSubType(subType);
         context.setSolutionId(getSolutionId());
+        context.setPersister(persister);
 
         return Single.just(context);
     }

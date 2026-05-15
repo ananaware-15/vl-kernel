@@ -6,7 +6,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.WriteRequestProcessorBase;
 import io.reactivex.Single;
 
-public class GetStoredObjectProcessor extends WriteRequestProcessorBase {
+public class ReadObjectProcessor extends WriteRequestProcessorBase {
     @Override
     protected Single<PipelineRequestContextPack> execute(PipelineRequestContextPack contextPack) {
         return Single.fromCallable(() -> {

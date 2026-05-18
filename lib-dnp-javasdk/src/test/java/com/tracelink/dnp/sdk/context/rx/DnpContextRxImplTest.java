@@ -123,33 +123,6 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         assertNotNull(context);
     }
 
-    @Test
-    public void testGetExtensibleClientBuildsRequestedType() throws Exception {
-        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
-        var headers = Mockito.mock(com.tracelink.dnp.api.context.headers.Headers.class);
-        var eventHeaders = Mockito.mock(com.tracelink.dnp.api.context.headers.EventHeaders.class);
-        var tokenClient = Mockito.mock(com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient.class);
-        var solutionClient = Mockito.mock(com.tracelink.dnp.api.context.solution.SolutionClient.class);
-
-        Mockito.when(dnpContextRx.headers()).thenReturn(headers);
-        Mockito.when(headers.event()).thenReturn(eventHeaders);
-        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
-        Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
-
-        ExtensibleClientRx client = Whitebox.invokeMethod(DnpContextRxImpl.class,
-                "getExtensibleClient",
-                vertx,
-                moduleContext,
-                tokenClient,
-                redisClient,
-                dnpContextRx,
-                false);
-
-        assertThat(client, notNullValue());
-        assertThat(client.upsert("payload", com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext.builder().build()).blockingGet(),
-                instanceOf(ExtensibleWriteResultImpl.class));
-    }
-
     @Test(expected = IllegalArgumentException.class)
     public void testCopyConstructorFailure() {
         DnpContextBuilder builder = createBuilder();

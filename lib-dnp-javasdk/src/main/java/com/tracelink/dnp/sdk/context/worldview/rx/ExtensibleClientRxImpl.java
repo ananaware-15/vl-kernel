@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteCont
 import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
 import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -121,7 +120,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      * @return a single containing the search result
      */
     @Override
-    public Single<SearchResult> search(Query query, ReadContext readContext) {
+    public Single<ReadResult> search(Query query, ReadContext readContext) {
         logger.debug("ExtensibleClient search request received for type {}", type);
         return persister.search(dnpContextRx,
                         query,

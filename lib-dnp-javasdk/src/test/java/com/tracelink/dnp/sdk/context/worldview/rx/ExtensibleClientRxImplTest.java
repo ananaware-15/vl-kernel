@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteCont
 import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
 import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import io.reactivex.Single;
@@ -20,6 +19,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 
+/**
+ * Unit tests for {@link ExtensibleClientRxImpl}.
+ */
 public class ExtensibleClientRxImplTest {
 
     /**

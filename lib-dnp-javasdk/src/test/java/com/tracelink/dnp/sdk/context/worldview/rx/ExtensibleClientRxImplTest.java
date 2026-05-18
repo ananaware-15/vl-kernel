@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -80,7 +79,7 @@ public class ExtensibleClientRxImplTest {
      */
     @Test
     public void testSearchReturnsExpectedResponse() {
-        SearchResult actual = client.search(new Query(), readContext).blockingGet();
+        ReadResult actual = client.search(new Query(), readContext).blockingGet();
 
         assertNotNull(actual);
         assertNotNull(actual.responseMetadata());

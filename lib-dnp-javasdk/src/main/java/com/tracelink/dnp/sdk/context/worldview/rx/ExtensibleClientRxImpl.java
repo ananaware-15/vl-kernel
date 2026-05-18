@@ -4,14 +4,11 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultImpl;
-import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleSearchResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 /**
@@ -69,8 +66,8 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
      * @return a single containing the search result
      */
     @Override
-    public Single<SearchResult> search(Query query, ReadContext readContext) {
-        ExtensibleSearchResultImpl result = new ExtensibleSearchResultImpl();
+    public Single<ReadResult> search(Query query, ReadContext readContext) {
+        ExtensibleReadResultImpl result = new ExtensibleReadResultImpl();
         dnpContextRx.log().info("ExtensibleClient search request called  for type: " + type);
         return Single.just(result);
     }

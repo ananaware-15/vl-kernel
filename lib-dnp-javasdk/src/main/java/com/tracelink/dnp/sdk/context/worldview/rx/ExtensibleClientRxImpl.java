@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
@@ -14,22 +13,17 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResu
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseExtensibleClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.extensible.CustomPersisterRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
-import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.reactivex.Single;
 
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.Objects;
 
 /**
  * Default reactive implementation of the extensible worldview client.
@@ -61,7 +55,9 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
                                   WorldviewMetricRegistry worldviewMetricRegistry,
                                   RedisClient redisClient,
                                   SolutionClient solutionClient) {
-        super(logger,
+        super(dnpContextRx,
+                persister,
+                logger,
                 dnpHeaderData,
                 clientSchemaManager,
                 wvAccessControls,
@@ -69,8 +65,6 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
                 redisClient,
                 solutionClient,
                 dnpContextRx.transport() != null ? dnpContextRx.transport().events() : null);
-        this.dnpContextRx = Objects.requireNonNull(dnpContextRx, "dnpContextRx cannot be null");
-        this.persister = Objects.requireNonNull(persister, "customPersister cannot be null");
         this.type = type;
         contextLogger.debug("Created ExtensibleClientRxImpl for type {}", type);
     }

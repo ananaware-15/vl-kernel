@@ -56,7 +56,7 @@ public class ExtensibleClientRxImplTest {
     public void shouldDispatchSearchToInvokerByType() {
         DnpContextRx context = mockContext();
         CustomPersister persister = Mockito.mock(CustomPersister.class);
-        SearchResult result = Mockito.mock(SearchResult.class);
+        ReadResult result = Mockito.mock(ReadResult.class);
         ReadContext readContext = ReadContext.builder().build();
         ContextLogger logger = Mockito.mock(ContextLogger.class);
         ArgumentCaptor<TranslationMetadata> translationMetadataCaptor =

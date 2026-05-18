@@ -73,14 +73,14 @@ public class ExtensibleClientJsTest {
         TLJsonObject queryJson = Mockito.mock(TLJsonObject.class);
         Query query = new Query();
         ReadContext readContext = ReadContext.builder().build();
-        ReadResult searchResult = Mockito.mock(ReadResult.class);
+        ReadResult readResult = Mockito.mock(ReadResult.class);
         Value expected = Value.asValue("search-promise");
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Single<ReadResult>> singleCaptor = ArgumentCaptor.forClass(Single.class);
 
         Mockito.when(queryJson.mapTo(Query.class)).thenReturn(Try.of(() -> query));
         Mockito.when(extensibleClientRx.search(same(query), same(readContext)))
-                .thenReturn(Single.just(searchResult));
+                .thenReturn(Single.just(readResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
         Value actual = extensibleClientJs.search(queryJson, readContext);
@@ -95,7 +95,7 @@ public class ExtensibleClientJsTest {
     public void testSearchBuildsDefaultReadContextWhenNull() {
         TLJsonObject query = Mockito.mock(TLJsonObject.class);
         Query mappedQuery = new Query();
-        ReadResult searchResult = Mockito.mock(ReadResult.class);
+        ReadResult readResult = Mockito.mock(ReadResult.class);
         Value expected = Value.asValue("search-promise");
         ArgumentCaptor<ReadContext> captor = ArgumentCaptor.forClass(ReadContext.class);
         @SuppressWarnings("unchecked")
@@ -103,7 +103,7 @@ public class ExtensibleClientJsTest {
 
         Mockito.when(query.mapTo(Query.class)).thenReturn(Try.of(() -> mappedQuery));
         Mockito.when(extensibleClientRx.search(same(mappedQuery), any(ReadContext.class)))
-                .thenReturn(Single.just(searchResult));
+                .thenReturn(Single.just(readResult));
         Mockito.when(polyglotInterop.toAsyncObject(any())).thenReturn(expected);
 
         Value actual = extensibleClientJs.search(query, null);

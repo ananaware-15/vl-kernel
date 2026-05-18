@@ -127,7 +127,7 @@ public class ExtensibleClientRxImpl implements ExtensibleClientRx {
                         buildTranslationMetadata(),
                         buildFilteringCriteria(),
                         readContext)
-                .map(SearchResult.class::cast);
+                .map(ReadResult.class::cast);
     }
 
     /**

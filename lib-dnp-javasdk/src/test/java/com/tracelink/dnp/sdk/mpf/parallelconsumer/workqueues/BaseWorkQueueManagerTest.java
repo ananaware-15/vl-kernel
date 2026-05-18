@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.Handler;
@@ -45,11 +46,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager.SIMPLE_CLASS_NAME;
-import static junit.framework.TestCase.assertEquals;
-import static junit.framework.TestCase.assertFalse;
-import static junit.framework.TestCase.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -73,19 +75,22 @@ import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
 public class BaseWorkQueueManagerTest {
 
     public static final String TOPIC_NAME = "work-queue.topic";
+    public static final String TOPIC_NAME_2 = "second-work-queue.topic";
     private int waitCycleInterval;
     private ParallelConsumer parallelConsumerConfig;
     private String consumerGroupName;
     private SimpleWorkQueueManager workQueueManager;
     private SimpleWorkQueueManager sqsWorkQueueManager;
     private PartitionQueueManager partitionQueueManager;
+    private SqsPartitionQueueManager sqsPartitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
     private BaseWorkQueueManager spiedSqsWorkQueueManager;
-    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
+    private ContextLogger logger;
     private Vertx vertx;
     private DefaultMetricRegistry metricRegistry;
     private MPFRedisClient mpfRedisClient;
     private MPFConfigRetriever mpfConfigRetriever;
+    private TestScheduler testScheduler;
 
     @BeforeClass
     public static void before() {
@@ -105,7 +110,10 @@ public class BaseWorkQueueManagerTest {
     @Before
     public void beforeEach() {
         RxJavaPlugins.reset();
+        testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         vertx = mock(Vertx.class);
+        logger = spy(UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class));
         metricRegistry = Mockito.mock(DefaultMetricRegistry.class);
         waitCycleInterval = 5000;
         consumerGroupName = "workQueue:pipeline";
@@ -114,7 +122,7 @@ public class BaseWorkQueueManagerTest {
         when(partitionQueueManager.seekToLatestOffsets(anySet())).thenReturn(Completable.complete());
         when(partitionQueueManager.getConsumerGroupName()).thenReturn(consumerGroupName);
 
-        SqsPartitionQueueManager sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
+        sqsPartitionQueueManager = mock(SqsPartitionQueueManager.class);
         when(sqsPartitionQueueManager.getConsumerGroupName()).thenReturn("app:pipeline");
         when(sqsPartitionQueueManager.seekToLatestOffsets(anySet())).thenReturn(Completable.complete());
         when(sqsPartitionQueueManager.getConsumerGroupName()).thenReturn(consumerGroupName);
@@ -206,8 +214,6 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testPollLockedPartitionsUnableToAcquireLock() throws Exception {
-        TestScheduler testScheduler = new TestScheduler();
-        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
                 .thenReturn(Single.just(false));
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
@@ -241,8 +247,6 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testPollLockedPartitionsUntilProcessingTimeout() throws Exception {
-        TestScheduler testScheduler = new TestScheduler();
-        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         mockStatic(MessageUtils.class);
         when(MessageUtils.getTimeNow()).thenAnswer(inv -> testScheduler.now(TimeUnit.MILLISECONDS));
         when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
@@ -292,8 +296,6 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testPollLockedPartitionsUntilRedisDisabled() throws Exception {
-        TestScheduler testScheduler = new TestScheduler();
-        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         when(mpfConfigRetriever.useRedisOffsetManagement())
                 .thenReturn(true)
                 .thenReturn(true)
@@ -330,8 +332,6 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testPollLockedPartitions_noLockedPartitions_pollingStillContinues() throws Exception {
-        TestScheduler testScheduler = new TestScheduler();
-        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
                 .thenReturn(Single.just(false));
         TopicPartition t1p0 = new TopicPartition("topic1", 0);
@@ -377,9 +377,6 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testPollLockedPartitionsError() throws Exception {
-        TestScheduler testScheduler = new TestScheduler();
-        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
-
         when(partitionQueueManager.seekToLatestOffsets(anySet()))
                 .thenReturn(Completable.error(new RuntimeException("Error while polling locked partitions")));
         when(mpfRedisClient.acquireAssignedPartitionLock(any(TopicPartition.class), anyString(), anyLong()))
@@ -415,8 +412,6 @@ public class BaseWorkQueueManagerTest {
         BaseWorkQueueManager spiedWorkQueueManagerWithSpiedLogger = spy(new SimpleWorkQueueManager(
                 partitionQueueManager, 10, parallelConsumerConfig, metricRegistry, vertx, spiedLogger));
 
-        TestScheduler testScheduler = new TestScheduler();
-        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         Set<TopicPartition> assignedPartitions = Set.of(
                 new TopicPartition(TOPIC_NAME, 0));
         spiedWorkQueueManagerWithSpiedLogger.assignPartitions(assignedPartitions);
@@ -464,7 +459,7 @@ public class BaseWorkQueueManagerTest {
                 Set.of(new WorkClassification("testWorkClass", 2)), parallelConsumerConfig, vertx, metricRegistry, logger));
         spiedWorkQueueManager.assignPartitions(topicPartitions);
 
-        UnitTestUtils.sleep(1000);
+        testScheduler.advanceTimeBy(1, TimeUnit.SECONDS);
 
         Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
         assertEquals(topicPartitions.size(), partitionsNotProcessing.size());
@@ -509,8 +504,12 @@ public class BaseWorkQueueManagerTest {
         assertEquals(2, canceledTimerIds.size());
         Assert.assertTrue(canceledTimerIds.containsAll(List.of(1L, 3L)));
 
+        Disposable workQueueStateLoggingDisposable =
+                Whitebox.getInternalState(workQueueManager, "workQueueStateLoggingDisposable");
+        assertFalse(workQueueStateLoggingDisposable.isDisposed());
         workQueueManager.clearQueues();
         verify(vertx).cancelTimer(eq(2L));
+        assertTrue(workQueueStateLoggingDisposable.isDisposed());
         Assert.assertTrue(workQueueManager.partitionToWaitCycleTimerId.isEmpty());
         Assert.assertTrue(workQueueManager.partitionsNotProcessing.isEmpty());
         Assert.assertTrue(workQueueManager.lockedPartitionToAssignmentTimeMap.isEmpty());
@@ -551,9 +550,6 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testOnCompletedProcessingDoesNotCallPollPartitionsNotProcessingWhenNotPaused() throws Exception {
-        TestScheduler testScheduler = new TestScheduler();
-        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
-
         KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
         TopicPartition mockTopicPartitionOne = new TopicPartition(TOPIC_NAME, 0);
         TopicPartition mockTopicPartitionTwo = new TopicPartition(TOPIC_NAME, 1);
@@ -612,9 +608,6 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testOnCompletedProcessingInteractionWithAssignPartitions() throws Exception {
-        TestScheduler testScheduler = new TestScheduler();
-        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
-
         Set<TopicPartition> assignedPartitions = Set.of(
                 new TopicPartition(TOPIC_NAME, 0),
                 new TopicPartition(TOPIC_NAME, 1)
@@ -630,7 +623,7 @@ public class BaseWorkQueueManagerTest {
 
         spiedWorkQueueManager.onCompletedProcessing(mockRecord);
 
-        Thread.sleep(500);
+        testScheduler.advanceTimeBy(500, TimeUnit.MILLISECONDS);
 
         Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
         assertEquals(2, partitionsNotProcessing.size());
@@ -822,6 +815,99 @@ public class BaseWorkQueueManagerTest {
         });
     }
 
+    @Test
+    public void testKafkaWorkQueueStateLogging() {
+        ContextLogger testLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
+        PollingPartitionsNotProcessingError testWorkQueueManager = new PollingPartitionsNotProcessingError(
+                partitionQueueManager,
+                Set.of(new WorkClassification("testWorkClass", 2)),
+                parallelConsumerConfig,
+                vertx,
+                metricRegistry,
+                testLogger);
+
+        TopicPartition processingPartition1 = new TopicPartition(TOPIC_NAME, 2);
+        TopicPartition processingPartition2 = new TopicPartition(TOPIC_NAME_2, 1);
+        TopicPartition processingPartition3 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition waitingPartition1 = new TopicPartition(TOPIC_NAME, 3);
+        TopicPartition waitingPartition2 = new TopicPartition(TOPIC_NAME, 1);
+        TopicPartition waitingPartition3 = new TopicPartition(TOPIC_NAME_2, 0);
+        TopicPartition lockedPartition1 = new TopicPartition(TOPIC_NAME, 5);
+        TopicPartition lockedPartition2 = new TopicPartition(TOPIC_NAME_2, 4);
+        testWorkQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition1);
+        testWorkQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition2);
+        testWorkQueueManager.partitionsCurrentlyProcessingMessage.add(processingPartition3);
+        testWorkQueueManager.partitionsNotProcessing.add(waitingPartition1);
+        testWorkQueueManager.partitionsNotProcessing.add(waitingPartition2);
+        testWorkQueueManager.partitionsNotProcessing.add(waitingPartition3);
+        testWorkQueueManager.lockedPartitionToAssignmentTimeMap.put(lockedPartition1, 100L);
+        testWorkQueueManager.lockedPartitionToAssignmentTimeMap.put(lockedPartition2, 200L);
+
+        testScheduler.advanceTimeBy(1, TimeUnit.MINUTES);
+
+        ArgumentCaptor<Supplier<String>> debugCaptor = ArgumentCaptor.forClass(Supplier.class);
+        verify(testLogger).debug(debugCaptor.capture());
+
+        assertEquals("Kafka work queue state: "
+                        + "partitionsCurrentlyProcessingMessage=[second-work-queue.topic=[1], work-queue.topic=[0, 2]], "
+                        + "partitionsNotProcessing=[second-work-queue.topic=[0], work-queue.topic=[1, 3]], "
+                        + "lockedPartitions=[second-work-queue.topic=[4], work-queue.topic=[5]], "
+                        + "testState=[]",
+                debugCaptor.getValue().get());
+    }
+
+    @Test
+    public void testSqsWorkQueueStateLogging() {
+        ContextLogger testLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
+        PollingPartitionsNotProcessingError testWorkQueueManager = new PollingPartitionsNotProcessingError(
+                sqsPartitionQueueManager,
+                Set.of(new WorkClassification("testWorkClass", 2)),
+                parallelConsumerConfig,
+                vertx,
+                metricRegistry,
+                testLogger);
+
+        TopicPartition waitingPartition = new TopicPartition(TOPIC_NAME, 1);
+        testWorkQueueManager.partitionsNotProcessing.add(waitingPartition);
+
+        testScheduler.advanceTimeBy(1, TimeUnit.MINUTES);
+
+        ArgumentCaptor<Supplier<String>> debugCaptor = ArgumentCaptor.forClass(Supplier.class);
+        verify(testLogger).debug(debugCaptor.capture());
+
+        assertEquals("SQS work queue state: "
+                        + "partitionsCurrentlyProcessingMessage=[], "
+                        + "partitionsNotProcessing=[work-queue.topic=[1]], "
+                        + "lockedPartitions=[], "
+                        + "testState=[]",
+                debugCaptor.getValue().get());
+    }
+
+    @Test
+    public void testSnapshotWorkQueueMapGroupsPartitionsByTopicAndClassification() {
+        PollingPartitionsNotProcessingError testWorkQueueManager = new PollingPartitionsNotProcessingError(
+                partitionQueueManager,
+                Set.of(new WorkClassification("testWorkClass", 2)),
+                parallelConsumerConfig,
+                vertx,
+                metricRegistry,
+                logger);
+        WorkClassification smallClassification = new WorkClassification("small", 1);
+        WorkClassification mediumClassification = new WorkClassification("medium", 1);
+        Map<WorkClassification, List<TopicPartition>> workQueueMap = Map.of(
+                smallClassification, List.of(
+                        new TopicPartition(TOPIC_NAME, 2),
+                        new TopicPartition(TOPIC_NAME_2, 1),
+                        new TopicPartition(TOPIC_NAME, 0)),
+                mediumClassification, List.of(
+                        new TopicPartition(TOPIC_NAME_2, 4),
+                        new TopicPartition(TOPIC_NAME_2, 3)));
+
+        assertEquals(
+                "{medium=[second-work-queue.topic=[3, 4]], small=[second-work-queue.topic=[1], work-queue.topic=[0, 2]]}",
+                testWorkQueueManager.snapshotWorkQueueMap(workQueueMap));
+    }
+
     static class PollingPartitionsNotProcessingError extends BaseWorkQueueManager {
 
         protected PollingPartitionsNotProcessingError(PartitionQueueManager partitionQueueManager,
@@ -842,6 +928,11 @@ public class BaseWorkQueueManagerTest {
         @Override
         public Optional<MessageHolder> takeRecord(WorkClassification workClassification) {
             return Optional.empty();
+        }
+
+        @Override
+        protected String getImplementationSpecificStateSnapshot() {
+            return ", testState=[]";
         }
 
         @Override

@@ -16,6 +16,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -63,6 +64,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -74,7 +76,9 @@ import io.reactivex.observers.TestObserver;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.schedulers.TestScheduler;
+import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.Json;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.Strings;
 import org.junit.AfterClass;
@@ -296,6 +300,10 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
+        VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
         JsonObject moduleConfig = mock(JsonObject.class);
         pipeline = mock(TLMessagePipeline.class);
         when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
@@ -1559,6 +1567,51 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(MPFIllegalArgumentException.class, TAG_FILE_S3_TYPE_ENUM_IS_NULL);
+    }
+
+    @Test
+    public void deciderRequestSendResponseBusinessObjectOverrideTest() {
+        String existingBusinessObject = "{\"existing\":\"businessObject\"}";
+        String responseBusinessObject = "{\"response\":\"businessObject\"}";
+        message.getContext().getHeaders().setBusinessObject(existingBusinessObject);
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withHeadersOverride(new EventClientRx.HeadersOverride()
+                                        .withBusinessObject(responseBusinessObject))))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+
+        when(deciderMessageHandlerRx.processMessage(any(DnpContextRx.class), any()))
+                .thenAnswer(inv -> {
+                    SingleMessage<TLObject> singleMessage = inv.getArgument(1);
+                    singleMessage.getPayloadWrapper().getPartitionGroupConfiguration()
+                            .withResponsePartitionGroupName("something")
+                            .withResponsePartitionKey("different");
+                    return Single.just(returnSuccess);
+                });
+
+        mpfIntermediateMessage.getMessage().getStack().clear();
+        mpfIntermediateMessage.getMessage().getStack().add(new MessageStackEntry()
+                .withMessageProcessingId(STACK_ENTRY_MP_ID)
+                .withMessageType(DECIDER_MESSAGE_TYPE)
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withS3VersionId("parentVersionId"));
+        message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY));
+        message.setParentProcessingId(STACK_ENTRY_MP_ID);
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messages -> responseBusinessObject.equals(
+                        ((Message) messages.get(0)).getContext().getHeaders().getBusinessObject()));
     }
 
     @Test
@@ -2862,7 +2915,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         MPFIntermediateMessageV2 mockResponseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
                 .withUpdatedHeader(responseMessage.getContext().getHeaders());
-
         String originalAuthzToken = responseMessage.getContext().getHeaders().getContext().getAuthzToken();
         String newContextualOwner = "newContextualOwner";
         String newAuthzToken = "newAuthzToken";

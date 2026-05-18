@@ -1,25 +1,27 @@
 package com.tracelink.dnp.sdk.context.timer.js;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.polyglot.PolyglotContext;
-import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 public class TimerClientJs {
 
+    @VisibleForTesting
+    static final String BAD_CALLBACK = "Timer callback must be a function";
     private final TimerClientRx delegate;
     private final List<Long> timerIds = Lists.newArrayList();
     private DnpContextJs dnpContext;
@@ -61,7 +63,7 @@ public class TimerClientJs {
             ))
     @HostAccess.Export
     public long schedulePeriodicTask(long delay, Consumer<DnpContextJs> handler) {
-        checkContext();
+        verifyCallback(handler);
 
         long id = delegate.schedulePeriodicTask(delay, ctx -> handlerAccept(ctx.log(), handler));
         contextRef.retain();
@@ -102,7 +104,7 @@ public class TimerClientJs {
             ))
     @HostAccess.Export
     public long schedulePeriodicTask(long initialDelay, long periodicDelay, Consumer<DnpContextJs> handler) {
-        checkContext();
+        verifyCallback(handler);
 
         long id = delegate.schedulePeriodicTask(initialDelay, periodicDelay,
                 ctx -> handlerAccept(ctx.log(), handler)).get();
@@ -138,7 +140,7 @@ public class TimerClientJs {
             ))
     @HostAccess.Export
     public long timer(long delay, Consumer<DnpContextJs> handler) {
-        checkContext();
+        verifyCallback(handler);
 
         contextRef.retain();
         AtomicLong idRef = new AtomicLong();
@@ -172,9 +174,12 @@ public class TimerClientJs {
         return delegate.cancelTimer(timerId);
     }
 
-    private void checkContext() {
-        if (Objects.isNull(contextRef)) {
+    private void verifyCallback(Consumer<DnpContextJs> handler) {
+        if (contextRef == null) {
             throw new IllegalStateException("TimerClientJs not initialized");
+        }
+        if (handler == null) {
+            throw new IllegalArgumentException(BAD_CALLBACK);
         }
     }
 

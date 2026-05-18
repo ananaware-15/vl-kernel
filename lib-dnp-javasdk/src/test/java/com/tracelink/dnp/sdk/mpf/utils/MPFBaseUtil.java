@@ -740,6 +740,58 @@ public class MPFBaseUtil {
         }
     }
 
+    public static class TransactionPayload extends MessagePayload {
+
+        private String id;
+        private boolean wasTransactionInErrorState;
+        private String transactionDetails;
+        private String data;
+
+        public String getId() {
+            return id;
+        }
+
+        public TransactionPayload withId(String id) {
+            this.id = id;
+            return this;
+        }
+
+        public boolean isWasTransactionInErrorState() {
+            return wasTransactionInErrorState;
+        }
+
+        public TransactionPayload withWasTransactionInErrorState(boolean wasTransactionInErrorState) {
+            this.wasTransactionInErrorState = wasTransactionInErrorState;
+            return this;
+        }
+
+        public String getTransactionDetails() {
+            return transactionDetails;
+        }
+
+        public TransactionPayload withTransactionDetails(String transactionDetails) {
+            this.transactionDetails = transactionDetails;
+            return this;
+        }
+
+        public String getData() {
+            return data;
+        }
+
+        public TransactionPayload withData(String data) {
+            this.data = data;
+            return this;
+        }
+    }
+
+    public static TransactionPayload createTransactionPayload() {
+        return new TransactionPayload().withTransactionDetails(
+                "{\"processStatus\":\"ERROR\",\"errorMessage\":\"ExceptionBTPABeginOriginal Flag Detected, exception being thrown in BTPA\"}")
+                .withId("mockId")
+                .withData("{\"testDocumentType\":\"hld\",\"currentState\":\"original\"}")
+                .withWasTransactionInErrorState(false);
+    }
+
 
     //********************************
     //* V2 MESSAGE HELPERS DOWN HERE
@@ -788,6 +840,10 @@ public class MPFBaseUtil {
 
     public static Message createMockDeciderMessage(ContextLogger logger) {
         return createMockDeciderMessage(logger, new MessagePayload().withId(MESSAGE_PAYLOAD_ID));
+    }
+
+    public static Message createMockTransactionMessage(ContextLogger logger) {
+        return createMockDeciderMessage(logger, createTransactionPayload());
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload) {
@@ -844,8 +900,8 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
-                                DATASPACE), null, new MessageRetrialConfiguration(),
+                        MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID,
+                                DATASPACE), null, new MessageOptions(), new MessageRetrialConfiguration(),
                         stack.get(stack.size() - 1).getMessageProcessingId(), null)
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                             .withOriginatingTLRegion(CURRENT_TL_REGION)
@@ -869,7 +925,8 @@ public class MPFBaseUtil {
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         requestMessage.createMessageRequestDetailForSelf(),
-                        requestMessage.getS3MessageKey(), null, new MessageRetrialConfiguration(),
+                        requestMessage.getS3MessageKey(), null, new MessageOptions(),
+                        new MessageRetrialConfiguration(),
                         stack.get(stack.size() - 1).getMessageProcessingId(), null)
                 .blockingGet();
     }
@@ -1053,6 +1110,7 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID)
+                .withEnableTracing(false)
                 .withServiceId(SERVICE_ID)
                 .withStack(Map.ofEntries(Map.entry("0","header|Stack|Entry|0"),
                         Map.entry("1", "header|Stack|Entry|1"),

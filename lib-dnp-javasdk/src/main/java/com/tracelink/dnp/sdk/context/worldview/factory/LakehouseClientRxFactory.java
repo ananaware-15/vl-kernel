@@ -9,6 +9,9 @@ import io.vertx.mysqlclient.MySQLPool;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.sqlclient.PoolOptions;
 
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getLakeHousePoolSize;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getLakehouseMaxWaitQueueSize;
+
 /**
  * Factory to build a LakehouseClientRx using only the MySQL JDBC driver.
  */
@@ -51,8 +54,8 @@ public class LakehouseClientRxFactory {
                 .setConnectTimeout(10_000);
 
         PoolOptions poolOptions = new PoolOptions()
-                .setMaxSize(20)
-                .setMaxWaitQueueSize(500);
+                .setMaxSize(getLakeHousePoolSize())
+                .setMaxWaitQueueSize(getLakehouseMaxWaitQueueSize());
         MySQLPool pool = LakehouseMySQLClient.initializeMySqlPool(vertx, connectOptions, poolOptions);
         return new LakehouseClientRxImpl(pool, this.context);
     }

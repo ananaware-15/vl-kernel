@@ -663,10 +663,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                                 int hits = response.getHits().getHits().length;
                                                                 contextLogger.debug("Search response: {}", hits);
 
-                                                                if (hits == 0 || rerank == null
-                                                                        || isEmpty(rerank.getQuery())) {
-                                                                    dnpContextRx.log().debug("Not calling rerank api "
-                                                                            + "returning original response.");
+                                                                if (hits <= 1
+                                                                        || rerank == null
+                                                                        || isEmpty(rerank.getQuery())
+                                                                        || queryObject.getResultSize() <= 1) {
+                                                                    dnpContextRx.log().debug("Not calling rerank api"
+                                                                            + " returning original response.");
                                                                     return Single.just(response);
                                                                 }
 
@@ -704,14 +706,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                 Map<String, Object> sourceMap = hit.getSourceAsMap();
 
-                sourceMap.put("score", rerankScore);
-
                 String updatedSource = OBJECT_MAPPER.writeValueAsString(sourceMap);
                 org.elasticsearch.xcontent.XContentBuilder builder =
                         stringToXContentBuilderES(updatedSource);
 
                 hit.sourceRef(org.elasticsearch.common.bytes.BytesReference.bytes(builder));
-
 
                 reorderedSearchHits[position++] = hit;
             }
@@ -776,8 +775,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return "";
         }
 
-        // Concatenate with comma (you can change delimiter)
-        return String.join(", ", results);
+        return String.join(". ", results);
     }
 
     private static void traverse(Object current, String[] fields, int index, List<String> results) {
@@ -812,10 +810,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * from the search response, calls the reranking API, and then reorders the search results based
      * on the rerank scores.
      *
-     * Reranking is skipped and the original search response is returned if:
+     * Reranking is skipped and the original semantic-search response is returned if:
      *   The rerankQuery is empty or null
      *   The retrieval size (resultSize) is 1 or less
      *   No documents are found in the search response
+     *   Only a single document is returned from the search response
      *
      * @param dnpContextRx the DNP reactive context for logging and configuration
      * @param query the query object containing rerank configuration including query prompt and rerank K value
@@ -832,20 +831,19 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         int rerankK = query.getRerank().getRerankK();
         int retrievalK = query.getResultSize();
 
-        int firstColonIndex = rerankQuery.indexOf(':');
-        int secondColonIndex = firstColonIndex != -1
-                ? rerankQuery.indexOf(':', firstColonIndex + 1)
-                : -1;
+        String[] rerankQueryParts = rerankQuery.split("#:",2);
 
-        String fieldName = (secondColonIndex != -1)
-                ? rerankQuery.substring(0, secondColonIndex)
-                : rerankQuery;
+        String fieldName = "";
+        String prompt = "";
 
-        String prompt = (secondColonIndex != -1 && secondColonIndex < rerankQuery.length() - 1)
-                ? rerankQuery.substring(secondColonIndex + 1)
-                : "";
+        if (rerankQueryParts.length == 2) {
+            fieldName = rerankQueryParts[0];
+            prompt = rerankQueryParts[1];
+        } else if (rerankQueryParts.length == 1) {
+            fieldName = rerankQueryParts[0];
+        }
 
-        if (StringUtils.isEmpty(prompt) || retrievalK <= 1) {
+        if (StringUtils.isEmpty(prompt)) {
             dnpContextRx.log().debug("Not calling rerank api returning original response for rerank query: {}",
                     rerankQuery);
             return Single.just(searchResponse);
@@ -864,8 +862,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         dnpContextRx.log().debug("Calling rerank api with input: documents: {}, rerankK: {}, rerankQuery: {}",
                 documents, rerankK, rerankQuery);
 
-        return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, documents,
-                        dnpContextRx.configuration().getValue(REGION, "us-east-1", String.class), rerankK)
+        return RerankingUtils.getRerankResult(dnpContextRx, rerankQuery, rerankK, documents)
                 .doOnError(err -> dnpContextRx.log().error(
                         "Error calling rerank model: {}", err.getCause()))
                 .flatMap(rerankResponse ->

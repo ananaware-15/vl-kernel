@@ -10,6 +10,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
@@ -58,6 +60,9 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -70,11 +75,13 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
+import io.opentelemetry.context.Context;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
+import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
@@ -95,6 +102,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
@@ -111,6 +119,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POST_PROCESS_LATENCY_T
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRE_PROCESS_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.getMessageSizeBucket;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
+import static com.tracelink.dnp.sdk.tracing.utils.TracingUtils.formatLog;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -135,6 +144,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final ApplicationCoordinator coordinator;
+    protected final TLOpenTelemetryClientVertxImpl openTelemetryClient;
     private TLMessageHandler tlMessageHandler;
 
     protected final Timer preProcessingTimer;
@@ -158,6 +168,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.mapper = Json.IMPL.getMapper();
         this.coordinator = builder.getApplicationCoordinator();
         this.pipelineManager = builder.getPipelineManager();
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(this.vertx, this.defaultLogger);
 
         setAnnotationInformation(builder.getScanRecord());
     }
@@ -260,6 +271,77 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                     })
                                     .doOnDispose(() -> stopProcessMessageTimerIfNeeded(sample,
                                             intermediateMessage.getMessage(), shouldStopTimer, true)));
+                });
+    }
+
+    /**
+     * Builds the operation information needed for the OpenTelemetry span.
+     */
+    protected TraceMessageOperationInformation buildSpanOperationInfo(
+            MPFIntermediateMessageV2 intermediateMessage, String processingId) {
+
+        HeadersInternalRequestHeaderV2 headers = intermediateMessage.getUpdatedHeader();
+        String messageService = intermediateMessage.getMessage().getMessageService();
+        String messageType = intermediateMessage.getMessage().getMessageType();
+
+        return new TraceMessageOperationInformation()
+                .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_MESSAGE)
+                .withOperationIdentifier(messageType)
+                .withMsgProcessingIdentifier(processingId)
+                .withModuleName(moduleContext.getModuleName())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withApplicationId(moduleContext.getApplicationId())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withOwnerId(headers != null && headers.getContext() != null ? headers.getContext().getOwnerId() : null)
+                .withContextualOwnerId(headers != null ? headers.getContextualOwner() : null)
+                .withLicensePlate(headers != null ? headers.getLicensePlate() : null)
+                .withMessageService(messageService)
+                .withMessageType(messageType)
+                .withInternalRequestHeaders(headers);
+    }
+
+    protected void handleSpanInitiation(MPFIntermediateMessageV2 message,
+                                      AtomicReference<TraceMessageOperationInformation> operationInfoRef,
+                                      AtomicReference<TLOperation> operationRef,
+                                      AtomicReference<String> licensePlateRef) {
+        HeadersInternalRequestHeaderV2 headers = message.getUpdatedHeader();
+        boolean tracingEnabled = headers != null && Boolean.TRUE.equals(headers.getEnableTracing());
+
+        if (tracingEnabled) {
+            var processingId = message.getMessage().getMessageProcessingId();
+            String licensePlate = headers.getLicensePlate();
+            licensePlateRef.set(licensePlate);
+            TraceMessageOperationInformation info = buildSpanOperationInfo(message, processingId);
+            operationInfoRef.set(info);
+            initiateSpan(info, tracingEnabled).onSuccess(operation -> {
+                operationRef.set(operation);
+                // For recording Tracing span of downstream operations with same LP
+                if (licensePlate != null && operation != null) {
+                    Context otelContext = Context.current().with(operation.span());
+                    LocalOTelContextMap.put(licensePlate, otelContext);
+                }
+            });
+        }
+    }
+
+    protected Try<TLOperation> initiateSpan(TraceMessageOperationInformation operationInfo,
+                                            boolean enableTracing) {
+        TracingPolicy tracingPolicy = enableTracing ? TracingPolicy.ALWAYS : TracingPolicy.PROPAGATE;
+        return openTelemetryClient.processMessage(operationInfo, tracingPolicy)
+                .recover(ex -> {
+                    defaultLogger.warn("Failed to initiate MPF span. Proceeding with request processing.", ex);
+                    return null;
+                });
+    }
+
+    protected Try<Void> endSpan(TLOperation operation,
+                                TraceMessageOperationInformation operationInfo,
+                                Throwable exception) {
+        return openTelemetryClient.endMessageProcessing(operation, operationInfo, exception)
+                .recover(ex -> {
+                    defaultLogger.warn("Failed to end MPF span. Proceeding with request processing.", ex);
+                    return null;
                 });
     }
 
@@ -471,7 +553,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
         trimLicensePlateIfNeeded(header, moduleContext, defaultLogger);
         HeaderContextV2 context = imMessage.getMessage().getContext().getHeaders().getContext();
-
         var newHeader = InternalHeadersUtils.cloneHeaders(header)
                 .withEventName(String.format("%s:%s", messageService, messageType))
                 .withCorrelationId(StringUtils.EMPTY)
@@ -686,7 +767,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                 + payloadSchemaName + "] doesn't match configured schema", ex))))
                 .onErrorResumeNext(ex -> {
                     if (ex instanceof ClassNotFoundException) {
-                        mpfIntermediateMessage.getContextLogger().info(
+                        mpfIntermediateMessage.getContext().log().info(
                                 "Unable to find class for [{}], creating TLJsonObject instead",
                                 payloadSchemaName);
                         return TLJsonObject.tlFromJson(payload)

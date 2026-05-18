@@ -10,6 +10,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -47,6 +48,8 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -74,6 +77,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
@@ -81,7 +85,9 @@ import static com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient.MPF_SQS_RETRIES_DEFAULT
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMPFPoisonMessageException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.shouldFailImmediately;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MPF_TARGET_APP_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.buildSendSpanContextByMessageProcessingIdMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.endSpan;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
@@ -102,6 +108,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_TRANSACTION_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
+import static java.util.Objects.nonNull;
 
 /**
  * MPF Controller handles all business logic for processing messages.
@@ -127,6 +134,7 @@ public class MPFController {
     private boolean allowPrometheusFallback;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
+    private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
 
     /**
      * Private constructor for creating MPF Controller.
@@ -146,6 +154,8 @@ public class MPFController {
 
         this.defaultMetricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         buildControllerMetrics();
+        openTelemetryClient = new TLOpenTelemetryClientVertxImpl(pipelineManager.getVertx(),
+                pipelineManager.getContextLogger());
     }
 
     /**
@@ -236,7 +246,7 @@ public class MPFController {
                                               MessageAdapter adapter) {
         Header targetAppHeader = consumerRecord.getDelegate().record().headers()
                 .lastHeader(MPF_TARGET_APP_HEADER);
-        if (Objects.nonNull(targetAppHeader)) {
+        if (nonNull(targetAppHeader)) {
             String targetApp = new String(targetAppHeader.value());
             String currentApp = pipelineManager.getModuleContext().getApplicationName();
             if (!currentApp.equals(targetApp)) {
@@ -258,7 +268,7 @@ public class MPFController {
     private void incrementConsumerPartitionCounter(KafkaConsumerRecord<String, String> consumerRecord,
                                                    Message message) {
         if (!doesConsumerRecordContainHeader(consumerRecord, WAIT_CYCLE_HEADER)) {
-            String publishedToPartitionGroup = Objects.nonNull(message.getPublishedToPartitionGroup())
+            String publishedToPartitionGroup = nonNull(message.getPublishedToPartitionGroup())
                     ? message.getPublishedToPartitionGroup()
                     : "null";
             defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_CONSUMER_PARTITION_COUNTER, List.of(
@@ -543,8 +553,8 @@ public class MPFController {
                     Timer.Sample sample = Timer.start();
                     messageAdapter.setSkipMessage(true);
                     return updateAndReturnMessageForError(messageAdapter, record, throttlingError, sample)
-                            .flatMapCompletable(messages -> uploadAndPublishMessages(messageHolder, messages, record,
-                                    true, sample))
+                            .flatMapCompletable(messages ->
+                                    uploadAndPublishMessages(messageHolder, messages, record, true, sample))
                             .andThen(Completable.defer(messageAdapter::setMessageStateInMemcached));
                 });
     }
@@ -666,7 +676,7 @@ public class MPFController {
      */
     private void onFinishProcessing(MessageHolder messageHolder,
                                     Throwable err) {
-        if (Objects.nonNull(messageHolder.getMessageAdapter())) {
+        if (nonNull(messageHolder.getMessageAdapter())) {
             Message message = ((Message) messageHolder.getMessageAdapter().getMessage());
             String memoryMapKey = getMemoryMapKey(message);
             MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
@@ -723,7 +733,7 @@ public class MPFController {
                 .map(processorPair -> Pair.of(processorPair, (Throwable) null))
                 .onErrorReturn(err -> Pair.of(null, err))
                 .flatMapSingle(processorErrorPair -> {
-                    if (Objects.nonNull(processorErrorPair.getLeft())) {
+                    if (nonNull(processorErrorPair.getLeft())) {
                         Map.Entry<TLMessageProcessor, MPFPayloadBase> processorPair = processorErrorPair.getLeft();
                         return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey())
                                 .doOnError(err -> setMessageServiceIfNeeded(messageAdapter, processorPair.getKey()));
@@ -748,8 +758,8 @@ public class MPFController {
                 })
                 .onErrorResumeNext(err -> {
                     return updateAndReturnMessageForError(messageAdapter, consumerRecord, err, sample).toObservable();
-                }).flatMapCompletable(messages -> uploadAndPublishMessages(messageHolder, messages, consumerRecord,
-                        true, sample));
+                }).flatMapCompletable(messages ->
+                        uploadAndPublishMessages(messageHolder, messages, consumerRecord, true, sample));
     }
 
     /**
@@ -856,10 +866,14 @@ public class MPFController {
                                                  KafkaConsumerRecord<String, String> consumerRecord,
                                                  boolean isFirstCall, Timer.Sample sample) {
         MessageAdapter adapter = holder.getMessageAdapter();
+        Map<String, MessageUtils.SendSpanContext> processingIdToSpanContextMap =
+                buildSendSpanContextByMessageProcessingIdMap(adapter, messages, openTelemetryClient);
         return adapter.uploadMessagesToS3(messages)
-                .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList))
-                .flatMapCompletable(outboundKafkaList -> processOutgoingMessages(adapter, outboundKafkaList,
-                        consumerRecord))
+                .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList)
+                        .map(outboundKafkaList -> Pair.of(kafkaMessageList, outboundKafkaList)))
+                .flatMapCompletable(pair ->
+                        processOutgoingMessages(adapter, pair.getLeft(), pair.getRight(),
+                                processingIdToSpanContextMap, consumerRecord))
                 .onErrorResumeNext(err -> {
                     if (isFirstCall && !MPFErrorHandlingUtil.isErrorMessageType(adapter.getMessageType(),
                             pipelineManager.getModuleContext().getApplicationName())) {
@@ -872,17 +886,20 @@ public class MPFController {
                                     return updateAndReturnMessageForError(
                                             adapter, consumerRecord, errorToHandle, sample);
                                 })
-                                .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder, errorMsgs,
-                                        consumerRecord, false, sample));
+                                .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(holder,
+                                        errorMsgs, consumerRecord, false, sample));
                     } else {
                         return shouldFailImmediately(err, adapter.getModuleContext())
                                 ? Completable.error(err)
                                 : updateAndReturnMessageForError(adapter, consumerRecord,
                                     new MPFPostProcessingException(EXCEPTION_THROWN_PUBLISHING_MESSAGES, err), sample)
                                 .flatMap(adapter::uploadMessagesToS3)
-                                .flatMap(kafkaMessageList -> getKafkaMessagesToPublish(holder, kafkaMessageList))
-                                .flatMapCompletable(outboundKafkaList ->
-                                        processOutgoingMessages(adapter, outboundKafkaList, consumerRecord));
+                                .flatMap(kafkaMessageList ->
+                                        getKafkaMessagesToPublish(holder, kafkaMessageList)
+                                                .map(outboundKafkaList ->
+                                                        Pair.of(kafkaMessageList, outboundKafkaList)))
+                                .flatMapCompletable(pair -> processOutgoingMessages(adapter,
+                                        pair.getKey(), pair.getRight(), processingIdToSpanContextMap, consumerRecord));
                     }
                 });
     }
@@ -969,31 +986,53 @@ public class MPFController {
      * @param messageAdapter message adapter
      * @param outputMessages list of triples of topic names and kafka json messages and message type.
      *                       message type will be used to check for an error message.
+     * @param spanContextMap Map of message processing id and SpanContext for tracing purpose
      * @param consumerRecord input kafka consumer record
      * @return Completable
      */
     private Completable processOutgoingMessages(MessageAdapter messageAdapter,
-                                                    List<KafkaOutboundMessageWrapper> outputMessages,
-                                                    KafkaConsumerRecord<String, String> consumerRecord) {
+                                                Map<String, MPFPayloadBase> kafkaMessageList,
+                                                List<KafkaOutboundMessageWrapper> outputMessages,
+                                                Map<String, MessageUtils.SendSpanContext> spanContextMap,
+                                                KafkaConsumerRecord<String, String> consumerRecord) {
+        var messageLogger = messageAdapter.getMessageLogger();
         if (outputMessages.isEmpty()) {
-            messageAdapter.getMessageLogger().debug("outputMessages is empty.");
-            return Completable.complete();
+            messageLogger.debug("outputMessages is empty.");
+            return Completable.fromAction(() -> {
+                var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
+                LocalOTelContextMap.remove(lp);
+            });
         } else {
             //Only need to check the first message type because if there is an error there
             //will only be one message in the list.
             String messageType = messageAdapter.getMessageType();
             if (MPFErrorHandlingUtil.isErrorMessageType(messageType, appName)
                     && StringUtils.isEmpty(outputMessages.get(0).getTopicName())) {
-                messageAdapter.getMessageLogger()
-                        .warn("No dead letter has been configured, the message will be just committed");
+                messageLogger.warn("No dead letter has been configured, the message will be just committed");
                 return Completable.complete();
             }
         }
 
         return Observable.fromIterable(outputMessages)
-                .flatMapCompletable(message -> MPFKafkaProducer.getInstance()
-                        .publishKafkaMessage(message)
-                        .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, message))));
+                .flatMapCompletable(wrapper ->
+                        MPFKafkaProducer.getInstance()
+                                .publishKafkaMessage(wrapper)
+                                .doOnEvent(ex -> {
+                                    var msg = kafkaMessageList.get(wrapper.getS3MessageKey());
+                                    if (msg != null) {
+                                        var processingId = ((Message) msg).getMessageProcessingId();
+                                        var spanContext = spanContextMap.get(processingId);
+                                        if (nonNull(spanContext) && nonNull(spanContext.getOperation())) {
+                                            endSpan(openTelemetryClient, messageLogger,
+                                                    spanContext.getOperation(), spanContext.getOpInfo(), ex);
+                                        }
+                                    }
+                                })
+                                .andThen(Completable.defer(() -> tagFileIfNeeded(messageAdapter, wrapper))))
+                .andThen(Completable.fromAction(() -> {
+                    var lp = ((Message) messageAdapter.getMessage()).getContext().getHeaders().getLicensePlate();
+                    LocalOTelContextMap.remove(lp);
+                }));
     }
 
     /**
@@ -1142,6 +1181,13 @@ public class MPFController {
                         map.put(pair.getLeft(), pair.getRight());
                         return Single.just(map);
                     });
+        } else if (StringUtils.equals(messageType, MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)) {
+            return getFqnForDefaultHandler(messageAdapter)
+                    .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
         } else if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
             // Means this is pub sub for fact
             if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
@@ -1261,9 +1307,15 @@ public class MPFController {
                         if (messageHandlersRepo instanceof TLDeciderHandlersRepo) {
                             messageAdapter.getMessageLogger().debug("Lookup default decider for {}",
                                     messageHandlerFQN);
-                            // look up if there is a default decider
-                            String defaultDeciderFQN = messageHandlerFQN.getKey()
-                                    .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
+                            String defaultDeciderFQN;
+                            if (messageType.equals(MPF_TWR_ERROR_ROUTING_MESSAGE_TYPE)) {
+                                defaultDeciderFQN = messageHandlerFQN.getKey()
+                                        .replace(messageAdapter.getMessageService(), DEFAULT_TRANSACTION_SERVICE);
+                            } else {
+                                // look up if there is a default decider
+                                defaultDeciderFQN = messageHandlerFQN.getKey()
+                                        .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
+                            }
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
                             messageAdapter.getMessageLogger().debug("Looking up default error handler");
@@ -1446,4 +1498,5 @@ public class MPFController {
     public void updateAllowPrometheusFallback() {
         this.allowPrometheusFallback = allowPrometheusFallback();
     }
+
 }

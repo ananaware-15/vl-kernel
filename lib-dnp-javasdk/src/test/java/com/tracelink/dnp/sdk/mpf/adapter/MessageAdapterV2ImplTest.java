@@ -432,23 +432,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
                 .test()
                 .awaitCount(1)
-                .assertValue(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
+                .assertValue(Map.of(getS3IdForMessage(), outgoingMessage))
+                .assertValue(val -> ((Message) val.get(getS3IdForMessage())).getS3VersionId().equals(VERSION_ID));
 
         verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
         verify(mpfs3HelperImpl).saveMPFMessageToS3(any(Message.class), anyString());
-    }
-
-    @Test
-    public void testUploadToS3ErrorMessageTypeLegacy() {
-        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-        spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
-                .test()
-                .awaitCount(1)
-                .assertValue(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
-
-        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -656,32 +644,10 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         String appDLQName = "app-name:dead-letter-queue";
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
         Message outgoingMessageClone = outgoingMessage.clone();
+        outgoingMessageClone.setS3MessageFile(outgoingMessageClone.getMessageProcessingId());
+        outgoingMessageClone.setS3MessageKey(outgoingMessage.getS3MessageKey());
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
-        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
-        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
-                .test()
-                .assertNoErrors()
-                .awaitCount(1)
-                .assertValue(wrapper ->
-                        TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(wrapper.getTopicName()).equals(appDLQName))
-                .assertValue(wrapper -> wrapper.getMessageType().equals(outgoingMessage.getMessageType()))
-                .assertValue(wrapper -> wrapper.getKafkaMessageJson().equals(expectedKafkaMessageJson));
-    }
-
-    @Test
-    public void testCreateErrorKafkaMessageLegacy() {
-        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-        String appDLQName = "app-name:dead-letter-queue";
-        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
-        Message outgoingMessageClone = outgoingMessage.clone()
-                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
-        outgoingMessageClone.getContext().getHeaders().setStack(null);
-        outgoingMessageClone.getContext().getHeaders().getContext().setAuthzToken(null);
-        outgoingMessageClone.setMessageReplayTimes(null);
-        outgoingMessageClone.setMessageState(null);
-        outgoingMessageClone.setContextVariables(null);
-        outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
+        outgoingMessageClone.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
@@ -698,7 +664,10 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         Message outgoingMessageClone = outgoingMessage.clone();
+        outgoingMessageClone.setS3MessageFile(outgoingMessageClone.getMessageProcessingId());
+        outgoingMessageClone.setS3MessageKey(outgoingMessage.getS3MessageKey());
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
+        outgoingMessageClone.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
@@ -707,34 +676,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(wrapper -> wrapper.getTopicName().equals(DEAD_LETTER_QUEUE))
                 .assertValue(wrapper -> wrapper.getMessageType().equals(outgoingMessage.getMessageType()))
                 .assertValue(wrapper -> wrapper.getKafkaMessageJson().equals(expectedKafkaMessageJson));
-    }
-
-    @Test
-    public void testErrorKafkaMessageNoAppDLQLegacy() {
-        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
-        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        Message outgoingMessageClone = outgoingMessage.clone()
-                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
-        outgoingMessageClone.getContext().getHeaders().setStack(null);
-        outgoingMessageClone.getContext().getHeaders().getContext().setAuthzToken(null);
-        outgoingMessageClone.setMessageReplayTimes(null);
-        outgoingMessageClone.setMessageState(null);
-        outgoingMessageClone.setContextVariables(null);
-        outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
-        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
-        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
-                .test()
-                .assertNoErrors()
-                .awaitCount(1)
-                .assertValue(wrapper -> wrapper.getTopicName().equals(DEAD_LETTER_QUEUE))
-                .assertValue(wrapper -> wrapper.getMessageType().equals(outgoingMessage.getMessageType()))
-                .assertValue(wrapper -> wrapper.getKafkaMessageJson().equals(expectedKafkaMessageJson));
-    }
-
-    @Test
-    public void testDLQFeatureFlagCheckContextNull() {
-        assertFalse(spiedMessageAdapter.isDlqManagerSupported(null));
     }
 
     @Test

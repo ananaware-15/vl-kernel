@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.polyglot.ApplicationEntitySet;
-import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
 import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
@@ -48,10 +47,6 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     private final ApplicationEntitySet appEntities = new ApplicationEntitySet();
     private HotReloadControllerImpl hotReloadController = null;
     private DebugControllerImpl debugController = null;
-
-    static {
-        JavaScriptOptions.setAllDefaults();
-    }
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);

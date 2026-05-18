@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.utils.DnpUtils;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
@@ -19,6 +20,7 @@ import io.opentelemetry.context.Scope;
 import io.opentelemetry.context.propagation.ContextPropagators;
 import io.opentelemetry.context.propagation.TextMapGetter;
 import io.opentelemetry.context.propagation.TextMapPropagator;
+import io.opentelemetry.context.propagation.TextMapSetter;
 import io.vertx.core.Context;
 import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.impl.MessageImpl;
@@ -42,6 +44,7 @@ import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @SuppressWarnings("unchecked")
@@ -151,6 +154,33 @@ public class TLOpenTelemetryVertxTracerTest {
     }
 
     @Test
+    public void testReceiveRequestSuccess_NoParentSpan_WhenTracingPolicyAlways() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(false);
+        Logger mockedVertxLogger = mock(Logger.class);
+        when(mockedVertxLogger.isDebugEnabled()).thenReturn(true);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        Context mockedVertxContext = mock(Context.class);
+        ProcessEventOperationInformation operationInfo = buildProcessEventOperationInfo();
+        ((MultiMap) vertxHeaders).add("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00");
+        ((MultiMap) vertxHeaders).add("tracestate", "rojo=00f067aa0ba902b7");
+
+        TLOperation operation = tracer.receiveRequest(
+                mockedVertxContext, SpanKind.MESSAGING, TracingPolicy.ALWAYS,
+                operationInfo, operationInfo.getOperationIdentifier(),
+                operationInfo.getVertxHeaders(),
+                new TLOpenTelemetryClientVertxImpl.ProcessEventOperationTagExtractor());
+
+        assertThat(operation, notNullValue());
+        assertThat(operation.span(), is(mockedSpan));
+        assertThat(operation.scope(), notNullValue());
+
+        verify(mockedSpanBuilder).setSpanKind(io.opentelemetry.api.trace.SpanKind.CONSUMER);
+        verify(mockedSpanBuilder).startSpan();
+        assertThat(LocalOTelContextMap.get(operationInfo.getLicensePlate()), notNullValue());
+    }
+
+    @Test
     public void testSendResponseSuccess() {
         OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
         Logger mockedVertxLogger = mock(Logger.class);
@@ -168,6 +198,18 @@ public class TLOpenTelemetryVertxTracerTest {
 
         verify(mockedSpan).end();
         assertNull(LocalOTelContextMap.get(operationInfo.getLicensePlate()));
+    }
+
+    @Test
+    public void testSendResponseNoOp_WhenOperationNull() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        tracer.sendResponse(mock(Context.class), buildProcessEventOperationInfo(), null, null,
+                new TLOpenTelemetryClientVertxImpl.ProcessEventOperationTagExtractor());
+
+        verifyNoInteractions(mockedSpan);
     }
 
     @Test
@@ -277,6 +319,43 @@ public class TLOpenTelemetryVertxTracerTest {
     }
 
     @Test
+    public void testSendRequestSuccess_NoExistingOTelContext_WhenTracingPolicyAlways() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        when(mockedVertxLogger.isDebugEnabled()).thenReturn(true);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        Context mockedVertxContext = mock(Context.class);
+        SendEventOperationInformation operationInfo = buildSendEventOperationInfo();
+
+        Map<String, String> headerTarget = new HashMap<>();
+        TLOperation operation = tracer.sendRequest(
+                mockedVertxContext, SpanKind.MESSAGING, TracingPolicy.ALWAYS,
+                operationInfo, operationInfo.getOperationIdentifier(),
+                headerTarget::put,
+                new TLOpenTelemetryClientVertxImpl.SendEventOperationTagExtractor());
+
+        assertThat(operation, notNullValue());
+        assertThat(operation.span(), is(mockedSpan));
+        verify(mockedSpanBuilder).setSpanKind(io.opentelemetry.api.trace.SpanKind.PRODUCER);
+        verify(mockedTextMapPropagator).inject(any(io.opentelemetry.context.Context.class), any(), any(TextMapSetter.class));
+    }
+
+    @Test
+    public void testSendRequestFailure_RequestIsNull() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        TLOperation operation = tracer.sendRequest(
+                mock(Context.class), SpanKind.RPC, TracingPolicy.PROPAGATE,
+                null, "operation", (key, value) -> { },
+                mock(TagExtractor.class));
+
+        assertNull(operation);
+    }
+
+    @Test
     public void testReceiveResponseSuccess() {
         OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
         Logger mockedVertxLogger = mock(Logger.class);
@@ -316,6 +395,18 @@ public class TLOpenTelemetryVertxTracerTest {
         assertThat(failureCaptor.getValue(), is(failure));
 
         assertNull(LocalOTelContextMap.get(operationInfo.getLicensePlate()));
+    }
+
+    @Test
+    public void testReceiveResponseNoOp_WhenOperationNull() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        tracer.receiveResponse(mock(Context.class), buildProcessEventOperationInfo(), null, null,
+                new TLOpenTelemetryClientVertxImpl.ProcessEventOperationTagExtractor());
+
+        verifyNoInteractions(mockedSpan);
     }
 
     @Test
@@ -394,6 +485,25 @@ public class TLOpenTelemetryVertxTracerTest {
     }
 
     @Test
+    public void testInitiateInternalSpanSuccess_NoExistingOTelContext_WhenTracingPolicyAlways() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        when(mockedVertxLogger.isDebugEnabled()).thenReturn(true);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        InternalOperationInformation operationInfo = buildInternalOperationInfo(null);
+
+        TLOperation operation = tracer.initiateInternalSpan(
+                TracingPolicy.ALWAYS, operationInfo, operationInfo.getOperationIdentifier(),
+                new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor());
+
+        assertThat(operation, notNullValue());
+        assertThat(operation.span(), is(mockedSpan));
+        assertThat(LocalOTelContextMap.get(operationInfo.getLicensePlate()), notNullValue());
+        verify(mockedSpanBuilder).setSpanKind(io.opentelemetry.api.trace.SpanKind.INTERNAL);
+    }
+
+    @Test
     public void testEndInternalSpanSuccess() {
         OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
         Logger mockedVertxLogger = mock(Logger.class);
@@ -434,6 +544,18 @@ public class TLOpenTelemetryVertxTracerTest {
         assertThat(failureCaptor.getValue(), is(failure));
     }
 
+    @Test
+    public void testEndInternalSpanNoOp_WhenOperationNull() {
+        OpenTelemetry mockedOpenTelemetry = mockOpenTelemetry(true);
+        Logger mockedVertxLogger = mock(Logger.class);
+        TLOpenTelemetryVertxTracer tracer = new TLOpenTelemetryVertxTracer(mockedOpenTelemetry, mockedVertxLogger);
+
+        tracer.endInternalSpan(buildInternalOperationInfo(null), null, null,
+                new TLOpenTelemetryClientVertxImpl.InternalOperationTagExtractor());
+
+        verifyNoInteractions(mockedSpan);
+    }
+
     private OpenTelemetry mockOpenTelemetry(boolean partOfExistingSpan) {
         // Mock context propagator
         mockedOtelCtx = mock(io.opentelemetry.context.Context.class);
@@ -462,6 +584,7 @@ public class TLOpenTelemetryVertxTracerTest {
         mockedSpan = mock(Span.class);
         when(mockedSpan.storeInContext(any(io.opentelemetry.context.Context.class))).thenReturn(mockedOtelCtx);
         when(mockedSpanBuilder.startSpan()).thenReturn(mockedSpan);
+        when(mockedOtelCtx.with(any(Span.class))).thenReturn(mockedOtelCtx);
 
         Tracer mockedTracer = mock(Tracer.class);
         when(mockedTracer.spanBuilder(any(String.class))).thenReturn(mockedSpanBuilder);

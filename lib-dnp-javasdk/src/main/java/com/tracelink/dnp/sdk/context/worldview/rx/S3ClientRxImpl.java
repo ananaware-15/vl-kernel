@@ -48,6 +48,7 @@ import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -470,12 +471,52 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Maybe<JsonObject> getModeledObject(String id, S3Options s3Options) {
 
         return getS3BucketTypeAndKeyRelative(id)
                 .flatMap(bucketAndKeyRelativePair ->
                         getModeledObject(S3TypeEnum.valueOf(bucketAndKeyRelativePair.getLeft()),
+                                bucketAndKeyRelativePair.getRight(),
+                                s3Options));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Flowable<ByteBuffer> getModeledObjectAsStream(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                         S3Options s3Options) {
+        contextLogger.debug("Invoked getObjectAsStream on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        if (isEmpty(keyRelative)) {
+            return Flowable.error(emptyKeyRelativeException());
+        }
+
+        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
+                && s3Options.getVersionId() != null
+                ? s3Options.getVersionId()
+                : LATEST_VERSION_GUID;
+
+        Flowable<ByteBuffer> action =
+                getModeledObjectAsStreamWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
+        return wrapInMetricsFlowable(action, S3MetricsEnum.GET_MODELED_OBJECT_AS_STREAM);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Flowable<ByteBuffer> getModeledObjectAsStream(String id, S3Options s3Options) {
+
+        return getS3BucketTypeAndKeyRelative(id)
+                .flatMapPublisher(bucketAndKeyRelativePair ->
+                        getModeledObjectAsStream(S3TypeEnum.valueOf(bucketAndKeyRelativePair.getLeft()),
                                 bucketAndKeyRelativePair.getRight(),
                                 s3Options));
     }
@@ -524,6 +565,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 });
     }
 
+    private Flowable<ByteBuffer> getModeledObjectAsStreamWithFullKeyWithVersion(String fullKeyWithVersion) {
+        var s3PathComponents = getS3ObjectPathComponents(fullKeyWithVersion);
+        var s3TypeEnum = s3PathComponents.getLeft();
+        var keyRelative = s3PathComponents.getMiddle();
+        var versionId = LATEST_VERSION_GUID.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
+
+        return getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
+                .filter(metadata -> hasAccess(keyRelative, true, metadata))
+                .switchIfEmpty(Maybe.error(accessDeniedException()))
+                .flatMapSingle(metadata -> getObjectAsStreamInternal(s3TypeEnum, keyRelative, versionId))
+                .flatMapPublisher(Flowable::fromPublisher)
+                .onErrorResumeNext((Throwable ex) -> handleExceptionFlowable(ex, s3TypeEnum, keyRelative));
+    }
+
     /**
      * {@inheritDoc}
      */
@@ -564,6 +619,41 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Flowable<ByteBuffer> getUnmodeledObjectAsStream(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                           S3Options s3Options) {
+        contextLogger.debug("Invoked getUnmodeledObjectAsStream on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        if (isEmpty(keyRelative)) {
+            return Flowable.error(emptyKeyRelativeException());
+        }
+
+        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+        return getUnmodeledObjectAsStreamInternal(s3TypeEnum, keyRelative, s3Options);
+    }
+
+    private Flowable<ByteBuffer> getUnmodeledObjectAsStreamInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                    S3Options s3Options) {
+        String versionId = getVersionId(s3TypeEnum, s3Options);
+        Flowable<ByteBuffer> action = getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
+                .filter(metadata -> hasAccess(keyRelative, false, metadata))
+                .switchIfEmpty(Maybe.error(accessDeniedException()))
+                .flatMapSingle(metadata -> getObjectAsStreamInternal(s3TypeEnum, keyRelative, versionId))
+                .flatMapPublisher(Flowable::fromPublisher)
+                .onErrorResumeNext((Throwable ex) -> fallbackWithExceptionHandling(
+                        ex,
+                        keyRelative,
+                        () -> getUnmodeledObjectAsStreamInternal(s3TypeEnum, keyRelative, s3Options),
+                        () -> handleExceptionFlowable(ex, s3TypeEnum, keyRelative),
+                        Flowable.class));
+
+        return wrapInMetricsFlowable(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_STREAM);
     }
 
     /**
@@ -959,8 +1049,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Single<PutObjectResponse> updateModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                 JsonObject jsonObject, S3Options s3Options) {
         String s3ETag = s3Options != null ? s3Options.getETag() : null;
-        return getObjectMetadata(s3TypeEnum, keyRelative)
-                .map(metadata -> {
+        return getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative)
+                .flatMap(result -> {
+                    Map<String, String> metadata = result.getLeft();
+                    JsonObject objectFromStore = result.getRight();
                     boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
                     if (!hasAccess) {
                         throw accessDeniedException();
@@ -970,27 +1062,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {
-                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject,
-                                metadata);
+                        validateDataVersionForOptimisticLocking(keyRelative, jsonObject, metadata);
                     }
-                    return metadata;
+                    return authorizeByS3ClientOwner(jsonObject, objectFromStore,
+                            WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                            .flatMap(authorizedJsonObject ->
+                                    putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                            true, objectFromStore, s3ETag));
                 })
-                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
-                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
-                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
-                        .flatMap(authorizedJsonObject ->
-                                putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                true, objectFromStore, s3ETag)))
-                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
-                        () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
-                        () -> {
-                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                                return Single.error(keyRelativeNotFoundException(keyRelative));
-                            }
-                            contextLogger.error("Error in putModeledObject: {}", ex);
-                            return Single.error(ex);
-                        },
-                        Single.class));
+                .onErrorResumeNext(ex -> {
+                    contextLogger.error("Error in putModeledObject: {}", ex);
+                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
+                    }
+                    return Single.error(ex);
+                });
     }
 
     /**
@@ -2164,37 +2250,41 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     private Single<PutObjectResponse> upsertModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                 JsonObject jsonObject, S3Options s3Options) {
-        return doesObjectExistInternal(s3TypeEnum, keyRelative)
-                .flatMap(exists -> {
-                    if (exists) {
-                        return getObjectMetadata(s3TypeEnum, keyRelative)
-                                .map(metadata -> {
-                                    boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
-                                    if (!hasAccess) {
-                                        throw accessDeniedException();
-                                    }
-                                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
-                                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
-                                    if (s3Options != null
-                                            && s3Options.getEnableOptimisticLocking()) {
-                                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject,
-                                                metadata);
-                                    }
-                                    return metadata;
-                                })
-                                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
-                                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
-                                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
-                                        .flatMap(authorizedJsonObject ->
-                                                putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                                        true, objectFromStore, null)));
-                    } else {
+        return getModeledObjectAndMetadataInternal(s3TypeEnum, keyRelative)
+                .flatMap(result -> {
+                    Map<String, String> metadata = result.getLeft();
+                    JsonObject objectFromStore = result.getRight();
+
+                    boolean hasAccess = hasAccess(keyRelative, true, metadata, true);
+                    if (!hasAccess) {
+                        throw accessDeniedException();
+                    }
+
+                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+
+                    if (s3Options != null && s3Options.getEnableOptimisticLocking()) {
+                        validateDataVersionForOptimisticLocking(keyRelative, jsonObject, metadata);
+                    }
+
+                    return authorizeByS3ClientOwner(jsonObject, objectFromStore,
+                            WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                            .flatMap(authorizedJsonObject ->
+                                    putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                            true, objectFromStore, null));
+                })
+                .onErrorResumeNext(ex -> {
+                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                            && (ex.getMessage().contains("NoSuchKeyException")
+                            || ex.getMessage().contains("The specified version does not exist")
+                            || ex.getMessage().contains("Invalid version id specified")))) {
                         s3FileToBeCheckedOnOldPath.remove(keyRelative);
                         initializeDataVersionForCreate(jsonObject, s3Options);
                         return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
                                 false, null, null);
                     }
+                    return Single.error(ex);
                 });
     }
 

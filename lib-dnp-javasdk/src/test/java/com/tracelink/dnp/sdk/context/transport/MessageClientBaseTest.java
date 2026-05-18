@@ -19,6 +19,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -54,13 +55,16 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.Json;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
@@ -174,6 +178,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     private static int multiRegionMessageCount = 0;
     private static final String INVALID_PRESIGNED_URL_ERROR_MESSAGE = "Failed to copy presigned url for payload";
     private TLMemcachedClient memcachedClient;
+    Vertx vertx = mock(Vertx.class);
+    VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
+
 
     @Captor
     private ArgumentCaptor<Message> s3MessageCaptor = ArgumentCaptor.forClass(Message.class);
@@ -224,15 +231,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
+        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
         when(MPFS3Helper.generateStaticNewS3KeyForV2Message(anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
-        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
-                .thenCallRealMethod();
-        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
-                .thenCallRealMethod();
-        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
+        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
         when(MPFS3Helper.getDateFromEpochTime(anyLong())).thenCallRealMethod();
 
@@ -269,7 +272,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         doReturn(clients).when(context).transport();
         doReturn(eventClientRx).when(clients).events();
 
-        Vertx vertx = mock(Vertx.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
+
         HeadersInternalRequestHeaderV2 messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
         MessageClientBase messageClientBase = new MessageClientRxImpl(contextLogger,
                 messageClientHeaders,
@@ -303,7 +309,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void messageClientBaseInitUndeployedModuleTest() {
         ModuleCollection.removeAll(moduleContext);
         multiRegionMessageCount = 0;
-        Vertx vertx = mock(Vertx.class);
         HeadersInternalRequestHeaderV2 messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
         try {
             new MessageClientBase(contextLogger,
@@ -1956,4 +1961,5 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(++multiRegionMessageCount, (int) ModuleCollection.getItem(moduleContext,
                 MetricRegistry.class).counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
     }
+
 }

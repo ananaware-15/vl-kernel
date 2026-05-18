@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -57,6 +58,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -69,6 +71,8 @@ import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.schedulers.TestScheduler;
+import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -267,12 +271,16 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
                     return Single.fromCallable(() -> MPFS3Helper.generateTransferS3KeyForV2Message(message.getMessageProcessingId(),
-                            message.getContext().getHeaders().getContext().getOwnerId(), message.getMessageProcessingStartedTime(),
+                            message.getContext().getHeaders().getContext().getOwnerId(),
                             message.getContext().getHeaders().getDataspace()));
                 });
         Mockito.when(mpfS3Helper.getAndDecodeS3File(eq(multiRegionMessage.getS3MessageKey()),
                 any(ContextLogger.class))).thenReturn(Single.just(multiRegionMessage));
         Vertx vertx = mock(Vertx.class);
+        VertxTracer<TraceMessageOperationInformation, TLOperation> mockedTracer = mock(VertxTracer.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
         JsonObject moduleConfig = mock(JsonObject.class);
         pipeline = mock(TLMessagePipeline.class);
         Mockito.when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
@@ -705,9 +713,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         Message outboundMessage = MPFBaseUtil.createMockActivityOutboundMessage(
                 message, forwardingMessagePayload, logger);
-        MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs);
-
+        var outboundIntermediateMessage = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE);
         returnSuccess.setResponsePayload(forwardingMessagePayload);
@@ -747,8 +753,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         Message outboundMessage = MPFBaseUtil.createMockActivityOutboundMessage(
                         message, forwardingMessagePayload, logger);
-        MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs);
+        var outboundIntermediateMessage = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE);
@@ -786,8 +791,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Message outboundMessage = MPFBaseUtil.createMockActivityMessage(mock(ContextLogger.class))
                 .withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
                 .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
-        MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs);
+        var outboundIntermediateMessage = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
 
@@ -1064,6 +1068,31 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void activityResponseBusinessObjectOverrideTest() {
+        String existingBusinessObject = "{\"key\":\"existingValue\"}";
+        String responseBusinessObject = "{\"key\":\"modifiedValue\"}";
+        message.getContext().getHeaders().setBusinessObject(existingBusinessObject);
+
+        MessagePayload messagePayload = new MessagePayload().withId("1231231");
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(messagePayload)
+                .withMessageOptions(new MessageOptions()
+                        .withHeadersOverride(new EventClientRx.HeadersOverride()
+                                .withBusinessObject(responseBusinessObject)));
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messages -> responseBusinessObject.equals(
+                        ((Message) messages.get(0)).getContext().getHeaders().getBusinessObject()));
+    }
+
+    @Test
     public void activityPositiveUpdatePayloadTest() {
         try {
             Class clazz = PresignedUrlTestClass.class;
@@ -1116,9 +1145,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         Message incomingMessage = message.clone().withStack(List.of());
-
+        var msg = new MPFIntermediateMessageV2(incomingMessage, contextReqs);
         dnpActivityProcessorRx
-                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs), mpfS3Helper)
+                .processMessage(msg, mpfS3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -1136,9 +1165,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         Message incomingMessage = message.clone().withStack(List.of());
-
+        var msg = new MPFIntermediateMessageV2(incomingMessage, contextReqs);
         dnpActivityProcessorRx
-                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs), mpfS3Helper)
+                .processMessage(msg, mpfS3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()

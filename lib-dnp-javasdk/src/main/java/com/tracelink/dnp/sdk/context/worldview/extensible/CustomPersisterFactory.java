@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.models.moduledef.CustomPersisterDefinition;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,7 +33,7 @@ public class CustomPersisterFactory {
      * @param coordinator the polyglot coordinator for JavaScript persisters
      * @return the runtime custom persister
      */
-    public CustomPersister create(com.tracelink.dnp.sdk.models.moduledef.CustomPersisterDefinition config,
+    public CustomPersister create(CustomPersisterDefinition config,
                                   ModuleContext moduleContext,
                                   ApplicationCoordinator coordinator) {
         String ref = config.getPersister();
@@ -58,8 +59,8 @@ public class CustomPersisterFactory {
                     config.getType(), clazz.getName());
             return (CustomPersister) clazz.getDeclaredConstructor().newInstance();
         } catch (ClassNotFoundException ex) {
-            logger.error("Custom persister Java class does not exist for type {}: class={}",
-                    config.getType(), ref, ex);
+            logger.error(String.format("Custom persister Java class does not exist for type %s: class=%s",
+                    config.getType(), ref), ex);
             throw new IllegalStateException(String.format(
                     "Custom persister does not exist for type %s on provided ref path: %s",
                     config.getType(), ref), ex);

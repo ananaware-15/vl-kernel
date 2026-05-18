@@ -13,13 +13,11 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
-import org.powermock.reflect.Whitebox;
-
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.instanceOf;
-import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertNotNull;
 
+/**
+ * Unit tests for {@link ExtensibleClientRxImpl}.
+ */
 public class ExtensibleClientRxImplTest {
 
     private static final String EXPECTED_TYPE = "default-type";
@@ -32,6 +30,9 @@ public class ExtensibleClientRxImplTest {
     private ContextLogger contextLogger;
     private DnpContextRx dnpContextRx;
 
+    /**
+     * Creates a mocked worldview context and configures an extensible client for the expected type.
+     */
     @Before
     public void setUp() {
         dnpContextRx = Mockito.mock(DnpContextRx.class);
@@ -50,6 +51,9 @@ public class ExtensibleClientRxImplTest {
         client = dnpContextRx.worldview().extensible(EXPECTED_TYPE);
     }
 
+    /**
+     * Verifies that upsert returns a non-null result with response metadata and logs the request.
+     */
     @Test
     public void testUpsertReturnsExpectedResponse() {
         WriteResult actual = client.upsert("payload", writeContext).blockingGet();
@@ -59,6 +63,9 @@ public class ExtensibleClientRxImplTest {
         Mockito.verify(contextLogger).info("ExtensibleClient upsert request called  for type: " + EXPECTED_TYPE);
     }
 
+    /**
+     * Verifies that get returns a non-null result with response metadata and logs the request.
+     */
     @Test
     public void testGetReturnsExpectedResponse() {
         ReadResult actual = client.get("id-1", readContext).blockingGet();
@@ -68,6 +75,9 @@ public class ExtensibleClientRxImplTest {
         Mockito.verify(contextLogger).info("ExtensibleClient get request called  for type: " + EXPECTED_TYPE);
     }
 
+    /**
+     * Verifies that search returns a non-null result with response metadata and logs the request.
+     */
     @Test
     public void testSearchReturnsExpectedResponse() {
         SearchResult actual = client.search(new Query(), readContext).blockingGet();

@@ -27,9 +27,17 @@ import static org.mockito.ArgumentMatchers.eq;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest(CircuitBreakerProxy.class)
+/**
+ * Unit tests for {@link WorldviewClientRxImpl}.
+ */
 public class WorldviewClientRxImplTest {
 
     DnpContextRx dn = Mockito.mock(DnpContextRx.class);
+
+    /**
+     * Verifies that {@link WorldviewClientRxImpl#extensible(String)} returns the configured
+     * extensible client, sets the provided type, and delegates upsert calls to that client.
+     */
     @Test
     public void testExtensibleReturnsConfiguredClient() {
         PowerMockito.mockStatic(CircuitBreakerProxy.class);

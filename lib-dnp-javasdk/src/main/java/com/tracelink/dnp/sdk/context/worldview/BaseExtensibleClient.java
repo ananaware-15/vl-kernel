@@ -9,8 +9,8 @@ import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.context.ExtensiblePipelineContext;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.chain.ExtensibleWriteRequestProcessorChain;
@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -35,6 +36,8 @@ import java.util.Optional;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
  * Shared prepare/process pipeline helpers for SDK-owned extensible clients.
@@ -202,6 +205,15 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                             isModifiedByAgent.set(true);
                         }
                     }
+                    String owningAppName = getOwningAppName(schemaId);
+                    String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, subType, getSolutionId());
+                    String subtypeName = getSubTypeName(owningAppName, subType);
+
+                    Schema validationSchema = fetchSchema(keyToGetSchema, schemaVersion, subtypeName);
+
+                    prc.setSchema(validationSchema);
+                    prc.setIsPrimaryObject(customization.get() != null
+                            && customization.get().isPrimaryObjectType());
                     return prc;
                 })
                 .flatMap(pipelineContext -> {
@@ -321,6 +333,65 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
             throw new BadRequestException("schemaVersion is blank");
         }
         return schemaVersion;
+    }
+
+    protected String getOwningAppName(String schemaId) {
+        if (StringUtils.isNotEmpty(schemaId)) {
+            return schemaId.split(":")[0];
+        }
+        return "";
+    }
+
+    protected String getKeyToFetchSchema(String owningAppName,
+                                         String schemaId,
+                                         String subType,
+                                         String solutionId) {
+        if (!isEmpty(subType)) {
+            String subtypeName = getSubTypeName(owningAppName, subType);
+            return solutionId + SchemaUtils.SUBTYPE_KEY_JOINER + subtypeName;
+        }
+        return schemaId;
+    }
+
+    protected String getSubTypeName(String owningAppName, String subType) {
+        if (!isEmpty(subType)) {
+            return owningAppName + ":" + subType;
+        }
+        return "";
+    }
+
+    protected Schema fetchSchema(String keyToGetSchema, int schemaVersion, String subTypeName) throws Exception {
+        clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
+        clientSchemaManager.setEventClientRx(eventClientRx);
+        contextLogger.debug("BaseExtensible.fetchSchema keyToGetSchema:{}, schemaVersion:{}, subTypeName:{}",
+                keyToGetSchema, schemaVersion, subTypeName);
+
+        return isEmpty(subTypeName)
+                ? fetchSchemaByVersion(keyToGetSchema, schemaVersion)
+                : fetchSchemaWithoutVersion(keyToGetSchema, schemaVersion);
+    }
+
+    private Schema fetchSchemaByVersion(String keyToGetSchema, int schemaVersion) throws Exception {
+        contextLogger.debug("BaseExtensible.fetchSchemaByVersion keyToGetSchema:{}, schemaVersion:{}",
+                keyToGetSchema, schemaVersion);
+        return clientSchemaManager
+                .getSchema(keyToGetSchema, schemaVersion)
+                .orElseThrow(() -> schemaNotFoundException(keyToGetSchema, schemaVersion));
+    }
+
+    private Schema fetchSchemaWithoutVersion(String keyToGetSchema, int schemaVersion) throws Exception {
+        contextLogger.debug("BaseExtensible.fetchSchemaWithoutVersion keyToGetSchema:{}, schemaVersion:{}",
+                keyToGetSchema, schemaVersion);
+        Schema schema = clientSchemaManager.getSchema(keyToGetSchema);
+        if (schema == null) {
+            throw schemaNotFoundException(keyToGetSchema, schemaVersion);
+        }
+        return schema;
+    }
+
+    protected NotFoundException schemaNotFoundException(String schemaId, int schemaVersion) {
+        return new NotFoundException(String.format("Schema not found, schemaId:%s, schemaVersion:%d",
+                schemaId, schemaVersion));
     }
 
 }

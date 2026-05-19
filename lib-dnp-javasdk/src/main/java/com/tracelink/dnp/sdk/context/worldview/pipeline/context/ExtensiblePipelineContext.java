@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv6.DataMeshFactCapturesObjectId;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv6.DatameshPipelineManagerDataMeshFactV6;
+import com.tracelink.wv.utils.common.schema.BaseSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.rule.RuleValidatorManager;
@@ -91,6 +93,11 @@ public class ExtensiblePipelineContext extends PipelineRequestContext {
             context.setSolutionId(base.getSolutionId());
             context.setDataMeshFactCapturesObjectId(base.getDataMeshFactCapturesObjectId());
             context.setSemanticSearchEnabled(base.getSemanticSearchEnabled());
+            context.setSchema(base.getSchema());
+            context.setSchemaManager(base.getSchemaManager());
+            context.setContextualOwnerId(base.getContextualOwnerId());
+            context.setTlId(base.getTlId());
+            context.setIsPrimaryObject(base.getIsPrimaryObject());
             context.setWriteContext(writeContext);
             context.setUpdate(update);
             context.setPersister(persister);
@@ -219,6 +226,31 @@ public class ExtensiblePipelineContext extends PipelineRequestContext {
 
         public Builder setPersister(CustomPersister persister) {
             this.persister = persister;
+            return this;
+        }
+
+        public Builder setSchema(Schema schema) {
+            delegate.setSchema(schema);
+            return this;
+        }
+
+        public Builder setSchemaManager(BaseSchemaManager schemaManager) {
+            delegate.setSchemaManager(schemaManager);
+            return this;
+        }
+
+        public Builder setContextualOwnerId(String contextualOwnerId) {
+            delegate.setContextualOwnerId(contextualOwnerId);
+            return this;
+        }
+
+        public Builder setTlId(String TlId) {
+            delegate.setTlId(TlId);
+            return this;
+        }
+
+        public Builder setIsPrimaryObject(boolean isPrimaryObject) {
+            delegate.setIsPrimaryObject(isPrimaryObject);
             return this;
         }
     }

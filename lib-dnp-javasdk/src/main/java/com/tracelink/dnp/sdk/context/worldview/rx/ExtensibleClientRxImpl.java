@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResu
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseExtensibleClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -147,7 +148,11 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
     @Override
     public Single<WriteResult> upsert(String payload, WriteContext writeContext) {
         contextLogger.debug("ExtensibleClient upsert request received for type {}", type);
-        return upsertInternal(payload, writeContext);
+        try {
+            return upsertInternal(payload, writeContext, true);
+        } catch (BadRequestException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     /**

@@ -42,6 +42,10 @@ public class JavaDefinitionReaderTest {
                 .assertNoErrors();
     }
 
+    /**
+     * Verifies that Java module definitions with only custom persisters
+     * register each configured persister type and implementation class.
+     */
     @Test
     public void testOnlyCustomPersisters() {
         ModuleContext context = createModuleContext("onlyCustomPersister");

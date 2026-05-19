@@ -16,6 +16,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
+import com.tracelink.dnp.adminutils.tracing.TLOperation;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -84,9 +85,14 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -245,7 +251,8 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFKafkaProducer.class, MessageAdapterV2Impl.class, JsonSchemaManager.class,
-        DefaultMetricRegistry.class, TLMemcachedClientRegistry.class})
+        DefaultMetricRegistry.class, TLMemcachedClientRegistry.class,
+        MessageUtils.class, TLOpenTelemetryClientVertxImpl.class})
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -571,6 +578,18 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(kafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
                 .thenReturn(Completable.complete());
         PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
+
+        PowerMockito.spy(MessageUtils.class);
+        TraceMessageOperationInformation mockOpInfo = new TraceMessageOperationInformation();
+        PowerMockito.doReturn(mockOpInfo).when(MessageUtils.class, "buildSpanOperationInfo",
+                any(Message.class), any(ModuleContext.class), any());
+        TLOperation mockOperation = mock(TLOperation.class);
+        PowerMockito.doReturn(Try.success(mockOperation)).when(MessageUtils.class, "initiateSpan",
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TraceMessageOperationInformation.class), any());
+        PowerMockito.doReturn(Try.success(null)).when(MessageUtils.class, "endSpan",
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TLOperation.class), any(TraceMessageOperationInformation.class), any());
 
         pipeline = mock(TLMessagePipeline.class);
         when(pipeline.getMaxWaitCycles()).thenReturn(DEFAULT_MAX_WAIT_CYCLES);
@@ -998,6 +1017,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         new MPFBadRequestException("Topic not found"))))
                 .thenReturn(Single.just(
                         List.of(KafkaOutboundMessageWrapper.builder()
+                                .withS3MessageKey("id")
                                 .withTopicName("topicName")
                                 .withKafkaMessageJson("kafkaMessageJson")
                                 .withMessageType("messageType")
@@ -1029,6 +1049,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new NonRetryableException("Non-retry-able error")))
                 .thenReturn(Single.just(
                         List.of(KafkaOutboundMessageWrapper.builder()
+                                .withS3MessageKey("id")
                                 .withTopicName("topicName")
                                 .withKafkaMessageJson("kafkaMessageJson")
                                 .withMessageType("messageType")
@@ -1102,7 +1123,16 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
                 .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
                         new MPFBadRequestException("Topic not found"))))
-                .thenReturn(Single.just(getMockKafkaOutboundMessageWrappers()));
+                .thenReturn(Single.just(List.of(KafkaOutboundMessageWrapper.builder()
+                        .withS3MessageKey("id")
+                        .withTopicName("topicName")
+                        .withKafkaMessageJson("kafkaMessageJson")
+                        .withMessageType("messageType")
+                        .withPauseDuration(0)
+                        .withCallingAppName("anApp")
+                        .withTotalMessageSize(1023L)
+                        .withMessageSizeBucket("10.0 KB - 50.0 KB")
+                        .build())));
         when(adapterV2.setMessageStateInMemcached())
                 .thenReturn(Completable.error(new TimeoutException("Timeout connecting to memcached")));
 
@@ -1254,7 +1284,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecord_processMessageMPFPoisonMessageException() {
         MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
         doReturn(Single.error(mockPoisonException)).when(adapterV2).shouldMessageBeSkipped();
-        doReturn(Single.just(mock(Message.class))).when(adapterV2).updateAndReturnMessageForError(eq(mockPoisonException), any());
+        doReturn(Single.just(createMockErrorMessage(contextLogger))).when(adapterV2)
+                .updateAndReturnMessageForError(eq(mockPoisonException), any());
 
         MessageHolder record = getMockMessageHolderRecord();
         spiedController.processConsumerRecord(record, "consumerClientId", "consumerBatchId")
@@ -1272,7 +1303,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecordWithBatchProcessing_processMessageMPFPoisonMessageException() {
         MPFPoisonMessageException mockPoisonException = new MPFPoisonMessageException("poison message detected");
         doReturn(Single.error(mockPoisonException)).when(adapterV2).shouldMessageBeSkipped(true);
-        doReturn(Single.just(mock(Message.class))).when(adapterV2).updateAndReturnMessageForError(eq(mockPoisonException), any());
+        doReturn(Single.just(createMockErrorMessage(contextLogger))).when(adapterV2)
+                .updateAndReturnMessageForError(eq(mockPoisonException), any());
 
         MessageHolder record = getMockMessageHolderRecord();
         spiedController.processConsumerRecordWithBatchProcessing(record, offsetTracker,
@@ -2441,7 +2473,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new RedisTimeoutException("Redis is down")));
         doReturn(Single.error(new MPFException("Error"))).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
-        doReturn(Single.just(new Message())).when(adapterV2)
+        doReturn(Single.just(createMockErrorMessage(contextLogger))).when(adapterV2)
                 .updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
 
         spiedController.processConsumerRecordWithBatchProcessing(getMockMessageHolderTransactionWorkflow(), offsetTracker,"consumerClientId", "consumerBatchId")
@@ -2467,7 +2499,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new RedisTimeoutException("Redis is down")));
         doReturn(Single.error(new MPFException("Error"))).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
-        doReturn(Single.just(new Message())).when(adapterV2)
+        doReturn(Single.just(createMockErrorMessage(contextLogger))).when(adapterV2)
                 .updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
 
         spiedController.processConsumerRecord(getMockMessageHolderTransactionWorkflow(),"consumerClientId", "consumerBatchId")
@@ -2585,6 +2617,46 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .withStack(List.of()).withMessageType("app:decoupled-request-messageType"));
         messagesToPublish.put("coupledActivityRequestId", createMockActivityMessage(contextLogger));
         assertGetKafkaMessagesToPublish(messagesToPublish, 1, 2);
+    }
+
+    @Test
+    public void testProcessOutgoingMessages_OpenTelemetryTracingExecuted() {
+        Message outgoingMessage = createMockNotificationMessage(contextLogger);
+        List<KafkaOutboundMessageWrapper> outgoingMessages = List.of(KafkaOutboundMessageWrapper.builder()
+                .withS3MessageKey("id")
+                .withTopicName("testTopic")
+                .withKafkaMessageJson("kafkaMessageJson")
+                .withMessageType("testMessageType")
+                .withPauseDuration(0)
+                .withCallingAppName("testApp")
+                .withTotalMessageSize(100L)
+                .build());
+
+        doReturn(Single.just(List.of(outgoingMessage))).when(adapterV2)
+                .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        when(adapterV2.uploadMessagesToS3(anyList()))
+                .thenReturn(Single.just(Map.of("id", outgoingMessage)));
+        doReturn(Single.just(outgoingMessages))
+                .when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+
+        when(kafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
+                .thenReturn(Completable.complete());
+
+        String ccId = "ccId"; String cbId = "cbId";
+        spiedController.processConsumerRecord(getMockMessageHolderV2(), ccId, cbId)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verifyStatic(MessageUtils.class, times(1));
+        MessageUtils.initiateSpan(
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TraceMessageOperationInformation.class), any());
+
+        verifyStatic(MessageUtils.class, times(1));
+        MessageUtils.endSpan(
+                any(TLOpenTelemetryClientVertxImpl.class), any(ContextLogger.class),
+                any(TLOperation.class), any(TraceMessageOperationInformation.class), eq(null));
     }
 
     /**

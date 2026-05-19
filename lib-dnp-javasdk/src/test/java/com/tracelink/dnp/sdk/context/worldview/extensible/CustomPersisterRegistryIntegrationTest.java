@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteCont
 import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
 import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
@@ -40,7 +39,6 @@ public class CustomPersisterRegistryIntegrationTest {
 
     private static final ReadResult READ_RESULT = Mockito.mock(ReadResult.class);
     private static final WriteResult WRITE_RESULT = Mockito.mock(WriteResult.class);
-    private static final SearchResult SEARCH_RESULT = Mockito.mock(SearchResult.class);
 
     /**
      * Covers the end-to-end Java custom persister flow from module definition
@@ -95,7 +93,7 @@ public class CustomPersisterRegistryIntegrationTest {
             assertThat(client.get("id-1", ReadContext.builder().build()).blockingGet(), is(READ_RESULT));
             assertThat(client.upsert(payload, WriteContext.builder().build()).blockingGet(), is(WRITE_RESULT));
             Query query = Mockito.mock(Query.class);
-            assertThat(client.search(query, ReadContext.builder().build()).blockingGet(), is(SEARCH_RESULT));
+            assertThat(client.search(query, ReadContext.builder().build()).blockingGet(), is(READ_RESULT));
         } finally {
             ModuleCollection.removeAll(moduleContext);
         }
@@ -125,12 +123,12 @@ public class CustomPersisterRegistryIntegrationTest {
          * Returns the fixed search result used by the integration test.
          */
         @Override
-        public Single<SearchResult> search(DnpContextRx context,
+        public Single<ReadResult> search(DnpContextRx context,
                                            Query userQuery,
                                            TranslationMetadata translationMetadata,
                                            FilteringCriteria filteringCriteria,
                                            ReadContext readContext) {
-            return Single.just(SEARCH_RESULT);
+            return Single.just(READ_RESULT);
         }
     }
 }

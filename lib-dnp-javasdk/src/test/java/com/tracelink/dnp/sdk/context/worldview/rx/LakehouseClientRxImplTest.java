@@ -407,6 +407,98 @@ public class LakehouseClientRxImplTest {
     }
 
     @Test
+    public void TestDropTableSuccess() {
+        List<String> executedSql = new ArrayList<>();
+        RowSet<Row> dropRowSet = mock(RowSet.class);
+        RowSet<Row> selectRowSet = mock(RowSet.class);
+        RowSet<Row> deleteRowSet = mock(RowSet.class);
+        RowIterator<Row> iterator = mock(RowIterator.class);
+        Row row = mock(Row.class);
+
+        when(dropRowSet.rowCount()).thenReturn(0);
+        doReturn(iterator).when(selectRowSet).iterator();
+        when(iterator.hasNext()).thenReturn(true, false);
+        when(iterator.next()).thenReturn(row);
+        when(row.getString("model_name")).thenReturn("test-unit:test_table");
+        when(deleteRowSet.rowCount()).thenReturn(1);
+
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean()))
+                .thenAnswer(invocation -> {
+                    String sql = invocation.getArgument(0);
+                    executedSql.add(sql);
+                    int step = executedSql.size();
+                    if (step == 1) {
+                        return Single.just(dropRowSet);
+                    }
+                    if (step == 2) {
+                        return Single.just(selectRowSet);
+                    }
+                    return Single.just(deleteRowSet);
+                });
+
+        WriteContext writeContext = mock(WriteContext.class);
+        String payload = new JsonObject()
+                .put("database", "test_db")
+                .put("tableName", "Test_table_test")
+                .put("id", "drop-1")
+                .encode();
+
+        BulkResponse response = client.dropTable(payload, writeContext).blockingGet();
+
+        assertEquals(1, response.getTotalItems());
+        assertEquals(1, response.getSuccessfulItems());
+        assertEquals(0, response.getFailedItems());
+        assertFalse(response.hasFailures());
+        assertEquals("drop-table", response.getItems().get(0).getOperation());
+        assertEquals("drop-1", response.getItems().get(0).getId());
+        assertEquals(3, executedSql.size());
+        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`Test_table_test`"));
+        assertTrue(executedSql.get(1).contains("SELECT model_name FROM lakehouse_meta.model_meta"));
+        assertTrue(executedSql.get(2).contains("DELETE FROM lakehouse_meta.model_meta"));
+    }
+
+    @Test
+    public void TestDropTableFailureWhenTableIsMissing() {
+        List<String> executedSql = new ArrayList<>();
+        when(LakehouseUtils.executeDirect(anyString(), anyBoolean()))
+                .thenAnswer(invocation -> {
+                    executedSql.add(invocation.getArgument(0));
+                    return Single.error(new RuntimeException("Unknown table 'test_db.test_table_Test'"));
+                });
+
+        WriteContext writeContext = mock(WriteContext.class);
+        String payload = new JsonObject()
+                .put("database", "test_db")
+                .put("tableName", "Test_table_test")
+                .put("id", "drop-404")
+                .encode();
+
+        BulkResponse response = client.dropTable(payload, writeContext).blockingGet();
+
+        assertEquals(1, response.getTotalItems());
+        assertEquals(1, response.getFailedItems());
+        assertTrue(response.hasFailures());
+        assertEquals("drop-table", response.getItems().get(0).getOperation());
+        assertEquals("drop-404", response.getItems().get(0).getId());
+        assertTrue(response.getItems().get(0).getFailureMessage().contains("does not exist"));
+        assertEquals(1, executedSql.size());
+        assertTrue(executedSql.get(0).contains("DROP TABLE `test_db`.`Test_table_test`"));
+    }
+
+    @Test
+    public void TestDropTableFailureForMalformedPayload() {
+        WriteContext writeContext = mock(WriteContext.class);
+        String payload = "";
+
+        BulkResponse response = client.dropTable(payload, writeContext).blockingGet();
+
+        assertEquals(1, response.getTotalItems());
+        assertEquals(1, response.getFailedItems());
+        assertTrue(response.hasFailures());
+        assertEquals("drop-table", response.getItems().get(0).getOperation());
+    }
+
+    @Test
     public void TestGetRecordsSuccess() {
         Row row1 = mock(Row.class);
         Row row2 = mock(Row.class);

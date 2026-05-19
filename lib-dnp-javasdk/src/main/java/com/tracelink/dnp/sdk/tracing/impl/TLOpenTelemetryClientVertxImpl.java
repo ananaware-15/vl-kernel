@@ -10,15 +10,17 @@ import com.tracelink.dnp.sdk.tracing.operation.impl.InternalOperationInformation
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessMemoOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.TraceMessageOperationInformation;
 import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.core.MultiMap;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
 import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
-import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.tracing.opentelemetry.TLOpenTelemetryVertxTracer;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 
@@ -34,6 +36,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
             = new ProcessMemoOperationTagExtractor();
     private static final InternalOperationTagExtractor INTERNAL_TAG_EXTRACTOR_INSTANCE
             = new InternalOperationTagExtractor();
+    private static final ProcessMessageOperationTagExtractor PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE
+            = new ProcessMessageOperationTagExtractor();
 
     private static final String HEADER_TRACE_PARENT = "traceparent";
     private static final String HEADER_TRACE_STATE = "tracestate";
@@ -352,11 +356,135 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
         }
     }
 
-    private String formatLog(String log, OperationInformation operationInfo) {
-        return String.format("TLOpenTelemetryClientVertxImpl: [OID=%s, LP=%s] %s",
-                operationInfo.getOperationIdentifier(),
-                operationInfo.getLicensePlate(),
-                log);
+    /**
+     * Notify OpenTelemetry via Vert.x that an MPF message has been sent.
+     *
+     * @param operationInformation - the Process Message operation info
+     * @param tracingPolicy        - the Tracing Policy
+     * @return Try containing an object (TLOperation) representing the operation
+     */
+    public Try<TLOperation> sendMessage(TraceMessageOperationInformation operationInformation,
+                                        TracingPolicy tracingPolicy) {
+        if (tracer != null) {
+            var headers = operationInformation.getInternalRequestHeaders();
+
+            return Try.of(() ->
+                            tracer.sendRequest(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    SpanKind.MESSAGING,
+                                    tracingPolicy,
+                                    operationInformation,
+                                    operationInformation.getOperationIdentifier(),
+                                    (key, value) -> {
+                                        if (headers != null) {
+                                            if (HEADER_TRACE_PARENT.equals(key)) {
+                                                headers.setTraceparent(value);
+                                            }
+                                            if (HEADER_TRACE_STATE.equals(key)) {
+                                                headers.setTracestate(value);
+                                            }
+                                        }
+                                    },
+                                    PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
+                    .onSuccess(op -> {
+                        logger.debug(formatLog("Successfully created PRODUCER span.", operationInformation));
+                    })
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to initiate span for sending message: "
+                                    + ex.getMessage(), operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that an MPF message has been sent, thus ending the span.
+     *
+     * @param operation            - the operation object containing the span
+     * @param operationInformation - the Process Message operation info
+     * @param failure              - optional throwable if the operation failed
+     * @return Try containing the success value of the operation
+     */
+    public Try<Void> endMessageSending(TLOperation operation,
+                                       TraceMessageOperationInformation operationInformation,
+                                       Throwable failure) {
+        if (tracer != null) {
+            return Try.run(() ->
+                            tracer.receiveResponse(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    operationInformation,
+                                    operation,
+                                    failure,
+                                    PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to end span for message sending", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not ending span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that an MPF message has been received and is being processed.
+     * Under the hood, this extracts context from headers and creates a Span.
+     *
+     * @param operationInformation - the Process Message operation info
+     * @param tracingPolicy        - the Tracing Policy
+     * @return Try containing an object (TLOperation) representing the operation
+     */
+    public Try<TLOperation> processMessage(TraceMessageOperationInformation operationInformation,
+                                           TracingPolicy tracingPolicy) {
+        if (tracer != null) {
+            var headers = operationInformation.getInternalRequestHeaders();
+            var tracingHeaders = new HashMap<String, String>();
+            if (headers != null && headers.getTraceparent() != null) {
+                tracingHeaders.put(HEADER_TRACE_PARENT, headers.getTraceparent());
+                tracingHeaders.put(HEADER_TRACE_STATE, headers.getTracestate());
+            }
+
+            return Try.of(() ->
+                            tracer.receiveRequest(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    SpanKind.MESSAGING,
+                                    tracingPolicy,
+                                    operationInformation,
+                                    operationInformation.getOperationIdentifier(),
+                                    tracingHeaders.entrySet(),
+                                    PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to initiate span for message processing", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that an MPF message has been processed, thus ending the span.
+     *
+     * @param operation             - the operation object containing the span
+     * @param operationInformation  - the Process Message operation info
+     * @param failure               - optional throwable if the operation failed
+     * @return Try containing the success value of the operation
+     */
+    public Try<Void> endMessageProcessing(TLOperation operation,
+                                          TraceMessageOperationInformation operationInformation,
+                                          Throwable failure) {
+        if (tracer != null) {
+            return Try.run(() ->
+                            tracer.sendResponse(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    operationInformation,
+                                    operation,
+                                    failure,
+                                    PROCESS_MESSAGE_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to end span for message processing", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not ending span.", operationInformation));
+            return Try.success(null);
+        }
     }
 
     /**
@@ -754,4 +882,79 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
             }
         }
     }
+
+    /**
+     * Process Message Operation custom tag extractor
+     */
+    public static class ProcessMessageOperationTagExtractor
+            implements TagExtractor<TraceMessageOperationInformation> {
+
+        @Override
+        public int len(TraceMessageOperationInformation operation) {
+            return 14;
+        }
+
+        @Override
+        public String name(TraceMessageOperationInformation operation, int index) {
+            switch (index) {
+                case 0: return "spanOperationType";
+                case 1: return "operationIdentifier";
+                case 2: return "processingIdentifier";
+                case 3: return "moduleName";
+                case 4: return "applicationName";
+                case 5: return "applicationId";
+                case 6: return "deploymentId";
+                case 7: return "manifestId";
+                case 8: return "ownerId";
+                case 9: return "contextualOwnerId";
+                case 10: return "licensePlate";
+                case 11: return "messageService";
+                case 12: return "messageType";
+                case 13: return "msgProcessingIdentifier";
+                default: throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+
+        @Override
+        public String value(TraceMessageOperationInformation operation, int index) {
+            switch (index) {
+                case 0: return operation.getSpanOperationType() != null
+                        ? operation.getSpanOperationType().toString() : "";
+                case 1: return operation.getOperationIdentifier() != null
+                        ? operation.getOperationIdentifier() : "";
+                case 2: return operation.getProcessingIdentifier() != null
+                        ? operation.getProcessingIdentifier() : "";
+                case 3: return operation.getModuleName() != null
+                        ? operation.getModuleName() : "";
+                case 4: return operation.getApplicationName() != null
+                        ? operation.getApplicationName() : "";
+                case 5: return operation.getApplicationId() != null
+                        ? operation.getApplicationId() : "";
+                case 6: return operation.getDeploymentId() != null
+                        ? operation.getDeploymentId() : "";
+                case 7: return operation.getManifestId() != null
+                        ? operation.getManifestId() : "";
+                case 8: return operation.getOwnerId() != null
+                        ? operation.getOwnerId() : "";
+                case 9: return operation.getContextualOwnerId() != null
+                        ? operation.getContextualOwnerId() : "";
+                case 10: return operation.getLicensePlate() != null
+                        ? operation.getLicensePlate() : "";
+                case 11: return operation.getMessageService() != null
+                        ? operation.getMessageService() : "";
+                case 12: return operation.getMessageType() != null
+                        ? operation.getMessageType() : "";
+                case 13: return StringUtils.defaultIfEmpty(operation.getMsgProcessingIdentifier(), "");
+                default: throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+    }
+
+    private String formatLog(String log, OperationInformation operationInfo) {
+        return String.format("TLOpenTelemetryClientVertxImpl: [OID=%s, LP=%s] %s",
+                operationInfo.getOperationIdentifier(),
+                operationInfo.getLicensePlate(),
+                log);
+    }
+
 }

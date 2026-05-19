@@ -48,6 +48,10 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     private static final String OP_UPDATE = "update";
     private static final String OP_DELETE = "delete";
     private static final String OP_GET = "get";
+    private static final String OP_DROP_TABLE = "drop-table";
+    private static final String META_DB = "lakehouse_meta";
+    private static final String META_TABLE = "model_meta";
+    private static final String MODEL_NAME_COLUMN = "model_name";
     private static final String OP_QUERY = "query";
 
     /* ===== Lakehouse safe limits ===== */
@@ -98,6 +102,15 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
             throw new IllegalArgumentException("Missing id");
         }
         return id.toString();
+    }
+
+    private String escapeSqlLiteral(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value
+                .replace("\\", "\\\\")
+                .replace("'", "''");
     }
 
     private int recordSize(JsonObject json) {
@@ -404,6 +417,141 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
     }
 
     @Override
+    public Single<BulkResponse> dropTable(String payload, WriteContext writeContext) {
+        long start = System.currentTimeMillis();
+        List<BulkItemResponse> items = new ArrayList<>();
+
+        try {
+            JsonObject json = parse(payload);
+            final String database = json.getString("database");
+            final String table = json.getString("tableName");
+
+            if (table == null || !table.toLowerCase().startsWith("test")) {
+                throw new IllegalArgumentException("Drop table is allowed only for table names starting with 'test'");
+            }
+
+            String itemId = json.containsKey("id")
+                    ? id(json)
+                    : database + "." + table;
+            logger.debug(() -> "Validated dropTable request. database=" + database
+                    + ", table=" + table + ", itemId=" + itemId);
+            String selectModelNamesSql = "SELECT " + MODEL_NAME_COLUMN
+                    + " FROM " + META_DB + "." + META_TABLE
+                    + " WHERE db_name = '" + escapeSqlLiteral(database) + "'"
+                    + " AND table_name = '" + escapeSqlLiteral(table) + "';";
+
+            String deleteMetadataSql = "DELETE FROM " + META_DB + "." + META_TABLE
+                    + " WHERE db_name = '" + escapeSqlLiteral(database) + "'"
+                    + " AND table_name = '" + escapeSqlLiteral(table) + "';";
+
+            String dropTableSql = "DROP TABLE `" + database + "`.`" + table + "`;";
+
+            logger.debug(() -> "Starting dropTable flow. database=" + database
+                    + ", table=" + table + ", itemId=" + itemId);
+            return executeDirect(dropTableSql, true)
+                    .doOnSuccess(dropResponse -> logger.debug(() ->
+                            "Dropped physical table successfully. database=" + database
+                                    + ", table=" + table
+                                    + ", affectedRows=" + dropResponse.rowCount()))
+                    .flatMap(dropResponse -> executeDirect(selectModelNamesSql, true)
+                            .doOnSuccess(selectResponse -> logger.debug(() ->
+                                    "Queried model_meta entries post-drop. matchedRows="
+                                            + selectResponse.rowCount()
+                                            + ", database=" + database
+                                            + ", table=" + table))
+                            .map(this::extractModelNames)
+                            .doOnSuccess(modelNames -> logger.debug(() ->
+                                    "Resolved model names for cache invalidation. count="
+                                            + modelNames.size()))
+                            .flatMap(modelNames -> executeDirect(deleteMetadataSql, true)
+                                    .doOnSuccess(deleteResponse -> logger.debug(() ->
+                                            "Deleted model_meta entries. affectedRows="
+                                                    + deleteResponse.rowCount()
+                                                    + ", database=" + database
+                                                    + ", table=" + table))
+                                    .map(ignore -> {
+                                        if (modelNames.isEmpty()) {
+                                            logger.debug(() -> "No model names found for cache invalidation. "
+                                                    + "database=" + database + ", table=" + table);
+                                        } else {
+                                            logger.debug(() -> "Invalidating cache for "
+                                                    + modelNames.size() + " model name(s)");
+                                            LakehouseModelMetaHelper.invalidateCachedModels(modelNames);
+                                            logger.debug(() -> "Cache invalidation completed for database="
+                                                    + database + ", table=" + table);
+                                        }
+                                        return dropResponse;
+                                    })))
+                    .map(dropResponse -> {
+                        items.add(
+                                BulkItemResponse.builder()
+                                        .id(itemId)
+                                        .operation(OP_DROP_TABLE)
+                                        .affectedRows(dropResponse.rowCount())
+                                        .build()
+                        );
+                        long took = System.currentTimeMillis() - start;
+                        logger.info("dropTable flow completed. database={}, table={}, tookInMillis={}",
+                                database, table, took);
+                        return new BulkResponse(items, took);
+                    })
+                    .onErrorResumeNext(error -> {
+                        if (isTableNotFoundError(error)) {
+                            String failureMessage = "Table '" + database + "." + table
+                                    + "' does not exist.";
+                            logger.warn("Drop table failed because table is missing. database={}, table={}",
+                                    database, table);
+                            return Single.just(buildDropTableFailureResponse(
+                                    items,
+                                    itemId,
+                                    failureMessage,
+                                    start));
+                        }
+                        return Single.error(error);
+                    });
+        } catch (Exception ex) {
+            logger.error("dropTable flow failed. error={}", ex.getMessage());
+            items.add(BulkItemResponse.builder()
+                    .id("drop-table")
+                    .operation(OP_DROP_TABLE)
+                    .failureMessage(ex.getMessage())
+                    .build());
+
+            return Single.just(new BulkResponse(items, System.currentTimeMillis() - start));
+        }
+    }
+
+    private boolean isTableNotFoundError(Throwable error) {
+        if (error == null) {
+            return false;
+        }
+        String message = error.getMessage();
+        if ((message == null || message.isBlank()) && error.getCause() != null) {
+            message = error.getCause().getMessage();
+        }
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        String normalized = message.toLowerCase(java.util.Locale.ENGLISH);
+        return normalized.contains("unknown table")
+                || normalized.contains("does not exist")
+                || normalized.contains("doesn't exist");
+    }
+
+    private BulkResponse buildDropTableFailureResponse(
+            List<BulkItemResponse> items,
+            String itemId,
+            String failureMessage,
+            long start) {
+        items.add(BulkItemResponse.builder()
+                .id(itemId)
+                .operation(OP_DROP_TABLE)
+                .failureMessage(failureMessage)
+                .build());
+        return new BulkResponse(items, System.currentTimeMillis() - start);
+    }
+
+    @Override
     public Single<BulkResponse> queryRecords(Query query, ReadContext context) {
         long start = System.currentTimeMillis();
         List<BulkItemResponse> items = new ArrayList<>();
@@ -570,6 +718,17 @@ public class LakehouseClientRxImpl implements LakehouseClientRx {
             results.add(map);
         }
         return results;
+    }
+
+    private List<String> extractModelNames(RowSet<Row> rowSet) {
+        List<String> modelNames = new ArrayList<>();
+        for (Row row : rowSet) {
+            String modelName = row.getString(MODEL_NAME_COLUMN);
+            if (modelName != null && !modelName.trim().isEmpty()) {
+                modelNames.add(modelName);
+            }
+        }
+        return modelNames;
     }
 
     private String formatValue(Object value) {

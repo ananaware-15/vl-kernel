@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultImpl;
-import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleSearchResultImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import org.junit.Test;
 
@@ -38,31 +37,5 @@ public class ExtensibleResultDecodeTest {
         assertThat(result.documents().get(0).id(), is("doc-1"));
         assertThat(result.documents().get(0).payload(), is("{\"name\":\"sample\"}"));
         assertThat(result.responseMetadata().get("operation"), is("getObject"));
-    }
-
-    /**
-     * Covers decoding a search result response with document entries returned
-     * by a JavaScript custom persister.
-     */
-    @Test
-    public void shouldDecodeExtensibleSearchResultDocumentEntries() {
-        String json = "{"
-                + "\"documents\":[{"
-                + "\"id\":\"doc-2\","
-                + "\"payload\":\"{\\\"name\\\":\\\"search\\\"}\","
-                + "\"metadata\":{\"source\":\"js-search\"}"
-                + "}],"
-                + "\"nextPageToken\":\"token-1\","
-                + "\"responseMetadata\":{\"operation\":\"search\"}"
-                + "}";
-
-        ExtensibleSearchResultImpl result = Json.decodeValue(json, ExtensibleSearchResultImpl.class).get();
-
-        assertThat(result.documents().size(), is(1));
-        assertThat(result.documents().get(0), is(instanceOf(com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultEntryImpl.class)));
-        assertThat(result.documents().get(0).id(), is("doc-2"));
-        assertThat(result.documents().get(0).payload(), is("{\"name\":\"search\"}"));
-        assertThat(result.nextPageToken(), is("token-1"));
-        assertThat(result.responseMetadata().get("operation"), is("search"));
     }
 }

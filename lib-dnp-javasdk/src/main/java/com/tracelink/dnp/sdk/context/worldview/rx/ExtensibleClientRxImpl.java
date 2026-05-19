@@ -9,7 +9,6 @@ import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteCont
 import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
 import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -24,6 +23,7 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.reactivex.Single;
 
 import java.util.HashMap;
+import java.util.Objects;
 
 /**
  * Default reactive implementation of the extensible worldview client.
@@ -152,14 +152,14 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
      * @return a single containing the search result
      */
     @Override
-    public Single<SearchResult> search(Query query, ReadContext readContext) {
+    public Single<ReadResult> search(Query query, ReadContext readContext) {
         contextLogger.debug("ExtensibleClient search request received for type {}", type);
         return persister.search(dnpContextRx,
                         query,
                         buildTranslationMetadata(),
                         buildFilteringCriteria(),
                         readContext)
-                .map(SearchResult.class::cast);
+                .map(ReadResult.class::cast);
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResultEntry;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
@@ -17,6 +18,7 @@ import java.util.Map;
  */
 @JsClass(displayName = "ExtensibleWriteResult")
 public class ExtensibleWriteResultImpl implements WriteResult {
+    @JsonDeserialize(as = ExtensibleWriteResultEntryImpl.class)
     private List<WriteResultEntry> response;
     private Map<String, Object> responseMetadata;
 

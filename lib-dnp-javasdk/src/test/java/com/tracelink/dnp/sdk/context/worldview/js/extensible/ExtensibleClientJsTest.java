@@ -23,6 +23,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 
+/**
+ * Unit tests for {@link ExtensibleClientJs} that verify request delegation to
+ * {@link ExtensibleClientRx}
+ */
 public class ExtensibleClientJsTest {
 
     private ExtensibleClientRx extensibleClientRx;
@@ -36,6 +40,9 @@ public class ExtensibleClientJsTest {
         extensibleClientJs = new ExtensibleClientJs(extensibleClientRx, polyglotInterop);
     }
 
+    /**
+     * Verifies that upsert forwards the provided write context  to the reactive client.
+     */
     @Test
     public void testUpsertUsesProvidedWriteOptions() {
         WriteContext writeContext = WriteContext.builder().build();
@@ -52,6 +59,9 @@ public class ExtensibleClientJsTest {
         Mockito.verify(extensibleClientRx).upsert("payload", writeContext);
     }
 
+    /**
+     * Verifies that upsert creates a default write context when null is provided by the caller.
+     */
     @Test
     public void testUpsertBuildsDefaultWriteOptionsWhenNull() {
         WriteResult writeResult = Mockito.mock(WriteResult.class);
@@ -68,6 +78,9 @@ public class ExtensibleClientJsTest {
         assertThat(captor.getValue(), notNullValue());
     }
 
+    /**
+     * Verifies that search maps the query and forwards the provided read context to the reactive client.
+     */
     @Test
     public void testSearchUsesProvidedReadContext() {
         TLJsonObject queryJson = Mockito.mock(TLJsonObject.class);
@@ -91,6 +104,9 @@ public class ExtensibleClientJsTest {
         Mockito.verify(extensibleClientRx).search(query, readContext);
     }
 
+    /**
+     * Verifies that search creates a default read context when null is provided by the caller.
+     */
     @Test
     public void testSearchBuildsDefaultReadContextWhenNull() {
         TLJsonObject query = Mockito.mock(TLJsonObject.class);
@@ -115,6 +131,9 @@ public class ExtensibleClientJsTest {
         assertThat(captor.getValue(), notNullValue());
     }
 
+    /**
+     * Verifies that get forwards the provided read context to the reactive client.
+     */
     @Test
     public void testGetUsesProvidedReadContext() {
         ReadContext readContext = ReadContext.builder().build();
@@ -131,6 +150,9 @@ public class ExtensibleClientJsTest {
         Mockito.verify(extensibleClientRx).get("doc-id", readContext);
     }
 
+    /**
+     * Verifies that get creates a default read context when null is provided by the caller.
+     */
     @Test
     public void testGetBuildsDefaultReadContextWhenNull() {
         ReadResult readResult = Mockito.mock(ReadResult.class);

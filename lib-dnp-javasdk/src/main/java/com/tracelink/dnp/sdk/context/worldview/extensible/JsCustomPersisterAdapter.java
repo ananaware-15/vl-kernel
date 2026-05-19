@@ -7,14 +7,12 @@ import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteCont
 import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
 import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleReadResultImpl;
-import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleSearchResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.ExtensibleWriteResultImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -83,7 +81,7 @@ public class JsCustomPersisterAdapter implements CustomPersister {
      * @return the search result from the JavaScript persister
      */
     @Override
-    public Single<SearchResult> search(DnpContextRx context,
+    public Single<ReadResult> search(DnpContextRx context,
                                        Query userQuery,
                                        TranslationMetadata translationMetadata,
                                        FilteringCriteria filteringCriteria,
@@ -93,7 +91,7 @@ public class JsCustomPersisterAdapter implements CustomPersister {
         DnpContextJs jsContext = new DnpContextJs(context, moduleContext);
         return coordinator.executeEntity(entity, jsContext, 0L, "search", jsContext, userQuery,
                         translationMetadata, filteringCriteria, readContext)
-                .flatMap(json -> Json.decodeValue(json, ExtensibleSearchResultImpl.class).toSingle())
-                .map(SearchResult.class::cast);
+                .flatMap(json -> Json.decodeValue(json, ExtensibleReadResultImpl.class).toSingle())
+                .map(ReadResult.class::cast);
     }
 }

@@ -40,10 +40,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * Shared prepare/process pipeline helpers for SDK-owned extensible clients.
  */
 public abstract class BaseExtensibleClient extends BaseWorldviewClient {
-    protected DnpContextRx dnpContextRx;
-    protected CustomPersister persister;
+    protected final DnpContextRx dnpContextRx;
+    protected final CustomPersister persister;
 
     protected BaseExtensibleClient(
+            DnpContextRx dnpContextRx,
+            CustomPersister persister,
             ContextLogger contextLogger,
             DnpHeaderData dnpHeaderData,
             ClientSchemaManager clientSchemaManager,
@@ -53,9 +55,13 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
             SolutionClient solutionClient) {
         super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
                 worldviewMetricRegistry, redisClient, solutionClient);
+        this.dnpContextRx = Objects.requireNonNull(dnpContextRx, "dnpContextRx cannot be null");;
+        this.persister = Objects.requireNonNull(persister, "customPersister cannot be null");;
     }
 
     protected BaseExtensibleClient(
+            DnpContextRx dnpContextRx,
+            CustomPersister persister,
             ContextLogger contextLogger,
             DnpHeaderData dnpHeaderData,
             ClientSchemaManager clientSchemaManager,
@@ -66,6 +72,8 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
             EventClientRx eventClientRx) {
         super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls,
                 worldviewMetricRegistry, redisClient, solutionClient, eventClientRx);
+        this.dnpContextRx = Objects.requireNonNull(dnpContextRx, "dnpContextRx cannot be null");;
+        this.persister = Objects.requireNonNull(persister, "customPersister cannot be null");;
     }
 
     protected Single<ExtensiblePipelineContext> preparePipelineContext(

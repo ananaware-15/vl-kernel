@@ -3,14 +3,14 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
-import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.JavaProxyUtils;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.sdk.utils.RedissonClientUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
 import com.tracelink.redisclient.impl.TLRedisClientRedissonImpl;
-import com.tracelink.redisclient.metrics.RedissonMetricsProxy;
 import com.uber.rxdogtag.RxDogTag;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.prometheus.PrometheusConfig;
@@ -20,8 +20,6 @@ import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.impl.VertxInternal;
-import io.vertx.core.impl.logging.Logger;
-import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsFactory;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -35,8 +33,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class TLLauncher extends TLLauncherInternal {
     private static final AtomicBoolean SHUTDOWN_IN_PROGRESS = new AtomicBoolean(false);
     private RedisClusterManager clusterManager;
-    private static final Logger LOGGER = LoggerFactory.getLogger(TLLauncher.class);
+    private static final ContextLogger LOGGER;
     private static final String OCM_REDIS_HOST = "ocm-general-ec-redis";
+
+    static {
+        LOGGER = Utils.createStartUpLogger(TLLauncher.class, GlobalConstants.INITIAL_LP, null);
+    }
 
     /**
      * Main entrypoint for program
@@ -122,52 +124,12 @@ public class TLLauncher extends TLLauncherInternal {
                         generalRedisClientConfig.setLocal(true);
                     }
 
-                    // Create general-ec-redis client for OCM
-                    RedissonClient theGeneralClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                                    CircuitBreakerProxy.class,
-                                    "target",
-                                    generalClient,
-                                    RedissonClient.class))
-                            .getOrElseGet(ex -> {
-                                LOGGER.warn(ex.getMessage(), ex);
-                                return generalClient;
-                            });
+                    RedissonClient realGeneralClient =
+                            RedissonClientUtils.getRedissonClientFromProxy(generalClient, LOGGER);
 
-                    RedissonClient realGeneralClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                                    RedissonMetricsProxy.class,
-                                    "target",
-                                    theGeneralClient,
-                                    RedissonClient.class))
-                            .getOrElseGet(ex -> {
-                                LOGGER.warn(ex.getMessage(), ex);
-                                return theGeneralClient;
-                            });
-
-                    RedissonClient realOcmClient;
-                    if (ocmClient != null) {
-                        // Create ocm-general-ec-redis client for OCM
-                        RedissonClient theOcmClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                                        CircuitBreakerProxy.class,
-                                        "target",
-                                        ocmClient,
-                                        RedissonClient.class))
-                                .getOrElseGet(ex -> {
-                                    LOGGER.warn(ex.getMessage(), ex);
-                                    return ocmClient;
-                                });
-
-                        realOcmClient = Try.of(() -> JavaProxyUtils.getProxyTarget(
-                                        RedissonMetricsProxy.class,
-                                        "target",
-                                        theOcmClient,
-                                        RedissonClient.class))
-                                .getOrElseGet(ex -> {
-                                    LOGGER.warn(ex.getMessage(), ex);
-                                    return theOcmClient;
-                                });
-                    } else {
-                        realOcmClient = null;
-                    }
+                    RedissonClient realOcmClient = (ocmClient != null)
+                            ? RedissonClientUtils.getRedissonClientFromProxy(ocmClient, LOGGER)
+                            : null;
 
                     this.clusterManager = new RedisClusterManager(
                             realGeneralClient, realOcmClient, generalRedisClientConfig, ocmRedisClientConfig);

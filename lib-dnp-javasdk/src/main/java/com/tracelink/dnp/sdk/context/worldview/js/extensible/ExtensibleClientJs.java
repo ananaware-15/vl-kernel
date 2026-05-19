@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview.js.extensible;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -74,7 +73,7 @@ public class ExtensibleClientJs {
                     @JsParameter(type = ReadContext.class, name = "searchOptions",
                             description = "The extensible search options.")
             },
-            returnType = @JsReturnType(type = Promise.class, genericType = SearchResult.class,
+            returnType = @JsReturnType(type = Promise.class, genericType = ReadResult.class,
                     description = "The extensible search result."))
     @HostAccess.Export
     public Value search(TLJsonObject query, ReadContext readContext) {

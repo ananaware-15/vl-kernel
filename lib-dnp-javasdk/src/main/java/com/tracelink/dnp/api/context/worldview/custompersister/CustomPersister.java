@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteCont
 import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
 import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import io.reactivex.Single;
@@ -46,7 +45,7 @@ public interface CustomPersister {
      * @param readContext worldview read options
      * @return the search result
      */
-    Single<SearchResult> search(DnpContextRx context,
+    Single<ReadResult> search(DnpContextRx context,
                                 Query userQuery,
                                 TranslationMetadata translationMetadata,
                                 FilteringCriteria filteringCriteria,

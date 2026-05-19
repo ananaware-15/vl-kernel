@@ -38,6 +38,10 @@ public class JsDefinitionReaderTest {
                 .assertNoErrors();
     }
 
+    /**
+     * Verifies that JavaScript module definitions with only custom persisters
+     * register each configured persister type and path.
+     */
     @Test
     public void testOnlyCustomPersisters() {
         ModuleContext context = createModuleContext("onlyCustomPersister");

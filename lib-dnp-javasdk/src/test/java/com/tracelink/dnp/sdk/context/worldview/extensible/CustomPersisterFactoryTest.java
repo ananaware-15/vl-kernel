@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteCont
 import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
 import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
@@ -155,12 +154,12 @@ public class CustomPersisterFactoryTest {
          * Returns a mocked search result for factory test instantiation.
          */
         @Override
-        public Single<SearchResult> search(DnpContextRx context,
+        public Single<ReadResult> search(DnpContextRx context,
                                            Query userQuery,
                                            TranslationMetadata translationMetadata,
                                            FilteringCriteria filteringCriteria,
                                            ReadContext readContext) {
-            return Single.just(Mockito.mock(SearchResult.class));
+            return Single.just(Mockito.mock(ReadResult.class));
         }
     }
 }

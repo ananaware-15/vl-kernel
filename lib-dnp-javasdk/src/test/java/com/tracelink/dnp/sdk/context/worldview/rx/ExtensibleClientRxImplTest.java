@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteCont
 import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
 import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -111,9 +110,13 @@ public class ExtensibleClientRxImplTest {
         Mockito.verify(persister).putObject(dnpContextRx, payload, writeContext);
     }
 
+    /**
+     * Covers the search dispatch use case for a registered custom persister
+     * type.
+     */
     @Test
     public void shouldDispatchSearchToInvokerByType() {
-        SearchResult result = Mockito.mock(SearchResult.class);
+        ReadResult result = Mockito.mock(ReadResult.class);
         Query query = Mockito.mock(Query.class);
         ArgumentCaptor<TranslationMetadata> translationMetadataCaptor =
                 ArgumentCaptor.forClass(TranslationMetadata.class);
@@ -135,8 +138,17 @@ public class ExtensibleClientRxImplTest {
         assertThat(filteringCriteriaCaptor.getValue(), is(instanceOf(FilteringCriteria.class)));
         assertThat(translationMetadataCaptor.getValue().values().isEmpty(), is(true));
         assertThat(filteringCriteriaCaptor.getValue().values().isEmpty(), is(true));
+
+        translationMetadataCaptor.getValue().values().put("language", "de");
+        filteringCriteriaCaptor.getValue().values().put("status", "ARCHIVED");
+
+        assertThat(translationMetadataCaptor.getValue().values().get("language"), is("de"));
+        assertThat(filteringCriteriaCaptor.getValue().values().get("status"), is("ARCHIVED"));
     }
 
+    /**
+     * Covers the get dispatch use case for a registered custom persister type.
+     */
     @Test
     public void shouldDispatchGetToInvokerByType() {
         ReadResult result = Mockito.mock(ReadResult.class);

@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteCont
 import com.tracelink.dnp.api.context.worldview.custompersister.query.FilteringCriteria;
 import com.tracelink.dnp.api.context.worldview.custompersister.query.TranslationMetadata;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.custompersister.result.SearchResult;
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.ExtensibleClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -62,7 +61,9 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
                                   WorldviewMetricRegistry worldviewMetricRegistry,
                                   RedisClient redisClient,
                                   SolutionClient solutionClient) {
-        super(logger,
+        super(dnpContextRx,
+                persister,
+                logger,
                 dnpHeaderData,
                 clientSchemaManager,
                 wvAccessControls,
@@ -70,8 +71,6 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
                 redisClient,
                 solutionClient,
                 dnpContextRx.transport() != null ? dnpContextRx.transport().events() : null);
-        this.dnpContextRx = Objects.requireNonNull(dnpContextRx, "dnpContextRx cannot be null");
-        this.persister = Objects.requireNonNull(persister, "customPersister cannot be null");
         this.type = type;
         contextLogger.debug("Created ExtensibleClientRxImpl for type {}", type);
     }
@@ -163,14 +162,14 @@ public class ExtensibleClientRxImpl extends BaseExtensibleClient implements Exte
      * @return a single containing the search result
      */
     @Override
-    public Single<SearchResult> search(Query query, ReadContext readContext) {
+    public Single<ReadResult> search(Query query, ReadContext readContext) {
         contextLogger.debug("ExtensibleClient search request received for type {}", type);
         return persister.search(dnpContextRx,
                         query,
                         buildTranslationMetadata(),
                         buildFilteringCriteria(),
                         readContext)
-                .map(SearchResult.class::cast);
+                .map(ReadResult.class::cast);
     }
 
     /**

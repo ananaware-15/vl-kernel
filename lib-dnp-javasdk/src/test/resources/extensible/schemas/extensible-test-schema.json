@@ -1,0 +1,394 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "schemaType": "WEC",
+  "typeOfSchema": "type",
+  "id": "Test-application-177825485665766:TestObjectType177825486723324",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectTypeSchemaVersion": 1,
+  "objectTypeSchemaSubversion": 1778254872818,
+  "isDocument": false,
+  "objectType": "Test-application-177825485665766:TestObjectType177825486723324",
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject"
+  ],
+  "display": {
+    "name": "Test Name",
+    "description": "Test Description",
+    "icon": "Test Icon"
+  },
+  "needsWriteThroughCache": false,
+  "implicitlyCached": true,
+  "definitions": {
+    "dateTimeType": {
+      "$id": "#dateTimeType",
+      "type": "integer",
+      "format": "utc-millisec",
+      "description": "date created in Epoch time format"
+    },
+    "displayAttributesType": {
+      "$id": "#displayAttributesType",
+      "javaType": "com.tracelink.metadata.model.TLDisplayAttributesV1",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "TestAttribute177825486377571": {
+          "title": "Test Name",
+          "description": "Test Description",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "TestAttribute177825486034829": {
+          "title": "Test Name",
+          "description": "Test Description",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "TestAttribute177825486034829",
+        "TestAttribute177825486377571"
+      ]
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "dataVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "objectType": {
+      "type": "string",
+      "description": "name of type definition"
+    },
+    "createdByUserId": {
+      "type": "string",
+      "description": "userId who creates the objectType"
+    },
+    "createdByAgentId": {
+      "type": "string",
+      "description": "agentId who creates the objectType"
+    },
+    "creationDateTime": {
+      "$ref": "#/definitions/dateTimeType"
+    },
+    "lastUpdatedByUserId": {
+      "type": "string",
+      "description": "userId who updates the objectType"
+    },
+    "lastUpdatedByAgentId": {
+      "type": "string",
+      "description": "agentId who updates the objectType"
+    },
+    "lastUpdatedDateTime": {
+      "$ref": "#/definitions/dateTimeType"
+    },
+    "currentBaseState": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Workflow BaseState used by Workflow API"
+    },
+    "currentSubState": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "WorkFlow SubState used by Workflow API"
+    },
+    "subWorkflowName": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "SubWorkFlow name used by Workflow API"
+    },
+    "reasoningArtifactId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Identifier of reasoning artifact"
+    },
+    "contextualOwnerId": {
+      "type": "string",
+      "description": "Contextual Owning company of application"
+    },
+    "ownerId": {
+      "type": "string",
+      "description": "Owning company of application"
+    },
+    "subType": {
+      "type": "string",
+      "description": "SubType used to create the objectType"
+    },
+    "data": {
+      "$ref": "#/definitions/data"
+    }
+  },
+  "required": [
+    "id",
+    "schemaId",
+    "schemaVersion",
+    "objectType",
+    "data"
+  ],
+  "indexes": [
+    {
+      "indexName": "indexWecKwId",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/id"
+      ]
+    },
+    {
+      "indexName": "indexWecKwObjectType",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/objectType"
+      ]
+    },
+    {
+      "indexName": "indexWecKwCurrentBaseState",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/currentBaseState"
+      ]
+    },
+    {
+      "indexName": "indexWecKwCurrentSubState",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/currentSubState"
+      ]
+    },
+    {
+      "indexName": "indexWecKwCreatedByUserId",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/createdByUserId"
+      ]
+    },
+    {
+      "indexName": "indexWecKwCreatedByAgentId",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/createdByAgentId"
+      ]
+    },
+    {
+      "indexName": "indexWecCreationDateTime",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "long",
+      "style": "DNP",
+      "category": "WEC_NORMAL",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/creationDateTime"
+      ]
+    },
+    {
+      "indexName": "indexWecKwLastUpdatedByUserId",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/lastUpdatedByUserId"
+      ]
+    },
+    {
+      "indexName": "indexWecKwLastUpdatedByAgentId",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/lastUpdatedByAgentId"
+      ]
+    },
+    {
+      "indexName": "indexWecLastUpdatedDateTime",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "long",
+      "style": "DNP",
+      "category": "WEC_NORMAL",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/lastUpdatedDateTime"
+      ]
+    },
+    {
+      "indexName": "indexWecKwOwnerId",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/ownerId"
+      ]
+    },
+    {
+      "indexName": "indexWecKwContextualOwnerId",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/contextualOwnerId"
+      ]
+    },
+    {
+      "indexName": "indexWecKwSubType",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": true,
+      "fields": [
+        "/subType"
+      ]
+    },
+    {
+      "indexName": "index-wec-TestAttribute177825486034829",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_NORMAL",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/data/TestAttribute177825486034829"
+      ]
+    },
+    {
+      "indexName": "index-wec-TestAttribute177825486377571",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_NORMAL",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/data/TestAttribute177825486377571"
+      ]
+    },
+    {
+      "indexName": "index-weckw-TestAttribute177825486377571",
+      "unique": false,
+      "asc": false,
+      "fieldSeparator": "-",
+      "indexValues": [],
+      "dataType": "string",
+      "style": "DNP",
+      "category": "WEC_KEYWORD",
+      "isEmptyAllowed": false,
+      "fields": [
+        "/data/TestAttribute177825486377571"
+      ]
+    }
+  ]
+}

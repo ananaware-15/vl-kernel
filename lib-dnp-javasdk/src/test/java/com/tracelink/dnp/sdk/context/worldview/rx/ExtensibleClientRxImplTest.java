@@ -14,13 +14,19 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.ReadResult
 import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.context.ExtensiblePipelineContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.reactivex.Single;
@@ -38,6 +44,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class ExtensibleClientRxImplTest {
 
@@ -98,9 +105,17 @@ public class ExtensibleClientRxImplTest {
 
     @Test
     public void shouldDispatchUpsertToInvokerByType() {
-        String payload = "{\"id\":\"extensible-doc-1\",\"name\":\"extensible test document\"}";
+        String payload = "{\"id\":\"extensible-doc-1\","
+                + "\"schemaId\":\"masterSchema\","
+                + "\"schemaVersion\":1,"
+                + "\"objectType\":\"Test-application-177825485665766:TestObjectType177825486723324\","
+                + "\"data\":{"
+                + "\"TestAttribute177825486377571\":\"extensible test document\","
+                + "\"TestAttribute177825486034829\":true"
+                + "}}";
         WriteResult result = Mockito.mock(WriteResult.class);
         Mockito.when(persister.putObject(dnpContextRx, payload, writeContext)).thenReturn(Single.just(result));
+        client.setBypassPipeline(true);
 
         client.upsert(payload, writeContext)
                 .test()
@@ -206,7 +221,157 @@ public class ExtensibleClientRxImplTest {
         assertEquals(10, context.getExecutedProcessors().size());
     }
 
+    @Test
+    public void testProcessPipelineRequestRunsDataValidationProcessorWithLoadedSchema() throws Exception {
+        ContextLogger contextLogger = Mockito.mock(ContextLogger.class);
+        SolutionClient solutionClient = Mockito.mock(SolutionClient.class);
+        TransportClientRx transportClientRx = Mockito.mock(TransportClientRx.class);
+        EventClientRx eventClientRx = Mockito.mock(EventClientRx.class);
+        DnpHeaderData dnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
+        WorldviewMetricRegistry worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
+        RedisClient redisClient = Mockito.mock(RedisClient.class);
+        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        ClientSchemaManager realClientSchemaManager = new ClientSchemaManager(SchemaType.S3);
+
+        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
+        Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRx);
+        Mockito.when(transportClientRx.events()).thenReturn(eventClientRx);
+        Mockito.when(solutionClient.id()).thenReturn(SOLUTION_ID);
+        Mockito.when(redisClient.init()).thenReturn(Single.just(tlRedisClient));
+        Mockito.when(dnpHeaderData.getOwnerId()).thenReturn("owner-1");
+        Mockito.when(dnpHeaderData.getContextualOwner()).thenReturn("owner-1");
+        Mockito.when(dnpHeaderData.getAppName()).thenReturn("");
+        Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("");
+        Mockito.when(dnpHeaderData.getProcessNetworkId()).thenReturn("");
+
+        String schema = ResourceUtils.loadResource("extensible/schemas/extensible-test-schema.json");
+        Try.run(() -> realClientSchemaManager.loadSchema(realClientSchemaManager.toRegistryInfoList(
+                java.util.List.of(schema)).get())).onFailure(throwable -> fail(throwable.getMessage()));
+        Schema loadedSchema = realClientSchemaManager.getSchema("masterSchema") != null
+                ? realClientSchemaManager.getSchema("masterSchema")
+                : realClientSchemaManager.getSchema(
+                "Test-application-177825485665766:TestObjectType177825486723324");
+        assertNotNull(loadedSchema);
+
+        TestExtensibleClientRxImpl validationClient =
+                new TestExtensibleClientRxImpl(contextLogger,
+                        dnpContextRx,
+                        persister,
+                        EXPECTED_TYPE,
+                        dnpHeaderData,
+                        realClientSchemaManager,
+                        wvAccessControls,
+                        worldviewMetricRegistry,
+                        redisClient,
+                        solutionClient);
+        validationClient.setTestSchema(loadedSchema);
+
+        String payload = "{\"id\":\"extensible-doc-1\","
+                + "\"schemaId\":\"masterSchema\","
+                + "\"schemaVersion\":1,"
+                + "\"objectType\":\"Test-application-177825485665766:TestObjectType177825486723324\","
+                + "\"data\":{"
+                + "\"TestAttribute177825486377571\":\"extensible test document\","
+                + "\"TestAttribute177825486034829\":true"
+                + "}}";
+        JsonObject requestObject = JsonObject.fromJson(payload).get();
+
+        ExtensiblePipelineContext context = validationClient.callPreparePipelineContext(
+                DOCUMENT_ID,
+                requestObject,
+                FactGenerator.Action.CREATE,
+                writeContext
+        ).blockingGet();
+        context.setSchema(loadedSchema);
+        context.setIsPrimaryObject(false);
+        context.setPayloadFromRequest(context.getObjectFromRequest());
+
+        PipelineRequestContextPack pack = validationClient.callProcessPipelineRequest(context).blockingGet();
+
+        assertNotNull(pack);
+        assertSame(context, pack.getPipelineRequestContextList().getFirst());
+        assertNotNull(context.getPayloadFromRequest());
+        assertEquals("extensible test document",
+                context.getPayloadFromRequest().get("data").get("TestAttribute177825486377571").asText());
+        assertTrue(context.getPayloadFromRequest().get("data").get("TestAttribute177825486034829").asBoolean());
+        assertTrue(context.getExecutedProcessors().contains("DataValidationProcessor"));
+    }
+
+    @Test
+    public void testProcessPipelineRequestFailsDataValidationForInvalidPayload() throws Exception {
+        ContextLogger contextLogger = Mockito.mock(ContextLogger.class);
+        SolutionClient solutionClient = Mockito.mock(SolutionClient.class);
+        TransportClientRx transportClientRx = Mockito.mock(TransportClientRx.class);
+        EventClientRx eventClientRx = Mockito.mock(EventClientRx.class);
+        DnpHeaderData dnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
+        WorldviewMetricRegistry worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
+        RedisClient redisClient = Mockito.mock(RedisClient.class);
+        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        ClientSchemaManager realClientSchemaManager = new ClientSchemaManager(SchemaType.S3);
+
+        Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
+        Mockito.when(dnpContextRx.transport()).thenReturn(transportClientRx);
+        Mockito.when(transportClientRx.events()).thenReturn(eventClientRx);
+        Mockito.when(solutionClient.id()).thenReturn(SOLUTION_ID);
+        Mockito.when(redisClient.init()).thenReturn(Single.just(tlRedisClient));
+        Mockito.when(dnpHeaderData.getOwnerId()).thenReturn("owner-1");
+        Mockito.when(dnpHeaderData.getContextualOwner()).thenReturn("owner-1");
+        Mockito.when(dnpHeaderData.getAppName()).thenReturn("");
+        Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("");
+        Mockito.when(dnpHeaderData.getProcessNetworkId()).thenReturn("");
+
+        String schema = ResourceUtils.loadResource("extensible/schemas/extensible-test-schema.json");
+        Try.run(() -> realClientSchemaManager.loadSchema(realClientSchemaManager.toRegistryInfoList(
+                java.util.List.of(schema)).get())).onFailure(throwable -> fail(throwable.getMessage()));
+        Schema loadedSchema = realClientSchemaManager.getSchema("masterSchema") != null
+                ? realClientSchemaManager.getSchema("masterSchema")
+                : realClientSchemaManager.getSchema(
+                "Test-application-177825485665766:TestObjectType177825486723324");
+        assertNotNull(loadedSchema);
+
+        TestExtensibleClientRxImpl validationClient =
+                new TestExtensibleClientRxImpl(contextLogger,
+                        dnpContextRx,
+                        persister,
+                        EXPECTED_TYPE,
+                        dnpHeaderData,
+                        realClientSchemaManager,
+                        wvAccessControls,
+                        worldviewMetricRegistry,
+                        redisClient,
+                        solutionClient);
+        validationClient.setTestSchema(loadedSchema);
+
+        String payload = "{\"id\":\"extensible-doc-1\","
+                + "\"schemaId\":\"masterSchema\","
+                + "\"schemaVersion\":1,"
+                + "\"objectType\":\"Test-application-177825485665766:TestObjectType177825486723324\","
+                + "\"data\":{"
+                + "\"TestAttribute177825486377571\":\"extensible test document\""
+                + "}}";
+        JsonObject requestObject = JsonObject.fromJson(payload).get();
+
+        ExtensiblePipelineContext context = validationClient.callPreparePipelineContext(
+                DOCUMENT_ID,
+                requestObject,
+                FactGenerator.Action.CREATE,
+                writeContext
+        ).blockingGet();
+        context.setSchema(loadedSchema);
+        context.setIsPrimaryObject(false);
+        context.setPayloadFromRequest(context.getObjectFromRequest());
+
+        validationClient.callProcessPipelineRequest(context)
+                .test()
+                .assertError(Throwable.class);
+    }
+
     private static class TestExtensibleClientRxImpl extends ExtensibleClientRxImpl {
+        private Schema testSchema;
+        private boolean bypassPipeline;
+
         TestExtensibleClientRxImpl(ContextLogger logger,
                                    DnpContextRx dnpContextRx,
                                    CustomPersister persister,
@@ -238,6 +403,28 @@ public class ExtensibleClientRxImplTest {
 
         Single<PipelineRequestContextPack> callProcessPipelineRequest(ExtensiblePipelineContext context) {
             return processPipelineRequest(context);
+        }
+
+        void setTestSchema(Schema testSchema) {
+            this.testSchema = testSchema;
+        }
+
+        void setBypassPipeline(boolean bypassPipeline) {
+            this.bypassPipeline = bypassPipeline;
+        }
+
+        @Override
+        protected Schema fetchSchema(String keyToGetSchema, int schemaVersion, String subTypeName) {
+            return testSchema;
+        }
+
+        @Override
+        protected Single<WriteResult> upsertInternal(String payload, WriteContext writeContext, boolean update)
+                throws BadRequestException {
+            if (bypassPipeline) {
+                return persister.putObject(dnpContextRx, payload, writeContext);
+            }
+            return super.upsertInternal(payload, writeContext, update);
         }
     }
 }

@@ -104,7 +104,6 @@ public class AccessControlProcessor extends WriteRequestProcessorBase {
                     + " is immutable field and the value of this field has been set"
                     + " and cannot be updated");
         }
-
         // throw an exception if the request has a different PROCESS_NETWORK_ID
         String processNetworkIdInRequest = requestObject.getString(PROCESS_NETWORK_ID);
         String processNetworkIdInObject = objectFromStore.getString(PROCESS_NETWORK_ID);

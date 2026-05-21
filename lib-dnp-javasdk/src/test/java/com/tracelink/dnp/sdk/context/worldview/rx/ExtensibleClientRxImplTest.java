@@ -15,10 +15,14 @@ import com.tracelink.dnp.api.context.worldview.custompersister.result.WriteResul
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.pipeline.context.ExtensiblePipelineContext;
+import com.tracelink.dnp.sdk.context.worldview.pipeline.processor.AccessControlProcessor;
+import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -57,20 +61,24 @@ public class ExtensibleClientRxImplTest {
     private CustomPersister persister;
     private WriteContext writeContext;
     private ReadContext readContext;
+    private DnpHeaderData dnpHeaderData;
+    private ClientSchemaManager clientSchemaManager;
+    private WvAccessControls wvAccessControls;
 
     @Before
-    public void setUp() {
+    public void setUp() throws Exception {
         dnpContextRx = Mockito.mock(DnpContextRx.class);
         WorldviewClientRx worldviewClientRx = Mockito.mock(WorldviewClientRx.class);
         ContextLogger contextLogger = Mockito.mock(ContextLogger.class);
         SolutionClient solutionClient = Mockito.mock(SolutionClient.class);
         TransportClientRx transportClientRx = Mockito.mock(TransportClientRx.class);
         EventClientRx eventClientRx = Mockito.mock(EventClientRx.class);
-        DnpHeaderData dnpHeaderData = Mockito.mock(DnpHeaderData.class);
-        ClientSchemaManager clientSchemaManager = Mockito.mock(ClientSchemaManager.class);
-        WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
+        dnpHeaderData = Mockito.mock(DnpHeaderData.class);
+        clientSchemaManager = Mockito.mock(ClientSchemaManager.class);
+        wvAccessControls = Mockito.mock(WvAccessControls.class);
         WorldviewMetricRegistry worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
         RedisClient redisClient = Mockito.mock(RedisClient.class);
+        TLAuthzTokenClient tokenClient = Mockito.mock(TLAuthzTokenClient.class);
         persister = Mockito.mock(CustomPersister.class);
 
         writeContext = Mockito.mock(WriteContext.class);
@@ -87,6 +95,13 @@ public class ExtensibleClientRxImplTest {
         Mockito.when(dnpHeaderData.getAppName()).thenReturn("");
         Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("");
         Mockito.when(dnpHeaderData.getProcessNetworkId()).thenReturn("");
+        Mockito.when(wvAccessControls.getTokenClient()).thenReturn(tokenClient);
+        Mockito.when(tokenClient.getUserId()).thenReturn("user-1");
+        Mockito.when(tokenClient.getAgentId()).thenReturn("agent-1");
+        Mockito.when(wvAccessControls.hasAccess(Mockito.anyString(), Mockito.anyMap(), Mockito.same(dnpHeaderData),
+                        Mockito.anyBoolean(), Mockito.same(clientSchemaManager), Mockito.anyBoolean(),
+                        Mockito.eq(SOLUTION_ID)))
+                .thenReturn(true);
 
         TestExtensibleClientRxImpl realClient =
                 new TestExtensibleClientRxImpl(contextLogger,
@@ -232,6 +247,7 @@ public class ExtensibleClientRxImplTest {
         WorldviewMetricRegistry worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
         RedisClient redisClient = Mockito.mock(RedisClient.class);
         TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        TLAuthzTokenClient tokenClient = Mockito.mock(TLAuthzTokenClient.class);
         ClientSchemaManager realClientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
@@ -244,6 +260,13 @@ public class ExtensibleClientRxImplTest {
         Mockito.when(dnpHeaderData.getAppName()).thenReturn("");
         Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("");
         Mockito.when(dnpHeaderData.getProcessNetworkId()).thenReturn("");
+        Mockito.when(wvAccessControls.getTokenClient()).thenReturn(tokenClient);
+        Mockito.when(tokenClient.getUserId()).thenReturn("user-1");
+        Mockito.when(tokenClient.getAgentId()).thenReturn("agent-1");
+        Mockito.when(wvAccessControls.hasAccess(Mockito.anyString(), Mockito.anyMap(), Mockito.same(dnpHeaderData),
+                        Mockito.anyBoolean(), Mockito.same(realClientSchemaManager), Mockito.anyBoolean(),
+                        Mockito.eq(SOLUTION_ID)))
+                .thenReturn(true);
 
         String schema = ResourceUtils.loadResource("extensible/schemas/extensible-test-schema.json");
         Try.run(() -> realClientSchemaManager.loadSchema(realClientSchemaManager.toRegistryInfoList(
@@ -309,6 +332,7 @@ public class ExtensibleClientRxImplTest {
         WorldviewMetricRegistry worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
         RedisClient redisClient = Mockito.mock(RedisClient.class);
         TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        TLAuthzTokenClient tokenClient = Mockito.mock(TLAuthzTokenClient.class);
         ClientSchemaManager realClientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         Mockito.when(dnpContextRx.log()).thenReturn(contextLogger);
@@ -321,6 +345,13 @@ public class ExtensibleClientRxImplTest {
         Mockito.when(dnpHeaderData.getAppName()).thenReturn("");
         Mockito.when(dnpHeaderData.getDataSpace()).thenReturn("");
         Mockito.when(dnpHeaderData.getProcessNetworkId()).thenReturn("");
+        Mockito.when(wvAccessControls.getTokenClient()).thenReturn(tokenClient);
+        Mockito.when(tokenClient.getUserId()).thenReturn("user-1");
+        Mockito.when(tokenClient.getAgentId()).thenReturn("agent-1");
+        Mockito.when(wvAccessControls.hasAccess(Mockito.anyString(), Mockito.anyMap(), Mockito.same(dnpHeaderData),
+                        Mockito.anyBoolean(), Mockito.same(realClientSchemaManager), Mockito.anyBoolean(),
+                        Mockito.eq(SOLUTION_ID)))
+                .thenReturn(true);
 
         String schema = ResourceUtils.loadResource("extensible/schemas/extensible-test-schema.json");
         Try.run(() -> realClientSchemaManager.loadSchema(realClientSchemaManager.toRegistryInfoList(
@@ -366,6 +397,61 @@ public class ExtensibleClientRxImplTest {
         validationClient.callProcessPipelineRequest(context)
                 .test()
                 .assertError(Throwable.class);
+    }
+
+    @Test
+    public void testAccessControlProcessorAllowsWriteWhenAccessIsGranted() throws Exception {
+        AccessControlProcessor processor = new AccessControlProcessor();
+        ContextLogger packLogger = Mockito.mock(ContextLogger.class);
+        PipelineRequestContextPack pack = ProcessChainUtils.createPipelineRequestContextPack(packLogger);
+        String payload = "{\"id\":\"extensible-doc-1\","
+                + "\"schemaId\":\"masterSchema\","
+                + "\"schemaVersion\":1,"
+                + "\"data\":{\"name\":\"extensible test document\"}}";
+        JsonObject requestObject = JsonObject.fromJson(payload).get();
+        ExtensiblePipelineContext context = client.callPreparePipelineContext(
+                DOCUMENT_ID,
+                requestObject,
+                FactGenerator.Action.CREATE,
+                writeContext
+        ).blockingGet();
+        pack.getPipelineRequestContextList().add(context);
+
+        Mockito.when(wvAccessControls.hasAccess(Mockito.eq(DOCUMENT_ID), Mockito.anyMap(), Mockito.same(dnpHeaderData),
+                        Mockito.eq(false), Mockito.same(clientSchemaManager), Mockito.eq(true), Mockito.eq(SOLUTION_ID)))
+                .thenReturn(true);
+
+        PipelineRequestContextPack result = processor.process(pack).blockingGet();
+
+        assertSame(pack, result);
+        assertTrue(context.getExecutedProcessors().contains("AccessControlProcessor"));
+    }
+
+    @Test
+    public void testAccessControlProcessorFailsWhenAccessIsDenied() throws Exception {
+        AccessControlProcessor processor = new AccessControlProcessor();
+        ContextLogger packLogger = Mockito.mock(ContextLogger.class);
+        PipelineRequestContextPack pack = ProcessChainUtils.createPipelineRequestContextPack(packLogger);
+        String payload = "{\"id\":\"extensible-doc-1\","
+                + "\"schemaId\":\"masterSchema\","
+                + "\"schemaVersion\":1,"
+                + "\"data\":{\"name\":\"extensible test document\"}}";
+        JsonObject requestObject = JsonObject.fromJson(payload).get();
+        ExtensiblePipelineContext context = client.callPreparePipelineContext(
+                DOCUMENT_ID,
+                requestObject,
+                FactGenerator.Action.CREATE,
+                writeContext
+        ).blockingGet();
+        pack.getPipelineRequestContextList().add(context);
+
+        Mockito.when(wvAccessControls.hasAccess(Mockito.eq(DOCUMENT_ID), Mockito.anyMap(), Mockito.same(dnpHeaderData),
+                        Mockito.eq(false), Mockito.same(clientSchemaManager), Mockito.eq(true), Mockito.eq(SOLUTION_ID)))
+                .thenReturn(false);
+
+        processor.process(pack)
+                .test()
+                .assertError(AccessDeniedException.class);
     }
 
     private static class TestExtensibleClientRxImpl extends ExtensibleClientRxImpl {

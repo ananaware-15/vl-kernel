@@ -34,7 +34,6 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -125,6 +124,8 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                 .setSubType(subType)
                 .setSolutionId(getSolutionId())
                 .setPersister(persister)
+                .setDnpHeaderData(dnpHeaderData)
+                .setWvAccessControls(wvAccessControls)
                 .setSchemaManager(clientSchemaManager)
                 .setContextualOwnerId(dnpHeaderData.getContextualOwner())
                 .build();

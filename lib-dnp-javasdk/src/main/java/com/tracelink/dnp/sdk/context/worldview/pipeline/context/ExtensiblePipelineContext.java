@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.pipeline.context;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.api.context.worldview.custompersister.CustomPersister;
 import com.tracelink.dnp.api.context.worldview.custompersister.context.WriteContext;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv6.DataMeshFactCapturesObjectId;
@@ -26,6 +28,8 @@ public class ExtensiblePipelineContext extends PipelineRequestContext {
     private boolean update;
     private final List<String> executedProcessors = new ArrayList<>();
     private CustomPersister persister;
+    private DnpHeaderData dnpHeaderData;
+    private WvAccessControls wvAccessControls;
 
     public WriteContext getWriteContext() {
         return writeContext;
@@ -59,6 +63,22 @@ public class ExtensiblePipelineContext extends PipelineRequestContext {
         this.persister = persister;
     }
 
+    public DnpHeaderData getDnpHeaderData() {
+        return dnpHeaderData;
+    }
+
+    public void setDnpHeaderData(DnpHeaderData dnpHeaderData) {
+        this.dnpHeaderData = dnpHeaderData;
+    }
+
+    public WvAccessControls getWvAccessControls() {
+        return wvAccessControls;
+    }
+
+    public void setWvAccessControls(WvAccessControls wvAccessControls) {
+        this.wvAccessControls = wvAccessControls;
+    }
+
     public static Builder extensibleBuilder() {
         return new Builder();
     }
@@ -68,6 +88,8 @@ public class ExtensiblePipelineContext extends PipelineRequestContext {
         private WriteContext writeContext;
         private boolean update;
         private CustomPersister persister;
+        private DnpHeaderData dnpHeaderData;
+        private WvAccessControls wvAccessControls;
 
         public ExtensiblePipelineContext build() {
             PipelineRequestContext base = delegate.build();
@@ -101,6 +123,8 @@ public class ExtensiblePipelineContext extends PipelineRequestContext {
             context.setWriteContext(writeContext);
             context.setUpdate(update);
             context.setPersister(persister);
+            context.setDnpHeaderData(dnpHeaderData);
+            context.setWvAccessControls(wvAccessControls);
             return context;
         }
 
@@ -226,6 +250,16 @@ public class ExtensiblePipelineContext extends PipelineRequestContext {
 
         public Builder setPersister(CustomPersister persister) {
             this.persister = persister;
+            return this;
+        }
+
+        public Builder setDnpHeaderData(DnpHeaderData dnpHeaderData) {
+            this.dnpHeaderData = dnpHeaderData;
+            return this;
+        }
+
+        public Builder setWvAccessControls(WvAccessControls wvAccessControls) {
+            this.wvAccessControls = wvAccessControls;
             return this;
         }
 

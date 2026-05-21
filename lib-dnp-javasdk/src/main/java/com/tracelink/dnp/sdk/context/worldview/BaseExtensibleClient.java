@@ -140,9 +140,6 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
         String schemaId = getSchemaIdFromJsonObject(requestObject);
         String subType = getSubtypeFromJsonObject(requestObject);
         int schemaVersion = getSchemaVersionFromJsonObject(requestObject);
-        AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
-        AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
-        AtomicBoolean isModifiedByAgent = new AtomicBoolean(false);
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
         AtomicReference<TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfo =
@@ -179,32 +176,6 @@ public abstract class BaseExtensibleClient extends BaseWorldviewClient {
                     return Single.error(e);
                 })
                 .map(prc -> {
-                    Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
-                            ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
-                    contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
-                            schemaVersion);
-                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
-                            && schema.getDataNode().get(PROPERTIES_NODE) != null
-                            && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
-                        contextLogger.debug("ProcessNetworkId field is found in schema");
-                        processNetworkIdExistsInSchema.set(true);
-                    }
-                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
-                            && schema.getDataNode().get(PROPERTIES_NODE) != null
-                            && schema.getDataNode().get(PROPERTIES_NODE).get(CURRENT_STATE) != null) {
-                        contextLogger.debug("currentState field is found in schema");
-                        currentStateExistsInSchema.set(true);
-                    }
-                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getSchemaNode())
-                            && schema.getSchemaNode().get(PROPERTIES_NODE) != null) {
-                        JsonNode schemaPropertiesNode = schema.getSchemaNode().get(PROPERTIES_NODE);
-                        if (schemaPropertiesNode.get(CREATED_BY_AGENT_ID) != null
-                                && schemaPropertiesNode.get(LAST_UPDATED_BY_AGENT_ID) != null) {
-                            contextLogger.debug("createdByAgentId field is found in schema");
-                            contextLogger.debug("lastUpdatedByAgentId field is found in schema");
-                            isModifiedByAgent.set(true);
-                        }
-                    }
                     String owningAppName = getOwningAppName(schemaId);
                     String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, subType, getSolutionId());
                     String subtypeName = getSubTypeName(owningAppName, subType);
